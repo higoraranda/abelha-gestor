@@ -165,9 +165,9 @@ function QuoteModelLibrary({legacy=true,onCalculator,planName}:{legacy?:boolean;
   </div>
 }
 
-export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string}
+export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;leadId?:string;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string}
 
-export default function QuoteModelsPage({capability=false,draftId,onProposal,proposalsEnabled=false,planName}:QuoteCalculatorProps){
+export default function QuoteModelsPage({capability=false,draftId,leadId,onProposal,proposalsEnabled=false,planName}:QuoteCalculatorProps){
   const [library,setLibrary]=useState(false)
   const [archive,setArchive]=useState(false)
   if(!capability)return <QuoteModelLibrary planName={planName}/>
@@ -185,7 +185,7 @@ export default function QuoteModelsPage({capability=false,draftId,onProposal,pro
         <button type="button" className="button button-secondary" onClick={()=>setLibrary(true)}><Layers size={17} aria-hidden="true"/> Modelos de preço</button>
       </div>
     </header>
-    <CommercialCalculator {...{draftId,onProposal,proposalsEnabled}}/>
+    <CommercialCalculator {...{draftId,leadId,onProposal,proposalsEnabled}}/>
   </div>
   </>
 }

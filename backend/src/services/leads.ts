@@ -48,7 +48,8 @@ async function boundedText(response:Response) {
   } finally { reader.releaseLock() }
 }
 
-export async function searchLeads(org:string,niche:string,city:string,limit:number,fetcher:typeof fetch=fetch,signal?:AbortSignal) {
+export async function searchLeads(org:string,niche:string,city:string,limit:number,fetcher:typeof fetch=fetch,signal?:AbortSignal,
+  options?: { singleEndpoint?: boolean; reserve?: () => Promise<void> }) {
   signal?.throwIfAborted()
   const query=overpassQuery(niche,city,limit)
   const now=Date.now()
@@ -60,9 +61,12 @@ export async function searchLeads(org:string,niche:string,city:string,limit:numb
   // Leave enough time for the second instance; both attempts share the browser's 35s budget.
   const deadline=now+30000
   let failure=new InputError('Não foi possível consultar a fonte pública. Tente novamente mais tarde.',503)
-  for(const [index,endpoint] of OVERPASS_ENDPOINTS.entries()) {
+  const endpoints = options?.singleEndpoint ? OVERPASS_ENDPOINTS.slice(0, 1) : OVERPASS_ENDPOINTS
+  for(const [index,endpoint] of endpoints.entries()) {
     const remaining=deadline-Date.now()
     if(remaining<=0)break
+    await options?.reserve?.()
+    signal?.throwIfAborted()
     let retryable=true,status:number|undefined
     try {
       const response=await fetcher(endpoint,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'AbelhaCRM/1.0 (OpenStreetMap business search)'},body:new URLSearchParams({data:query}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(Math.min(index===0?14000:16000,remaining))]):AbortSignal.timeout(Math.min(index===0?14000:16000,remaining))})

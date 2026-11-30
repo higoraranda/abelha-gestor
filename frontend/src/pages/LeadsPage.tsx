@@ -1,47 +1,263 @@
-import { useEffect, useRef, useState } from 'react'
-import { Search, ArrowUpRight } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowUpRight, History as HistoryIcon, MapPin, Plus, Search, Sparkles } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useRemote } from '@/hooks/useRemote'
+import type { SavedModel } from '@/lib/quoteModels'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
-interface Lead {source_key:string;name:string;niche:string;address:string|null;phone:string|null;website:string|null;socials:string[];source_url:string;queried_at:string}
-interface Candidate {id:string;source:string;client_id:string|null;data:{name:string;summary?:string;classification?:string;phone?:string;email?:string}}
-export default function LeadsPage({onClient}:{onClient:(id:string)=>void}) {
-  const [form,setForm]=useState({niche:'',city:'',limit:'30'});const [results,setResults]=useState<Lead[]|null>(null);const [search,setSearch]=useState('');const [onlyContact,setOnlyContact]=useState(false);const [selected,setSelected]=useState<string[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [success,setSuccess]=useState('')
-  const candidates=useRemote<Candidate[]>('/api/v1/prospecting/leads/candidates');const [saving,setSaving]=useState<string|null>(null)
-  const request=useRef<AbortController|null>(null)
-  useEffect(()=>()=>request.current?.abort(),[])
-  function cancel() {
-    request.current?.abort()
-    request.current=null
-    setBusy(false)
-    setSuccess('Busca cancelada.')
-  }
-  async function find(event:React.FormEvent) {
+import LeadOpportunity, { SourceLink } from './LeadOpportunity'
+import { emptyEvidence, emptyManual, errorText, evidenceKinds, initialCriteria, leadsPath, levels, localDate, locationName, statuses,
+  type Availability, type Criteria, type History, type Manual, type Opportunity, type Results } from './leadIntelligence'
+import './LeadsPage.css'
+
+const legacyPath = '/api/v1/prospecting/leads/candidates'
+const searching = 'Consultando a fonte pública…'
+type Candidate = { id: string; source: string; data: { name: string; summary?: string } }
+
+function ManualFields({ busy, onSave }: { busy: boolean; onSave: (lead: Manual) => Promise<boolean> }) {
+  const [lead, setLead] = useState(emptyManual)
+  const contact = lead.evidence.some(row => row.kind === 'contact')
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if(request.current||busy||saving)return
-    const active=new AbortController()
-    request.current=active
-    setBusy(true);setError('');setSuccess('');setResults(null);setSelected([]);setSearch('');setOnlyContact(false)
-    try {
-      const response=await api.post<{items:Lead[]}>('/api/v1/prospecting/leads/search',{
-        niche:form.niche.trim(),city:form.city.trim(),limit:Number(form.limit),
-      },active.signal)
-      if(!active.signal.aborted)setResults(response.items)
-    } catch(error) {
-      if(!active.signal.aborted)setError(error instanceof Error?error.message:'Não foi possível consultar a fonte pública.')
-    } finally {if(request.current===active){request.current=null;if(!active.signal.aborted)setBusy(false)}}
+    if (await onSave(lead)) setLead(emptyManual())
   }
-  async function saveSelected(){if(saving||!results)return;setSaving('selected');setError('');setSuccess('');let saved=0;try{for(const lead of results.filter(item=>selected.includes(item.source_key))){await api.post('/api/v1/prospecting/leads/import',lead);saved++;setSelected(current=>current.filter(key=>key!==lead.source_key))}setSuccess(saved+' prospects salvos ou associados a registros existentes.')}catch(error){setError((saved?saved+' prospects processados. ':'')+(error instanceof Error?error.message:'Não foi possível salvar.'))}finally{setSaving(null)}}
-  async function approve(candidate:Candidate){setSaving(candidate.id);setError('');try{const result=await api.post<{client_id:string}>('/api/v1/prospecting/leads/candidates/'+candidate.id+'/approve',{});onClient(result.client_id)}catch(error){setError(error instanceof Error?error.message:'Não foi possível importar.')}finally{setSaving(null)}}
-  const visible=results?.filter(item=>item.name.toLowerCase().includes(search.toLowerCase())&&(!onlyContact||item.phone||item.website))
-  return <div className="module-page"><header className="page-heading"><div><p className="eyebrow">ABELHA CRM / PROSPECÇÃO</p><h1>Encontre a próxima conversa.</h1><p className="page-subtitle">Busque estabelecimentos por nicho e cidade em dados públicos do OpenStreetMap.</p></div></header><section className="crm-panel personal-section"><form className="crm-form lead-search-form" onSubmit={find} aria-busy={busy}>
-      <label>Nicho<input required disabled={busy} maxLength={80} placeholder="Ex.: padaria, barbearia" value={form.niche} onChange={e=>setForm({...form,niche:e.target.value})}/></label>
-      <label>Cidade<input required disabled={busy} maxLength={100} placeholder="Ex.: Salto, SP" value={form.city} onChange={e=>setForm({...form,city:e.target.value})}/></label>
-      <label>Máximo de resultados<input required disabled={busy} type="number" min="1" max="50" value={form.limit} onChange={e=>setForm({...form,limit:e.target.value})}/></label>
-      <button type="submit" className="button button-primary" disabled={busy||Boolean(saving)}><Search size={17} aria-hidden="true"/>{busy?'Consultando…':'Buscar leads'}</button>
-      {busy&&<button type="button" className="button button-secondary" onClick={cancel}>Cancelar busca</button>}
-    </form><p className="page-subtitle">Digite o nicho que quiser. A busca cruza categorias, nomes e descrições do OpenStreetMap; a cobertura varia por cidade. Use a UF para diferenciar cidades com o mesmo nome. Até 50 resultados e uma consulta por minuto.</p><p className="page-subtitle"><a className="text-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a></p></section>{error&&<p className="form-error" role="alert">{error}</p>}{success&&<p className="form-success" role="status">{success}</p>}{busy&&<LoadingState/>}
-    {results&&<section className="crm-panel personal-section"><div className="crm-toolbar"><label>Filtrar resultados<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome do estabelecimento"/></label>{search&&<button className="button button-secondary" onClick={()=>setSearch('')}>Limpar busca</button>}<label className="personal-checkbox"><input type="checkbox" checked={onlyContact} onChange={e=>setOnlyContact(e.target.checked)}/> Com telefone ou site informado</label><button className="button button-primary" disabled={!selected.length||Boolean(saving)} onClick={()=>void saveSelected()}>Salvar selecionados ({selected.length})</button></div>{!visible?.length?<EmptyState title={results.length?'Nenhum resultado neste filtro':'Nenhum estabelecimento encontrado'} text={results.length?'Limpe os filtros para rever os resultados.':'Tente outro termo. O OpenStreetMap pode não ter estabelecimentos desse nicho mapeados nesta cidade.'}/>:visible.map(lead=><article className="lead-result" key={lead.source_key}><label className="personal-checkbox"><input type="checkbox" checked={selected.includes(lead.source_key)} onChange={e=>setSelected(current=>e.target.checked?[...current,lead.source_key]:current.filter(key=>key!==lead.source_key))}/><strong>{lead.name}</strong></label><div><p>{lead.niche} · {lead.address||'Endereço não informado na fonte'}</p><p>{lead.phone||'Telefone não informado'} · {lead.website?<a className="text-link" href={lead.website} target="_blank" rel="noopener noreferrer">Site informado <ArrowUpRight size={13}/></a>:'Site não informado na fonte'}</p>{lead.socials?.map(url=><a className="text-link" key={url} href={url} target="_blank" rel="noopener noreferrer">Rede social informada </a>)}<small><a className="text-link" href={lead.source_url} target="_blank" rel="noopener noreferrer">Registro OpenStreetMap</a> · consultado em {new Date(lead.queried_at).toLocaleString('pt-BR')}</small><p className="page-subtitle">Oportunidade a revisar: {lead.website?'Confira o site e os canais antes do contato.':'Investigue a presença digital antes de oferecer um site.'}</p></div></article>)}</section>}
-    <section className="crm-panel personal-section"><h2>Capturas para revisar</h2><p className="page-subtitle">Emails e formulários classificados por uma integração ficam aguardando sua revisão. Aprovar cria ou associa o contato; não envia mensagens.</p>{candidates.loading?<LoadingState/>:candidates.error?<ErrorState message={candidates.error} retry={candidates.reload}/>:!candidates.data?.filter(c=>!c.client_id).length?<EmptyState title="Nenhuma captura pendente" text="As entradas de email e formulário aparecerão aqui quando a integração estiver conectada."/>:candidates.data.filter(c=>!c.client_id).map(candidate=><article className="personal-update" key={candidate.id}><h3>{candidate.data.name}</h3><p>{candidate.data.summary}</p><p>{candidate.data.email} {candidate.data.phone}</p><small>{candidate.source} · classificação informada: {candidate.data.classification||'Revisar'}</small><button className="button button-secondary" disabled={Boolean(saving)} onClick={()=>void approve(candidate)}>Aprovar e abrir contato</button></article>)}</section>
+  return <form className="lead-manual crm-form" onSubmit={save}>
+    <div className="lead-detail-title"><h3>Registrar oportunidade</h3><p>Use a página original e resuma o que ela mostra em suas palavras.</p></div>
+    <fieldset disabled={busy}>
+      <div className="lead-form-grid">
+        <label>Empresa<input required maxLength={160} value={lead.name} onChange={event => setLead({ ...lead, name: event.target.value })}/></label>
+        <label>Site oficial<input type="url" maxLength={1000} placeholder="https://" value={lead.website} onChange={event => setLead({ ...lead, website: event.target.value })}/></label>
+        <label className="lead-wide">Endereço comercial<input maxLength={200} value={lead.address} onChange={event => setLead({ ...lead, address: event.target.value })}/></label>
+      </div>
+      {lead.evidence.map((row, index) => <div className="lead-evidence-editor" key={index}>
+        <div className="lead-detail-title"><h4>Fonte {index + 1}</h4>{lead.evidence.length > 1 && <button type="button" className="button button-secondary" onClick={() => setLead({ ...lead, evidence: lead.evidence.filter((_, at) => at !== index) })}>Remover fonte {index + 1}</button>}</div>
+        <div className="lead-form-grid">
+          <label>Tipo de evidência<select value={row.kind} onChange={event => editEvidence(index, 'kind', event.target.value)}>{Object.entries(evidenceKinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label>Data de publicação<input type="date" value={row.publishedOn ?? ''} onChange={event => editEvidence(index, 'publishedOn', event.target.value)}/></label>
+          <label className="lead-wide">Página original<input type="url" required maxLength={1000} placeholder="https://" value={row.url} onChange={event => editEvidence(index, 'url', event.target.value)}/></label>
+          <label className="lead-wide">Fato observado<textarea required rows={2} maxLength={360} value={row.fact} onChange={event => editEvidence(index, 'fact', event.target.value)}/></label>
+        </div>
+      </div>)}
+      {contact && <div className="lead-form-grid">
+        <label>Telefone comercial publicado<input type="tel" maxLength={30} value={lead.phone} onChange={event => setLead({ ...lead, phone: event.target.value })}/></label>
+        <label>E-mail comercial publicado<input type="email" maxLength={160} value={lead.email} onChange={event => setLead({ ...lead, email: event.target.value })}/></label>
+      </div>}
+      <div className="lead-actions">
+        {lead.evidence.length < 8 && <button className="button button-secondary" type="button" onClick={() => setLead({ ...lead, evidence: [...lead.evidence, emptyEvidence()] })}>Adicionar fonte</button>}
+        <button type="submit" className="button button-primary">Salvar oportunidade</button>
+      </div>
+    </fieldset>
+  </form>
+
+  function editEvidence(index: number, key: keyof Manual['evidence'][number], value: string) {
+    setLead(current => ({ ...current, evidence: current.evidence.map((row, at) => at === index ? { ...row, [key]: value } : row) }))
+  }
+}
+
+export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string) => void; onQuote?: (leadId: string) => void }) {
+  const availability = useRemote<Availability>(leadsPath + '/availability')
+  const history = useRemote<History[]>(availability.data ? leadsPath + '/history' : null)
+  const candidates = useRemote<Candidate[]>(legacyPath)
+  const [form, setForm] = useState(initialCriteria)
+  const models = useRemote<SavedModel[]>(form.mode === 'smart' && availability.data ? '/api/v1/quote-models' : null)
+  const [results, setResults] = useState<Results | null>(null)
+  const [manualOpen, setManualOpen] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+  const [filter, setFilter] = useState('')
+  const [view, setView] = useState('main')
+  const [sort, setSort] = useState('priority')
+  const [working, setWorking] = useState('')
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const active = useRef<AbortController | null>(null)
+  const manualId = useRef('')
+  useEffect(() => () => active.current?.abort(), [])
+  const smart = form.mode === 'smart'
+  const automated = smart ? availability.data?.smart : availability.data?.local
+  const busy = Boolean(working)
+  const eligible = (item: Opportunity) => !item.client_id && item.decision !== 'dismissed'
+  const visible = (results?.items ?? []).filter(item => {
+    if (!item.data.name.toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR'))) return false
+    if (view === 'dismissed') return item.decision === 'dismissed'
+    if (item.decision === 'dismissed') return false
+    if (view === 'favorites') return item.decision === 'favorite'
+    if (view === 'all') return true
+    return !item.score || item.score.value >= 50 && item.score.priority !== 'potential'
+  }).sort((left, right) => sort === 'priority' ? (right.score?.value ?? 0) - (left.score?.value ?? 0) || compare(left, right) : compare(left, right))
+
+  function compare(left: Opportunity, right: Opportunity) { return left.data.name.localeCompare(right.data.name, 'pt-BR') }
+  function field<K extends keyof Criteria>(key: K, value: Criteria[K]) {
+    manualId.current = ''
+    setForm(current => ({ ...current, [key]: value }))
+  }
+  function fieldsForRequest(criteria: Criteria) { return { ...criteria, level: criteria.mode === 'local' ? 'deep' : criteria.level } }
+  function show(next: Results, all = false) { setResults(next); setSelected([]); setView(all ? 'all' : 'main'); setFilter('') }
+  async function perform<T>(message: string, work: () => Promise<T>): Promise<T | undefined> {
+    if (busy) return
+    setWorking(message); setError(''); setStatus('')
+    try { return await work() }
+    catch (failure) { setError(errorText(failure)) }
+    finally { setWorking('') }
+  }
+  async function search(criteria: Criteria) {
+    if (!automated || active.current) return
+    await perform(searching, async () => {
+      const controller = new AbortController()
+      active.current = controller
+      try {
+        const next = await api.post<Results>(leadsPath + '/search', { ...fieldsForRequest(criteria), id: crypto.randomUUID() }, controller.signal)
+        if (!controller.signal.aborted) { show(next); manualId.current = '' }
+      } catch (failure) {
+        if (!controller.signal.aborted) throw failure
+      } finally {
+        if (controller.signal.aborted) { setStatus('Busca cancelada.'); history.reload() }
+        active.current = null
+      }
+    })
+  }
+  async function addManual(lead: Manual) {
+    const next = await perform('Salvando oportunidade e evidências…', () => {
+      if (!form.niche || !smart && (!form.city || !form.state) || smart && !form.service) {
+        throw new Error('Preencha os critérios da pesquisa antes de salvar.')
+      }
+      manualId.current ||= crypto.randomUUID()
+      return api.post<Results>(leadsPath + '/manual', { id: manualId.current, criteria: fieldsForRequest(form), lead })
+    })
+    if (!next) return false
+    show(next, true); setStatus('Oportunidade registrada no histórico.')
+    return true
+  }
+  async function openHistory(run: History) {
+    const next = await perform('Abrindo pesquisa…', () => api.get<Results>(leadsPath + '/history/' + run.id))
+    if (!next) return
+    show(next); setForm(next.criteria); manualId.current = ''
+  }
+  async function importItems(ids: string[]) {
+    const rows = await perform('Importando para o CRM…', () => api.post<{ id: string; client_id: string }[]>(leadsPath + '/import', { ids }))
+    if (!rows) return
+    setResults(current => current && ({ ...current, items: current.items.map(item => ({ ...item, client_id: rows.find(row => row.id === item.id)?.client_id ?? item.client_id })) }))
+    setSelected(current => current.filter(id => !ids.includes(id)))
+    setStatus(rows.length === 1 ? 'Oportunidade disponível no CRM.' : rows.length + ' oportunidades disponíveis no CRM.')
+  }
+  async function feedback(id: string, decision: Opportunity['decision'], reason?: string) {
+    const saved = await perform('Salvando feedback…', () => api.patch<Pick<Opportunity, 'decision' | 'reason'>>(leadsPath + '/results/' + id + '/feedback', { decision, reason }))
+    if (!saved) return
+    updateItem(id, saved)
+    if (decision === 'dismissed') setSelected(current => current.filter(key => key !== id))
+  }
+  async function draft(id: string) {
+    const outreach = await perform('Preparando rascunhos…', () => api.post<NonNullable<Opportunity['outreach']>>(leadsPath + '/results/' + id + '/approach', {}))
+    if (outreach) updateItem(id, { outreach })
+  }
+  function updateItem(id: string, changes: Partial<Opportunity>) {
+    setResults(current => current && ({ ...current, items: current.items.map(item => item.id === id ? { ...item, ...changes } : item) }))
+  }
+  async function copy(value: string) {
+    await perform('Copiando rascunho…', async () => { await navigator.clipboard.writeText(value); setStatus('Rascunho copiado.') })
+  }
+  async function approve(candidate: Candidate) {
+    const row = await perform('Importando captura…', () => api.post<{ client_id: string }>(legacyPath + '/' + candidate.id + '/approve', {}))
+    if (row) onClient(row.client_id)
+  }
+
+  return <div className="module-page lead-workspace">
+    <header className="page-heading"><div><h1>Busca Lead</h1><p className="page-subtitle">Encontre empresas, avalie sinais comerciais e leve oportunidades ao CRM.</p></div></header>
+    {availability.loading && !availability.data && !availability.error && <LoadingState/>}
+    {availability.error && <ErrorState message={availability.error} retry={availability.reload}/>}
+    {availability.data && <>
+      <section className="crm-panel lead-console" aria-label="Configuração da pesquisa">
+        <div className="lead-mode" role="group" aria-label="Modo de busca">
+          <button type="button" aria-pressed={!smart} disabled={busy} onClick={() => field('mode', 'local')}><MapPin size={18} aria-hidden="true"/>Busca local</button>
+          <button type="button" aria-pressed={smart} disabled={busy} onClick={() => field('mode', 'smart')}><Sparkles size={18} aria-hidden="true"/>Busca inteligente</button>
+        </div>
+        <form className="crm-form lead-search" onSubmit={event => { event.preventDefault(); void search(form) }}>
+          <fieldset disabled={busy}>
+            <div className="lead-form-grid lead-essential">
+              <label>Nicho<input required maxLength={80} placeholder="Ex.: clínicas odontológicas" value={form.niche} onChange={event => field('niche', event.target.value)}/></label>
+              <label>Cidade<input required={!smart} maxLength={80} placeholder="Ex.: Salto" value={form.city} onChange={event => field('city', event.target.value)}/></label>
+              <label>UF<input required={!smart} maxLength={2} placeholder="SP" value={form.state} onChange={event => field('state', event.target.value.toUpperCase())}/></label>
+              {smart && <label className="lead-wide">Serviço oferecido<input required maxLength={120} placeholder="Ex.: integração de agendamento" value={form.service} onChange={event => field('service', event.target.value)}/></label>}
+              {smart && !!models.data?.length && <label className="lead-wide">Modelos da calculadora<select value="" onChange={event => field('service', event.target.value)}>
+                <option value="">Selecionar serviço cadastrado</option>{models.data.map(({ id, model }) => <option key={id} value={model.name}>{model.name}</option>)}
+              </select></label>}
+            </div>
+            <details className="lead-options">
+              <summary>Filtros e critérios</summary>
+              <div className="lead-form-grid">
+                <label>Região de referência<input maxLength={120} placeholder="Ex.: Região Metropolitana de Campinas" value={form.region} onChange={event => field('region', event.target.value)}/></label>
+                {smart && <label>Nível<select value={form.level} onChange={event => {
+                  const level = event.target.value as Criteria['level']
+                  manualId.current = ''; setForm(current => ({ ...current, level, limit: levels[level] }))
+                }}><option value="quick">Rápida</option><option value="standard">Completa</option><option value="deep">Avançada</option></select></label>}
+                <label>Máximo de resultados<input type="number" required min={1} max={smart ? levels[form.level] : 20}
+                  value={form.limit || ''} onChange={event => field('limit', Number(event.target.value))}/></label>
+                {smart && <>
+                  <label>Produto ou solução<textarea rows={2} maxLength={600} value={form.product} onChange={event => field('product', event.target.value)}/></label>
+                  <label>Perfil de cliente ideal<textarea rows={2} maxLength={600} value={form.profile} onChange={event => field('profile', event.target.value)}/></label>
+                  <label>Necessidades a investigar<textarea rows={2} maxLength={600} value={form.needs} onChange={event => field('needs', event.target.value)}/></label>
+                </>}
+                <label className="lead-wide">Preferências e critérios de descarte<textarea rows={2} maxLength={600} value={form.preferences} onChange={event => field('preferences', event.target.value)}/></label>
+                {!smart && <><label className="lead-check"><input type="checkbox" checked={form.onlyContact} onChange={event => field('onlyContact', event.target.checked)}/>Com site ou telefone informado</label>
+                  <label className="lead-check"><input type="checkbox" checked={form.newOnly} onChange={event => field('newOnly', event.target.checked)}/>Excluir empresas já encontradas</label></>}
+              </div>
+            </details>
+          </fieldset>
+          <div className="lead-console-foot">
+            <p className="lead-muted">{automated ? 'Fonte da busca local: ' + availability.data.localSource : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
+            <div className="lead-actions">
+              {working === searching && <button type="button" className="button button-secondary" onClick={() => active.current?.abort()}>Cancelar busca</button>}
+              <button type="button" className="button button-secondary" disabled={busy} aria-expanded={manualOpen} onClick={() => setManualOpen(open => !open)}><Plus size={16} aria-hidden="true"/>Registrar manualmente</button>
+              {automated && <button type="submit" className="button button-primary" disabled={busy}><Search size={16} aria-hidden="true"/>Pesquisar</button>}
+            </div>
+          </div>
+        </form>
+        {manualOpen && <ManualFields busy={busy} onSave={addManual}/>}
+      </section>
+      <div className="lead-announcements">
+        {(working || status) && <p className="lead-muted" role="status">{working || status}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </div>
+      <div className="lead-layout">
+        <section className="crm-panel lead-results" aria-label="Oportunidades">
+          <header className="lead-section-header">
+            <div><h2>Oportunidades</h2>{results && <p>{results.criteria.niche} {locationName(results.criteria) && '· ' + locationName(results.criteria)} · {statuses[results.status]}</p>}</div>
+            {!!selected.length && <button type="button" className="button button-primary" disabled={busy} onClick={() => void importItems(selected)}>Importar {selected.length}</button>}
+          </header>
+          {!results && <EmptyState title="Sua lista começa aqui" text="Pesquise uma região, registre uma oportunidade ou abra uma pesquisa anterior."/>}
+          {results?.detail && <p className="lead-muted" role="status">{results.detail}</p>}
+          {!!results?.items.length && <>
+            <div className="lead-toolbar crm-form">
+              <label>Filtrar por nome<input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Nome da empresa"/></label>
+              <label>Mostrar<select value={view} onChange={event => { setView(event.target.value); setSelected([]) }}>
+                <option value="main">Lista principal</option><option value="all">Todas as ativas</option><option value="favorites">Favoritas</option><option value="dismissed">Descartadas</option>
+              </select></label>
+              <label>Ordenar<select value={sort} onChange={event => setSort(event.target.value)}><option value="priority">Prioridade</option><option value="name">Nome</option></select></label>
+            </div>
+            {visible.some(eligible) && <label className="lead-check lead-select-all"><input type="checkbox" disabled={busy} checked={visible.filter(eligible).every(row => selected.includes(row.id))}
+              onChange={event => setSelected(event.target.checked ? visible.filter(eligible).map(row => row.id) : [])}/>Selecionar oportunidades visíveis</label>}
+          </>}
+          {results && !visible.length && <EmptyState title="Nenhuma oportunidade nesta lista" text="Confira os filtros ou registre uma oportunidade com evidências."/>}
+          {!!visible.length && <ul className="lead-result-list">{visible.map(item => <LeadOpportunity key={item.id} item={item} checked={selected.includes(item.id)} busy={busy}
+            allowApproach={availability.data?.approach === true}
+            onSelect={() => setSelected(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])}
+            onImport={() => void importItems([item.id])} onClient={item.client_id ? () => onClient(item.client_id!) : undefined}
+            onQuote={item.client_id && onQuote ? () => onQuote(item.id) : undefined}
+            onFeedback={(decision, reason) => void feedback(item.id, decision, reason)} onApproach={() => void draft(item.id)} onCopy={value => void copy(value)}/>)}</ul>}
+          {results?.items.some(row => row.data.source === 'OpenStreetMap') && <p className="lead-attribution"><SourceLink url="https://www.openstreetmap.org/copyright">© contribuidores do OpenStreetMap · ODbL</SourceLink></p>}
+        </section>
+        <aside className="crm-panel lead-history">
+          <header className="lead-section-header"><h2><HistoryIcon size={17} aria-hidden="true"/>Histórico</h2></header>
+          {history.loading && !history.data && <LoadingState/>}
+          {history.error && <ErrorState message={history.error} retry={history.reload}/>}
+          {history.data?.length === 0 && <p className="lead-muted">Pesquisas e registros manuais aparecem aqui.</p>}
+          <ul>{history.data?.map(run => <li key={run.id}><button type="button" aria-current={run.id === results?.id ? 'true' : undefined} disabled={busy} onClick={() => void openHistory(run)}>
+            <span><strong>{run.criteria.niche}</strong><small>{localDate(run.created_at)} · {statuses[run.status]}</small></span><ArrowUpRight size={15} aria-hidden="true"/>
+          </button></li>)}</ul>
+        </aside>
+      </div>
+    </>}
+    {!!candidates.data?.length && <section className="crm-panel lead-inbox"><details><summary>Capturas pendentes ({candidates.data.length})</summary>
+      <ul>{candidates.data.map(row => <li key={row.id}><span><strong>{row.data.name}</strong><small>{row.source}</small></span>
+        <button type="button" className="button button-secondary" disabled={busy} onClick={() => void approve(row)}>Importar</button></li>)}</ul>
+    </details></section>}
   </div>
 }

@@ -67,7 +67,7 @@ module.exports=async c=>{
  const staged=await call(c.anonymous,'POST /api/v1/integrations/leads/stage',lead,{},201,'contrato de entrada sintético','positive',headers);
  await call(owner,'POST /api/v1/prospecting/leads/candidates/:id/approve',{}, {id:staged.id});
  await isolate('POST /api/v1/prospecting/leads/candidates/:id/approve',{}, {id:staged.id});
- await call(owner,'POST /api/v1/prospecting/leads/import',{...lead,source_key:'node/999999992'},{},201);
+ await call(owner,'POST /api/v1/prospecting/leads/import',{...lead,source_key:'node/999999992'},{},410,'importação de dados brutos retirada','negative');
  const templates=await call(owner,'GET /api/v1/prospecting/templates');const draft=await call(owner,'POST /api/v1/prospecting/drafts',{client_id:client.id,template_key:templates[0].id,idempotency_key:h.tag},{},201);
  const draftBody={title:draft.title,proposal:draft.proposal,checklist:draft.checklist,confirmed:true};
  await call(owner,'PATCH /api/v1/prospecting/drafts/:id',draftBody,{id:draft.id});await isolate('PATCH /api/v1/prospecting/drafts/:id',draftBody,{id:draft.id});

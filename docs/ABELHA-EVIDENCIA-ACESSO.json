@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceDigest": "ec29869d88f472d1306b9ace0577065958ef8dd5c24fdc8ba2c72a165e0d6262",
+  "sourceDigest": "81227af170ac5f9476d9bc9b8470b0dfb569ccc003aea30c248cd99b749d81f1",
   "environment": "Express real / Auth.js / PGlite descartável em loopback / e-mail sintético",
   "auth": [
     {
@@ -2491,6 +2491,361 @@
       ]
     },
     {
+      "endpoint": "GET /api/v1/prospecting/intelligence/availability",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "disponibilidade do titular",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/prospecting/intelligence/history",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "histórico autenticado",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/prospecting/intelligence/history/:id",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "pesquisa da organização",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "titular habilitado de outra organização",
+          "status": 404,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/prospecting/intelligence/results/:id/quote-context",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "origem e cliente para a calculadora",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "orçamento exige lead da organização",
+          "status": 404,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/prospecting/intelligence/search",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "busca inteligente sem provedor",
+          "status": 503,
+          "verdict": "negative"
+        },
+        {
+          "case": "busca local com fonte simulada",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "consulta repetida reutiliza o resultado",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "consulta concorrente no último crédito disponível 2",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "consulta concorrente no último crédito disponível 1",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/prospecting/intelligence/manual",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "registro manual com evidências",
+          "status": 201,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/prospecting/intelligence/results/:id/feedback",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "favorito no histórico",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/prospecting/intelligence/results/:id/approach",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rascunho baseado em evidência",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/prospecting/intelligence/import",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "importação selecionada",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
+          "case": "importação repetida",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
+          "case": "importação cruzada entre organizações habilitadas",
+          "status": 404,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
       "endpoint": "GET /api/v1/member-modules/me",
       "checks": [
         {
@@ -4207,6 +4562,11 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "consulta legada retirada",
+          "status": 410,
+          "verdict": "negative"
         }
       ]
     },
@@ -4271,6 +4631,11 @@
         {
           "case": "membro B (outro tenant)",
           "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "importação de dados brutos retirada",
+          "status": 410,
           "verdict": "negative"
         }
       ]

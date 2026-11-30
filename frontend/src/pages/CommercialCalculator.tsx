@@ -29,6 +29,7 @@ type SavedDraft = {
   id: string; revision: number; client_id: string | null; client_name: string; title: string;
   briefing: string; terms: string; model: QuoteModel; quantities: Record<string, number>; commercial?: Commercial; replayed?: boolean;
 }
+type LeadContext = { client_id: string; client_name: string; service: string | null; observation: string | null; source_url: string }
 type Line = Omit<QuoteLine, 'priceCents'> & { price: string; quantity: string; optional: boolean }
 type Draft = {
   clientId: string; title: string; objective: string; briefing: string; serviceTypes: ServiceType[];
@@ -84,7 +85,7 @@ function TextField({ label, value, onChange, maxLength, inputMode, rows, placeho
   inputMode?: 'text' | 'numeric' | 'decimal'; rows?: number; placeholder?: string; required?: boolean;
 }) {
   const props = {
-    value, maxLength: maxLength ?? (inputMode ? 16 : undefined), placeholder, required,
+    value, 'aria-label': label, maxLength: maxLength ?? (inputMode ? 16 : undefined), placeholder, required,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
   }
   return <label className="login-field">
@@ -113,17 +114,22 @@ function QuoteSummary({ result, warning }: { result: ReturnType<typeof commercia
   </aside>
 }
 
-function CalculatorForm({ initial, onProposal, proposalsEnabled }: {
-  initial?: SavedDraft; onProposal?: (id: string) => void; proposalsEnabled: boolean;
+function CalculatorForm({ initial, lead, onProposal, proposalsEnabled }: {
+  initial?: SavedDraft; lead?: LeadContext; onProposal?: (id: string) => void; proposalsEnabled: boolean;
 }) {
-  const [draft, setDraft] = useState(() => fromSaved(initial))
+  const [draft, setDraft] = useState(() => {
+    const blank = fromSaved(initial)
+    if (!lead) return blank
+    return { ...blank, clientId: lead.client_id, title: ((lead.service || 'Orçamento') + ' para ' + lead.client_name).slice(0, 100),
+      briefing: [lead.observation, lead.source_url].filter(Boolean).join('\n') }
+  })
   const [lastSaved, setLastSaved] = useState(draft)
   const [saved, setSaved] = useState(initial)
   const [draftKey] = useState(() => crypto.randomUUID())
   const [clientQuery, setClientQuery] = useState('')
   const [clientFilter, setClientFilter] = useState('')
   const [clientSelection, setClientSelection] = useState<{ id: string; name: string | null } | null>(
-    () => initial?.client_id ? { id: initial.client_id, name: initial.client_name } : null,
+    () => initial?.client_id ? { id: initial.client_id, name: initial.client_name } : lead ? { id: lead.client_id, name: lead.client_name } : null,
   )
   const clients = useRemote<Pick<Client, 'id' | 'name'>[]>(clientsPath + (clientFilter ? '&search=' + encodeURIComponent(clientFilter) : ''))
   const library = useRemote<SavedModel[]>('/api/v1/quote-models')
@@ -377,11 +383,15 @@ function CalculatorForm({ initial, onProposal, proposalsEnabled }: {
   </div>
 }
 
-export default function CommercialCalculator({ draftId, onProposal, proposalsEnabled }: {
-  draftId?: string | null; onProposal?: (id: string) => void; proposalsEnabled: boolean;
+export default function CommercialCalculator({ draftId, leadId, onProposal, proposalsEnabled }: {
+  draftId?: string | null; leadId?: string; onProposal?: (id: string) => void; proposalsEnabled: boolean;
 }) {
   const remote = useRemote<SavedDraft>(draftId ? `${proposals}/${draftId}` : null)
+  const context = useRemote<LeadContext>(!draftId && leadId ? '/api/v1/prospecting/intelligence/results/' + encodeURIComponent(leadId) + '/quote-context' : null)
   if (remote.error && !remote.data) return <ErrorState message={remote.error} retry={remote.reload}/>
   if (draftId && !remote.data) return <LoadingState/>
-  return <CalculatorForm key={draftId || 'new'} initial={remote.data ?? undefined} onProposal={onProposal} proposalsEnabled={proposalsEnabled}/>
+  if (context.error) return <ErrorState message={context.error} retry={context.reload}/>
+  if (!draftId && leadId && !context.data) return <LoadingState/>
+  return <CalculatorForm key={draftId || leadId || 'new'} initial={remote.data ?? undefined}
+    lead={context.data ?? undefined} onProposal={onProposal} proposalsEnabled={proposalsEnabled}/>
 }

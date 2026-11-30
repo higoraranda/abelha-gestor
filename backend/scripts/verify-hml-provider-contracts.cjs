@@ -19,7 +19,7 @@ async function main(){
        }return fetchSaved(input,options);
      };
      let r=await post('/api/v1/prospecting/leads/search',{niche:'restaurants',city:'Cidade Fictícia, SP',limit:1});
-     checks.push({endpoint:'POST /api/v1/prospecting/leads/search',actor:'owner',case:'fonte Overpass exclusivamente simulada, sem dados reais',status:r.status,wanted:200,verdict:'positive',pass:r.status===200});assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.items[0].name,h.tag+' fonte simulada');
+     checks.push({endpoint:'POST /api/v1/prospecting/leads/search',actor:'owner',case:'rota antiga retirada; nenhuma saída para o provedor',status:r.status,wanted:410,verdict:'negative',pass:r.status===410});assert.equal(r.status,410);
      // A second synthetic org keeps the source request budget intact, without sleeps.
      const address=h.email('provider-other');const [other]=await h.sql`with o as(insert into organizations(name) values(${h.tag+' second'}) returning id) insert into users(organization_id,name,email,password_hash,account_role) select id,'Other synthetic owner',${address},${await require('bcryptjs').hash(h.password,4)},'owner' from o returning id,organization_id`;
      process.env.ABELHA_INTEGRATION_ORGANIZATION_ID=other.organization_id;process.env.ABELHA_INTEGRATION_USER_ID=other.id;
@@ -35,7 +35,7 @@ async function main(){
      const [conv]=await h.sql`insert into conversations(organization_id,whatsapp_chat_id) values(${h.owner.organization_id},'5500000000000@s.whatsapp.net') returning id`;
      r=await post('/api/v1/messages',{conversation_id:conv.id,content:'Mensagem sintética sem envio externo'});checks.push({endpoint:'POST /api/v1/messages',actor:'owner',case:'transporte simulado; persistência SQL real; zero mensagem externa',status:r.status,wanted:201,verdict:'positive',pass:r.status===201});assert.equal(r.status,201);
      const [count]=await h.sql`select count(*)::int as count from messages where conversation_id=${conv.id} and organization_id=${h.owner.organization_id}`;assert.equal(count.count,1);
-     assert.equal(sourceCalls,2);assert.equal(providerCalls,2);receipt.simulatedCalls={overpass:sourceCalls,evolution:providerCalls};
+     assert.equal(sourceCalls,1);assert.equal(providerCalls,2);receipt.simulatedCalls={overpass:sourceCalls,evolution:providerCalls};
    }finally{await ctx.dispose();}
  }catch(error){receipt.failure={message:error.message};process.exitCode=1;}
  finally{globalThis.fetch=fetchSaved;transport.protectedEvolutionHttps=savedTransport;try{receipt.cleanup=await h.stop()}catch(error){receipt.cleanup={status:'FAIL',message:error.message};process.exitCode=1;}fs.writeFileSync(path.join(h.privateDir,'provider-contracts-031-result.json'),JSON.stringify(receipt,null,2)+'\n');console.log(JSON.stringify(receipt));}

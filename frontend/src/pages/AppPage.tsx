@@ -49,6 +49,7 @@ export default function AppPage() {
   const permissions=commercialPermissions(access)
   const commercialEnabled=permissions.proposals || access?.commercialHistory===true
   const commercialProject=params.get('commercialProject')
+  const quoteLead=params.get('lead')||undefined
   const taskProject=params.get('project')||undefined
   const [panel,setPanel]=useState<'search'|'notifications'|'export'|'plan'|null>(null);const [showClient,setShowClient]=useState(false)
   const clients=useRemote<Client[]>(view==='agenda'?'/api/v1/clients?limit=100':null);const reminders=useRemote<Reminder[]>(view==='agenda'?'/api/v1/reminders':null);const notices=useRemote<Notice[]>(space==='crm'?'/api/v1/crm/notifications':null)
@@ -70,9 +71,10 @@ export default function AppPage() {
   else if(view==='personal-prices')content=<PersonalPrices focusId={record} onClear={()=>open('personal-prices')}/>
   else if(view==='personal-review')content=<PersonalReview onProject={id=>open('personal-projects',id)}/>
   else if(view==='personal-settings')content=<><PersonalSettings pwa={pwa}/>{isOwner&&<AccountInvites/>}</>
-  else if(view==='leads')content=<LeadsPage onClient={id=>open('clients',id)}/>
+  else if(view==='leads')content=<LeadsPage onClient={id=>open('clients',id)}
+    onQuote={permissions.calculator ? id=>setParams({view:'quote-models',lead:id}) : undefined}/>
   else if(view==='quote-models')content=saas.loading&&!access?<LoadingState/>:
-    <QuoteModelsPage key={record||view} capability={permissions.calculator} draftId={permissions.proposals ? record : null}
+    <QuoteModelsPage key={record||quoteLead||view} capability={permissions.calculator} draftId={permissions.proposals ? record : null} leadId={record ? undefined : quoteLead}
       planName={access?.plan?.name} proposalsEnabled={permissions.proposals} onProposal={id=>open('proposals',id)}/>
   else if(view==='proposals')content=saas.loading&&!access?<LoadingState/>:
     saas.error?<ErrorState message={saas.error} retry={saas.reload}/>:

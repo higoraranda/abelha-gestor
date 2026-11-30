@@ -18,6 +18,7 @@ const rules={
  'platform-admin':['/api/v1/platform-admin','Abelha Admin','createPlatformAdminRouter'],
  'personal-finance':['/api/v1/personal','Finanças pessoais, assinaturas e revisão'],
  'personal-prices':['/api/v1/personal','Monitoramento de preços'],prospecting:['/api/v1/prospecting','Prospecção e Templates legado','createProspectingRouter'],
+ 'lead-intelligence':['/api/v1/prospecting','Busca Lead'],
  'quote-models':['/api/v1/quote-models','Calculadora e propostas','createQuoteModelsRouter'],reminders:['/api/v1/reminders','Agenda e lembretes'],
  saas:['/api/v1/saas','Planos e permissões','createSaasRouter'],
  webhooks:['/webhooks','Webhook Evolution'],
@@ -40,6 +41,7 @@ const policyDetails={
  commercialLink:['Token comercial ativo','Destinatário do link','Não aplicável','Vinculada à versão','Vinculado à versão','Snapshot publicado, decisão ou contrato disponibilizado'],
  saasAccess:['Sessão Auth.js','Conta ativa','Plano e entitlements','Organização da sessão','Usuário da sessão','Apenas permissões efetivas da conta'],
  platformAdmin:['Sessão Auth.js, senha atual em mutações','Titular persistido da plataforma','Administração global','Metadados administrativos','Autor da ação da sessão','Contas, planos, consumo e auditoria'],
+ prospectingPremium:['Sessão Auth.js','Proprietário','Entitlements, flags por organização e limite por operação','Organização da sessão','Nenhum para membros','Pesquisas, evidências e importações na própria organização'],
 }
 function policy(name,route,method){
  if(name==='app'){
@@ -60,6 +62,7 @@ function policy(name,route,method){
  if(name==='member-modules')return [route==='/me'||route==='/me/preferences'?'member':'ownerIssuer']
  if(name==='saas')return ['saasAccess']
  if(name==='platform-admin')return ['platformAdmin']
+ if(name==='lead-intelligence')return ['prospectingPremium']
  if(name==='quote-models')return route.startsWith('/proposals')?['personalOwner']:['module','Calculadora']
  if(name==='commercial')return [route.startsWith('/public/')?'commercialLink':route==='/access'?'commercialAccess':'commercialOwner']
  if(name==='personal-finance')return ['module',route.startsWith('/subscriptions')?'Assinaturas':'Financeiro pessoal']
@@ -140,7 +143,7 @@ function runtimeMounts(){
 function sourceFingerprint(){
  const hash=createHash('sha256')
  const scope=[path.resolve(backend,'src/routes'),path.resolve(backend,'src/middleware'),path.resolve(backend,'src/db/migrations')]
- const files=['src/db/homologation/bootstrap-empty.sql','src/app.ts','src/auth.config.ts','src/services/member-modules.ts','src/services/invites.ts','src/services/password-reset.ts','src/services/credential-budget.ts','src/services/signup-email.ts','src/services/webhookProcessor.ts','src/services/codex-report-scope.ts','src/services/commercial.ts','src/services/commercial-store.ts','src/services/shared-credential-budget.ts','src/services/saas.ts','src/services/sseManager.ts','src/services/access-matrix.test.ts','scripts/map-access.cjs']
+ const files=['src/db/homologation/bootstrap-empty.sql','src/app.ts','src/auth.config.ts','src/services/member-modules.ts','src/services/invites.ts','src/services/password-reset.ts','src/services/credential-budget.ts','src/services/signup-email.ts','src/services/webhookProcessor.ts','src/services/codex-report-scope.ts','src/services/commercial.ts','src/services/commercial-store.ts','src/services/shared-credential-budget.ts','src/services/saas.ts','src/services/sseManager.ts','src/services/access-matrix.test.ts','src/services/lead-intelligence.ts','src/services/lead-candidates.ts','src/services/leads.ts','scripts/map-access.cjs']
  for(const dir of scope)for(const name of fs.readdirSync(dir).filter(value=>/\.(?:ts|sql)$/.test(value)))files.push(path.relative(backend,path.join(dir,name)).replace(/\\/g,'/'))
  for(const name of files.sort())if(fs.existsSync(path.resolve(backend,name))){
    hash.update(name).update('\0').update(fs.readFileSync(path.resolve(backend,name),'utf8').replaceAll('\r\n','\n')).update('\0')

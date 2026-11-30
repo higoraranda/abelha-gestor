@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { Module } from 'node:module'
 import { resolve } from 'node:path'
@@ -58,6 +58,14 @@ test('parametric route authorization in production routers over real synthetic A
   t.mock.method(globalThis,'fetch',async(input:URL|RequestInfo,options?:RequestInit)=>{
     const url=new URL(input instanceof Request?input.url:input.toString())
     if(url.origin===origin&&origin)return originalFetch(input,options)
+    if(url.href==='https://overpass-api.de/api/interpreter'){
+      assert.equal(options?.redirect,'error')
+      assert.match(String(options?.body),/BR-SP/)
+      return Response.json({elements:[
+        {type:'area',id:360001},
+        {type:'node',id:62199,tags:{name:'Oficina sintética',website:'https://oficina.example.com/',phone:'5555555555'}},
+      ]})
+    }
     if(url.href==='https://api.resend.com/emails'){
       const value=JSON.parse(String(options?.body)) as {to:string[];text:string}
       assert.equal(value.to.every(address=>address.endsWith('@example.invalid')),true)
@@ -77,8 +85,10 @@ test('parametric route authorization in production routers over real synthetic A
       WITH org AS (INSERT INTO organizations(name) VALUES('Carteira sintética A') RETURNING id)
       INSERT INTO users(organization_id,name,email,password_hash) SELECT id,'Titular sintético','owner@example.invalid',$1 FROM org RETURNING id,organization_id
     `,[await bcrypt.hash(ownerPassword,4)])).rows
-    for(const name of readdirSync('src/db/migrations').filter(name=>/^202611(?:25|26|27|28|29|30)_.*\.sql$/.test(name)).sort())await pg.exec(readFileSync('src/db/migrations/'+name,'utf8'))
+    const leadMigration = '20261130_saas_lead_intelligence.sql'
+    for(const name of readdirSync('src/db/migrations').filter(name=>name!==leadMigration && /^202611(?:25|26|27|28|29|30)_.*\.sql$/.test(name)).sort())await pg.exec(readFileSync('src/db/migrations/'+name,'utf8'))
     await pg.query('INSERT INTO saas_platform_owner (organization_id,user_id) VALUES ($1,$2)',[ownerIds.organization_id,ownerIds.id])
+    await pg.exec(readFileSync('src/db/migrations/'+leadMigration,'utf8'))
     const [ordinaryOwner]=(await pg.query<{id:string;organization_id:string}>(`
       WITH org AS (INSERT INTO organizations(name) VALUES('Organização comum') RETURNING id)
       INSERT INTO users(organization_id,name,email,password_hash,account_role)
@@ -194,6 +204,9 @@ test('parametric route authorization in production routers over real synthetic A
       if(row.kind==='platformAdmin'){
         await (await exercise(freeOwner,row.endpoint,'proprietário de organização sem privilégio global',403,'negative')).body?.cancel()
         await (await exercise(guestA,row.endpoint,'membro sem privilégio global',403,'negative')).body?.cancel()
+      }else if(row.kind==='prospectingPremium'){
+        await (await exercise(freeOwner,row.endpoint,'organização Free sem concessão',403,'negative')).body?.cancel()
+        await (await exercise(guestA,row.endpoint,'membro sem prospecção',403,'negative')).body?.cancel()
       }else if(row.kind==='saasAccess'){
         const privileged=await exercise(owner,row.endpoint,'titular global',200,'positive')
         assert.equal((await privileged.json() as {platformAdmin:boolean}).platformAdmin,true)
@@ -218,6 +231,60 @@ test('parametric route authorization in production routers over real synthetic A
       }else assert.fail('Classificação sem caso: '+row.kind)
     }
     await (await exercise(owner,'GET /api/v1/platform-admin/overview','painel do titular global',200,'positive')).body?.cancel()
+    const leadRoot='/api/v1/prospecting/intelligence'
+    const manualId=randomUUID()
+    const latest=new Date().toISOString().slice(0,10)
+    const manual={id:manualId,criteria:{mode:'smart',niche:'Oficina',city:'Itu',state:'SP',service:'Integração',level:'quick',limit:5},
+      lead:{name:'Oficina Beta Sintética',website:'https://empresa.example.com',score:100,
+        evidence:[{kind:'request',url:'https://empresa.example.com/novidades',fact:'Solicitou uma integração em publicação sintética.',publishedOn:latest},
+          {kind:'contact',url:'https://empresa.example.com/contato',fact:'Página de contato comercial publicada.'}]}}
+    const response=await exercise(owner,'POST '+leadRoot+'/manual','registro manual com evidências',201,'positive',{data:manual})
+    const {items:[lead]}=await response.json() as {items:{id:string;score:{value:number}}[]}
+    assert.equal(lead.score.value,74)
+    const selected={id:lead.id}
+    await (await exercise(owner,'GET '+leadRoot+'/history','histórico autenticado',200,'positive')).body?.cancel()
+    await (await exercise(owner,'GET '+leadRoot+'/history/:id','pesquisa da organização',200,'positive',{params:{id:manualId}})).body?.cancel()
+    await (await exercise(owner,'PATCH '+leadRoot+'/results/:id/feedback','favorito no histórico',200,'positive',{params:selected,data:{decision:'favorite'}})).body?.cancel()
+    const outreach=await exercise(owner,'POST '+leadRoot+'/results/:id/approach','rascunho baseado em evidência',200,'positive',{params:selected})
+    assert.match((await outreach.json() as {email:string}).email,/publicação sintética/)
+    const importEndpoint='POST '+leadRoot+'/import'
+    const importData={data:{ids:[lead.id,lead.id]}}
+    const firstImport=await exercise(owner,importEndpoint,'importação selecionada',201,'positive',importData)
+    const imported=await firstImport.json() as {client_id:string;reused:boolean}[]
+    assert.equal(imported.length,1)
+    const replayImport=await exercise(owner,importEndpoint,'importação repetida',201,'positive',importData)
+    assert.deepEqual(await replayImport.json(),[{id:lead.id,client_id:imported[0].client_id,reused:true}])
+    const quoteContext=await exercise(owner,'GET '+leadRoot+'/results/:id/quote-context','origem e cliente para a calculadora',200,'positive',{params:selected})
+    assert.equal((await quoteContext.json() as {client_id:string}).client_id,imported[0].client_id)
+    await (await exercise(owner,'GET '+leadRoot+'/availability','disponibilidade do titular',200,'positive')).body?.cancel()
+    await (await exercise(owner,'POST '+leadRoot+'/search','busca inteligente sem provedor',503,'negative',{data:{id:randomUUID(),...manual.criteria}})).body?.cancel()
+    const local={id:randomUUID(),mode:'local',niche:'Oficina',city:'Itu',state:'SP',limit:1}
+    process.env.ABELHA_LEADS_OVERPASS_ENABLED='true'
+    const lookup=await exercise(owner,'POST '+leadRoot+'/search','busca local com fonte simulada',200,'positive',{data:local})
+    const lookupResult=await lookup.json() as {status:string;items:{data:{source:string}}[]}
+    assert.equal(lookupResult.status,'complete')
+    assert.equal(lookupResult.items[0].data.source,'OpenStreetMap')
+    const lookupRetry=await exercise(owner,'POST '+leadRoot+'/search','consulta repetida reutiliza o resultado',200,'positive',{data:local})
+    assert.deepEqual(await lookupRetry.json(),lookupResult)
+    const usage=(await pg.query('SELECT feature_key,quantity FROM saas_usage_counters WHERE feature_key LIKE \'prospecting.%\' ORDER BY feature_key')).rows
+    assert.deepEqual(usage,[{feature_key:'prospecting.approach',quantity:1},{feature_key:'prospecting.external_query',quantity:1},{feature_key:'prospecting.local_search',quantity:1}])
+    await pg.query("INSERT INTO saas_selective_flags SELECT $1,key,true FROM saas_features WHERE key LIKE 'prospecting.%'",[ordinaryOwner.organization_id])
+    await pg.query("INSERT INTO saas_entitlement_overrides(organization_id,feature_key,decision) SELECT $1,key,'grant' FROM saas_features WHERE key LIKE 'prospecting.%' OR key='commercial.calculator'",[ordinaryOwner.organization_id])
+    await (await exercise(freeOwner,'GET '+leadRoot+'/history/:id','titular habilitado de outra organização',404,'negative',{params:{id:manualId}})).body?.cancel()
+    await (await exercise(freeOwner,importEndpoint,'importação cruzada entre organizações habilitadas',404,'negative',importData)).body?.cancel()
+    await (await exercise(freeOwner,'GET '+leadRoot+'/results/:id/quote-context','orçamento exige lead da organização',404,'negative',{params:selected})).body?.cancel()
+    await pg.query("UPDATE lead_provider_budget SET quantity=99,last_reserved_at=now()-interval '3 seconds' WHERE provider='overpass'")
+    const concurrent = await Promise.all([1,2].map(at => exercise(freeOwner,'POST '+leadRoot+'/search',
+      'consulta concorrente no último crédito disponível '+at,200,'positive',{data:{...local,id:randomUUID(),onlyContact:true}})))
+    const outcomes = await Promise.all(concurrent.map(item=>item.json() as Promise<{status:string}>))
+    assert.deepEqual(outcomes.map(item=>item.status).sort(),['failed','partial'])
+    const [budget]=(await pg.query<{quantity:number}>('SELECT quantity FROM lead_provider_budget WHERE provider=\'overpass\'')).rows
+    assert.equal(budget.quantity,100)
+    const [otherUsage]=(await pg.query<{quantity:number}>("SELECT quantity FROM saas_usage_counters WHERE organization_id=$1 AND feature_key='prospecting.external_query'",[ordinaryOwner.organization_id])).rows
+    assert.equal(otherUsage.quantity,1)
+    delete process.env.ABELHA_LEADS_OVERPASS_ENABLED
+    await (await exercise(owner,'POST /api/v1/prospecting/leads/search','consulta legada retirada',410,'negative')).body?.cancel()
+    await (await exercise(owner,'POST /api/v1/prospecting/leads/import','importação de dados brutos retirada',410,'negative')).body?.cancel()
     await (await exercise(freeOwner,'POST /api/v1/commercial/proposals','organização Free bloqueada',403,'negative')).body?.cancel()
     const orgStatus='PATCH /api/v1/platform-admin/organizations/:id/status'
     const params={id:ordinaryOwner.organization_id}

@@ -13,3 +13,14 @@ export async function stagePublicLead(sql:Database,org:string,lead:any) {
   const [candidate]=await sql.query("SELECT * FROM crm_lead_candidates WHERE organization_id=$1 AND source='OpenStreetMap' AND source_key=$2",[org,key])
   return {candidate,reused:!created}
 }
+
+export async function importCandidate(tx:Database,org:string,candidate:any) {
+  if(candidate.client_id)return {client_id:candidate.client_id,reused:true}
+  const name=text(candidate.data.name);const phone=typeof candidate.data.phone==='string'?candidate.data.phone.replace(/\D/g,''):''
+  await tx.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[org])
+  const email=typeof candidate.data.email==='string'?candidate.data.email.trim().toLowerCase():''
+  const [existing]=await tx.query("SELECT id FROM clients WHERE organization_id=$1 AND (($2<>'' AND regexp_replace(COALESCE(whatsapp,''),'[^0-9]','','g')=$2) OR ($3<>'' AND lower(trim(email))=$3)) ORDER BY id LIMIT 1",[org,phone,email])
+  const client=existing||(await tx.query('INSERT INTO clients(organization_id,name,whatsapp,email,notes) VALUES($1,$2,$3,$4,$5) RETURNING id',[org,name,phone||null,email||null,'Origem: '+(candidate.data.original_source||candidate.source)+'\n'+(candidate.data.source_url||'Captura revisada')]))[0]
+  await tx.query('UPDATE crm_lead_candidates SET client_id=$3,reviewed_at=now() WHERE organization_id=$1 AND id=$2',[org,candidate.id,client.id])
+  return {client_id:client.id,reused:Boolean(existing)}
+}
