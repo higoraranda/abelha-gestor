@@ -6,20 +6,26 @@ import { postgresDatabase } from '../services/platform-db'
 import { configuredInstance, connectionState, pairingQr } from '../services/evolutionApi'
 import { endpoint, mutationGuard } from './personal'
 import { InputError } from '../services/personal'
+import { resolveSaasAccess } from '../services/saas'
 
 const router = Router()
+const database = postgresDatabase(db)
 router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
 
 router.get('/whatsapp/status',endpoint(async(req,res)=>{
   if(!req.user) throw new InputError('Entre como proprietário para verificar o WhatsApp.',401)
-  const instance=await configuredInstance(postgresDatabase(db),req.organizationId!)
+  const access=await resolveSaasAccess(database,req.user)
+  if (!access.features['integrations.evolution']?.allowed) return res.json({status:'unavailable'})
+  const instance=await configuredInstance(database,req.user.organizationId)
   const status=instance ? await connectionState(instance) : 'unconfigured'
   res.json({status})
 }))
 
 router.post('/whatsapp/pair',endpoint(async(req,res)=>{
   if(!req.user) throw new InputError('Entre como proprietário para conectar o WhatsApp.',401)
-  const instance=await configuredInstance(postgresDatabase(db),req.organizationId!)
+  const access=await resolveSaasAccess(database,req.user)
+  if (!access.features['integrations.evolution']?.allowed) throw new InputError('WhatsApp indisponível para esta organização.',403)
+  const instance=await configuredInstance(database,req.user.organizationId)
   if(!instance) throw new InputError('Ainda não existe uma instância do WhatsApp para esta conta.',503)
   if(await connectionState(instance)==='connected') {
     res.json({status:'connected',qr:null})

@@ -14,10 +14,11 @@ import { useAuthStore } from './store/auth'
 const AppPage = lazy(() => import('./pages/AppPage'))
 const MemberHome = lazy(() => import('./pages/personal/MemberHome'))
 const PublicProposalPage = lazy(() => import('./pages/PublicProposalPage'))
+const AdminPage = lazy(() => import('./pages/admin/AdminPage'))
 
 function AccountWorkspace() {
   const user=useAuthStore(state=>state.user)
-  return <AreaContent key={user?.role} fullscreen>{user?.role==='member'?<MemberHome/>:<AppPage/>}</AreaContent>
+  return <AreaContent key={user?.id} fullscreen>{user?.role==='member'?<MemberHome/>:<AppPage/>}</AreaContent>
 }
 
 function AppStartup() {
@@ -45,6 +46,7 @@ function AppStartup() {
         <Route path="/cadastro" element={<RegisterPage />} />
         <Route path="/redefinir-senha" element={personalAccess ? <Navigate to="/" replace /> : <ResetPasswordPage />} />
         <Route path="/login" element={personalAccess ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/admin" element={personalAccess ? <Navigate to="/" replace /> : <ProtectedRoute initialSession={initialSession} onInitialSessionUsed={consumeInitialSession}><AreaContent fullscreen><AdminPage /></AreaContent></ProtectedRoute>} />
         <Route path="/*" element={personalAccess ? <AreaContent fullscreen><AppPage /></AreaContent> : <ProtectedRoute initialSession={initialSession} onInitialSessionUsed={consumeInitialSession}><AccountWorkspace /></ProtectedRoute>} />
       </Routes>
     </BeeLoader>

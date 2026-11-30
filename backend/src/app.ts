@@ -20,6 +20,8 @@ import { createMemberModulesRouter } from "./routes/member-modules"
 import { createProspectingRouter } from "./routes/prospecting"
 import { createIntegrationsRouter, githubJsonParser } from "./routes/integrations"
 import { createCommercialRouter } from "./routes/commercial"
+import { createSaasRouter } from "./routes/saas"
+import { createPlatformAdminRouter } from "./routes/platform-admin"
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -41,6 +43,8 @@ app.use("/api/auth/*", ExpressAuth(authConfig))
 app.use("/api/v1/account", createAccountRouter())
 app.use("/api/v1/quote-models", createQuoteModelsRouter())
 app.use("/api/v1/member-modules", createMemberModulesRouter())
+app.use("/api/v1/saas", createSaasRouter())
+app.use("/api/v1/platform-admin", createPlatformAdminRouter())
 
 app.use("/api/v1/conversations", conversationsRouter)
 app.use("/api/v1/messages", messagesRouter)

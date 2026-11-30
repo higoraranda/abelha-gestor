@@ -24,15 +24,20 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
       'schema.sql', 'migrations/20261105_personal_crm.sql', 'migrations/20261111_personal_platform.sql',
       'migrations/20261126_quote_proposals.sql', 'migrations/20261127_project_pipeline.sql',
       'migrations/20261127_quote_proposal_decisions.sql', 'migrations/20261128_auth_rate_buckets.sql',
+      'migrations/20261125_account_invites.sql', 'migrations/20261127_managed_accounts.sql',
       'migrations/20261129_quote_proposal_workflow.sql', 'migrations/20261130_commercial_flow.sql',
-    ]) await pg.exec(readFileSync('src/db/' + file, 'utf8'))
+      'migrations/20261130_saas_foundation.sql',
+    ]) {
+      if (file.includes('account_invites')) await pg.exec("WITH o AS (INSERT INTO organizations(name) VALUES('Legacy') RETURNING id) INSERT INTO users(organization_id,email) SELECT id,'legacy@example.invalid' FROM o")
+      await pg.exec(readFileSync('src/db/' + file, 'utf8'))
+    }
     socket = new PGLiteSocketServer({ db: pg, host: '127.0.0.1', port: 0 })
     await socket.start()
     sql = postgres('postgresql://postgres:postgres@' + socket.getServerConn() + '/postgres', { ssl: false, max: 1 })
     const db = postgresDatabase(sql)
     const [{ id: org }] = await db.query("INSERT INTO organizations(name) VALUES('Ateliê de teste') RETURNING id")
-    const [{ id: user }] = await db.query("INSERT INTO users(organization_id,email) VALUES($1,'example@example.invalid') RETURNING id", [org])
-    const [{ id: other }] = await db.query("INSERT INTO users(organization_id,email) VALUES($1,'other@example.invalid') RETURNING id", [org])
+    const [{ id: user }] = await db.query("INSERT INTO users(organization_id,email,account_role) VALUES($1,'example@example.invalid','owner') RETURNING id", [org])
+    const [{ id: other }] = await db.query("INSERT INTO users(organization_id,email,account_role) VALUES($1,'other@example.invalid','owner') RETURNING id", [org])
     const [{ id: external }] = await db.query("INSERT INTO organizations(name) VALUES('Organização externa') RETURNING id")
     const [{ id: client }] = await db.query("INSERT INTO clients(organization_id,name) VALUES($1,'Cliente sintético') RETURNING id", [org])
     const app = express()
@@ -140,6 +145,9 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
     assert.equal(prompt.status, 201, JSON.stringify(prompt))
     assert.match(prompt.data.content, /Identidade visual/)
     assert.doesNotMatch(prompt.data.content, /315000|60000/)
+    assert.equal((await request(projectPath + '/prompts', 'POST', { scope: 'next_task' })).data.id,prompt.data.id)
+    const [countedPrompt] = await db.query("SELECT quantity::int FROM saas_usage_counters WHERE organization_id=$1 AND feature_key='commercial.prompt_generation'",[org])
+    assert.equal(countedPrompt.quantity,1)
     assert.equal((await request(path)).data.events.filter((e: any) => e.type === 'accepted').length, 1)
     const revoked = await request(path + '/versions/' + second.data.version.id + '/revoke', 'POST', {})
     assert.equal(revoked.data.status, 'accepted')
@@ -150,6 +158,19 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
     const refusedDraft = await request('/proposals', 'POST', draft)
     const refusedPath = '/proposals/' + refusedDraft.data.id
     const refusedVersion = await request(refusedPath + '/publish', 'POST', { revision: 1, validDays: 6 })
+    const refusal = {token:refusedVersion.data.token,versionId:refusedVersion.data.version.id,decision:'refuse',confirmed:true,reason:'Fora do planejamento.'}
+    await db.query("INSERT INTO saas_organization_plans VALUES($1,'free','manual')",[org])
+    assert.equal((await request('/access')).data.enabled,false)
+    assert.equal((await request('/proposals','POST',draft)).status,403)
+    assert.equal((await request(projectPath)).status,200)
+    assert.equal((await request(projectPath+'/prompts','POST',{scope:'project'})).status,403)
+    assert.equal((await request('/public/read','POST',{token:refusal.token},'')).data.canDecide,false)
+    assert.equal((await request('/public/decision','POST',refusal,'')).status,404)
+    await db.query("UPDATE saas_feature_flags SET mode='disabled' WHERE feature_key='commercial.proposals'")
+    assert.equal((await request('/public/read','POST',{token:refusal.token},'')).status,404)
+    assert.equal((await request(refusedPath)).status,200)
+    await db.query("UPDATE saas_feature_flags SET mode='enabled' WHERE feature_key='commercial.proposals'")
+    await db.query("UPDATE saas_organization_plans SET plan_code='pro' WHERE organization_id=$1",[org])
     assert.equal((await request('/public/decision', 'POST', { token: refusedVersion.data.token, versionId: refusedVersion.data.version.id, decision: 'refuse', confirmed: true, reason: 'Fora do planejamento.' }, '')).status, 200)
     const refusedProposal = (await request(refusedPath)).data
     assert.equal(refusedProposal.status, 'refused')
@@ -170,6 +191,16 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
     await db.query("UPDATE commercial_proposal_versions SET published_at=now()-interval '2 days',expires_at=now()-interval '1 day' WHERE id=$1", [expired.data.version.id])
     assert.equal((await request('/public/read', 'POST', { token: expired.data.token }, '')).status, 404)
     assert.equal((await request(refusedPath)).data.status, 'expired')
+    const removableDraft = await request('/proposals','POST',draft)
+    const removablePath = '/proposals/'+removableDraft.data.id
+    const removable = await request(removablePath+'/publish','POST',{revision:1,validDays:7})
+    await db.query("UPDATE saas_organization_plans SET plan_code='free' WHERE organization_id=$1",[org])
+    await db.query("INSERT INTO saas_entitlement_overrides VALUES($1,'commercial.proposals','grant',NULL,NULL)",[org])
+    assert.equal((await request('/proposals','POST',draft)).status,403)
+    assert.equal((await request(removablePath,'PATCH',{revision:1,presentation:{}})).status,200)
+    await db.query("DELETE FROM saas_entitlement_overrides WHERE organization_id=$1 AND feature_key='commercial.proposals'",[org])
+    assert.equal((await request(removablePath+'/versions/'+removable.data.version.id+'/revoke','POST',{})).status,200)
+    assert.equal((await request('/public/read','POST',{token:removable.data.token},'')).status,404)
   } finally {
     await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve())
     await sql?.end({ timeout: 1 })

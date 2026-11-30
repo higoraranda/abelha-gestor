@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Calculator, Download, Layers, Plus, Upload } from 'lucide-react'
+import { Calculator, Download, Layers, LockKeyhole, Plus, Upload } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useRemote } from '@/hooks/useRemote'
 import { useAuthStore } from '@/store/auth'
@@ -36,7 +36,7 @@ function Summary({quote}:{quote:Quote}){
   </dl></div>
 }
 
-function QuoteModelLibrary({legacy=true,onCalculator}:{legacy?:boolean;onCalculator?:()=>void}){
+function QuoteModelLibrary({legacy=true,onCalculator,planName}:{legacy?:boolean;onCalculator?:()=>void;planName?:string}){
   const userId=useAuthStore(state=>state.user?.id)
   const isOwner=useAuthStore(state=>state.user?.role==='owner')
   const remote=useRemote<SavedModel[]>(userId?endpoint:null)
@@ -109,6 +109,7 @@ function QuoteModelLibrary({legacy=true,onCalculator}:{legacy?:boolean;onCalcula
   if(!userId)return <section className="module-page"><h1>Calculadora de valores</h1><p className="personal-banner">Entre com uma conta para salvar modelos privados. A calculadora antiga continua no atalho do CRM.</p></section>
   return <div className="module-page quote-page">
     <header className="page-heading"><div><p className="eyebrow">Abelha / Orçamentos</p><h1>{legacy?'Calculadora de valores':'Modelos de preço'}</h1><p className="page-subtitle">Monte suas regras de preço e reutilize o modelo em novos orçamentos.</p></div><div className="quote-actions">{onCalculator&&<button className="button button-secondary" onClick={onCalculator}>Voltar à calculadora</button>}<button className="button button-primary" onClick={()=>open(emptyModel)} disabled={!!busy}><Plus size={17} aria-hidden="true"/> Novo modelo</button></div></header>
+    {planName && <p className="personal-banner quote-premium-notice"><LockKeyhole size={16} aria-hidden="true"/> <span><strong>Calculadora avançada · Premium</strong><br/>Organize escopo, serviços opcionais e condições de pagamento em um orçamento. Recurso indisponível para sua conta no plano {planName}.</span></p>}
     {status&&<p className="personal-banner" role="status">{status}</p>}
     {error&&<p className="login-error" role="alert">{error}</p>}
     <div className="quote-grid">
@@ -164,12 +165,12 @@ function QuoteModelLibrary({legacy=true,onCalculator}:{legacy?:boolean;onCalcula
   </div>
 }
 
-export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;onProposal?:(id:string)=>void}
+export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string}
 
-export default function QuoteModelsPage({capability=false,draftId,onProposal}:QuoteCalculatorProps){
+export default function QuoteModelsPage({capability=false,draftId,onProposal,proposalsEnabled=false,planName}:QuoteCalculatorProps){
   const [library,setLibrary]=useState(false)
   const [archive,setArchive]=useState(false)
-  if(!capability)return <QuoteModelLibrary/>
+  if(!capability)return <QuoteModelLibrary planName={planName}/>
   return <>
   {library&&<QuoteModelLibrary legacy={false} onCalculator={()=>setLibrary(false)}/>}
   {archive&&<div className="module-page quote-page quote-workspace">
@@ -184,7 +185,7 @@ export default function QuoteModelsPage({capability=false,draftId,onProposal}:Qu
         <button type="button" className="button button-secondary" onClick={()=>setLibrary(true)}><Layers size={17} aria-hidden="true"/> Modelos de preço</button>
       </div>
     </header>
-    <CommercialCalculator {...{draftId,onProposal}}/>
+    <CommercialCalculator {...{draftId,onProposal,proposalsEnabled}}/>
   </div>
   </>
 }

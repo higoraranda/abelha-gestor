@@ -45,7 +45,11 @@ async function runWidth(browser, origin, width) {
       if (url.pathname === '/api/auth/session') return route.fulfill({
         json: { user: { id: 'test-user', organizationId: 'test-org', name: 'Teste', email: 'test@example.invalid', role: 'owner' } },
       })
-      if (url.pathname === '/api/v1/commercial/access') return route.fulfill({ json: { enabled: true } })
+      if (url.pathname === '/api/v1/saas/access') return route.fulfill({ json: {
+        platformAdmin: false, plan: { code: 'pro', name: 'Pro', source: 'manual', billingExempt: false }, commercialHistory: true,
+        features: Object.fromEntries(['calculator','proposals','contracts','project_conversion','prompt_generation']
+          .map(feature => ['commercial.' + feature, { allowed: true, available: true, source: 'plan', limit: null }])),
+      } })
       if (url.pathname === '/api/v1/quote-models') return route.fulfill({ json: [{ id: 'model', revision: 1, model: pricing }] })
       if (url.pathname === '/api/v1/clients' && request.method() === 'POST') {
         const body = request.postDataJSON()

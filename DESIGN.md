@@ -5,6 +5,8 @@ O tema escuro em grafite e amarelo Abelha é o padrão. O tema claro usa superf�
 ## Produto e identidade
 CRM individual e organização pessoal em ambientes separados, em pt-BR, valores em reais, fuso America/Sao_Paulo. Preservar a marca da abelha e o amarelo. Nada de equipes, metas de vendedores ou decoração empresarial.
 
+O padrão de produto é **Sexy, Simples e Satisfatório**. A interface deve ser visualmente refinada, fácil de entender e fluida no uso, com respostas claras às ações. O Abelha Admin segue Urbanist, os temas e os componentes do CRM e do Personal. A administração tem navegação própria e expõe apenas os metadados necessários à decisão.
+
 Exclusão de projetos: ação secundária destrutiva no detalhe, com o Modal existente e nome exato digitado. O texto deve explicar a remoção definitiva de marcos, decisões, relatórios e avisos vinculados. Bloquear submissão sem confirmação/durante envio, manter o erro no diálogo e voltar à lista somente após204. Consumir os tokens e a classe button-danger-ghost atuais, sem criar nova paleta. Implementação local; validação visual e publicação dependem das etapas de homologação.
 
 ## Cores e superfícies

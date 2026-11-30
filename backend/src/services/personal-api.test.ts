@@ -27,10 +27,11 @@ test('Personal API isolates users, validates mutations and keeps reports pending
   const remote=await homologationFixture('api');const pg=remote?.fixture||new PGlite();let server:ReturnType<express.Express['listen']>|undefined;let wire:PGLiteSocketServer|undefined;let sql:ReturnType<typeof postgres>|undefined
   const org='10000000-0000-4000-8000-000000000001',user='20000000-0000-4000-8000-000000000001',other='20000000-0000-4000-8000-000000000002'
   try {
-    await pg.exec(`CREATE TABLE organizations(id uuid primary key);CREATE TABLE users(id uuid primary key,organization_id uuid not null references organizations(id));CREATE TABLE clients(id uuid primary key default gen_random_uuid(),organization_id uuid not null references organizations(id),name text,whatsapp text,email text,notes text);
-      INSERT INTO organizations VALUES('${org}');INSERT INTO users VALUES('${user}','${org}'),('${other}','${org}');`)
+    await pg.exec(`CREATE TABLE organizations(id uuid primary key);CREATE TABLE users(id uuid primary key,organization_id uuid not null references organizations(id),account_role text NOT NULL DEFAULT 'owner',account_disabled_at timestamptz,password_hash text);CREATE TABLE clients(id uuid primary key default gen_random_uuid(),organization_id uuid not null references organizations(id),name text,whatsapp text,email text,notes text);
+      INSERT INTO organizations VALUES('${org}');INSERT INTO users(id,organization_id) VALUES('${user}','${org}'),('${other}','${org}');`)
     await pg.exec('CREATE TABLE reminders(id uuid primary key,organization_id uuid,title text,due_at timestamptz,completed boolean)')
     await pg.exec(readFileSync('src/db/migrations/20261111_personal_platform.sql','utf8'))
+    await pg.exec(readFileSync('src/db/migrations/20261130_saas_foundation.sql','utf8'))
     if(remote)sql=remote.sql
     else {wire=new PGLiteSocketServer({db:pg,host:'127.0.0.1',port:0});await wire.start();sql=postgres('postgresql://postgres:postgres@'+wire.getServerConn()+'/postgres',{ssl:false,max:1})}
     const database=postgresDatabase(sql)
@@ -164,6 +165,17 @@ test('Personal API isolates users, validates mutations and keeps reports pending
     const webhook=await fetch(`http://127.0.0.1:${port}/api/v1/integrations/github`,{method:'POST',headers:{'Content-Type':'application/json','X-GitHub-Event':relayed.json.event,'X-GitHub-Delivery':relayed.json.delivery,'X-Hub-Signature-256':relayed.json.signature},body:Buffer.from(relayed.binary.data.data,'base64')});assert.equal(webhook.status,200)
     const guardedReport=workflowNode('project-sync','Validar projeto e relatório',{body:{project_id:project.body.id,report}}).json
     assert.equal((await integration('/projects/'+guardedReport.project_id+'/reports',guardedReport.report)).body.id,receipt.body.id)
+    await database.query("UPDATE saas_feature_flags SET mode='disabled' WHERE feature_key='integrations.delivery'")
+    assert.equal((await integration('/projects/'+guardedReport.project_id+'/reports',guardedReport.report)).status,403)
+    assert.equal((await integration('/tick',{})).status,200)
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/v1/integrations/github`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:raw})).status,403)
+    await database.query("UPDATE saas_feature_flags SET mode='enabled' WHERE feature_key='integrations.delivery'")
+    await database.query('UPDATE users SET platform_suspended_at=now() WHERE id=$1',[user])
+    assert.equal((await integration('/tick',{})).status,403)
+    await database.query('UPDATE users SET platform_suspended_at=NULL WHERE id=$1',[user])
+    await database.query('UPDATE organizations SET platform_suspended_at=now() WHERE id=$1',[org])
+    assert.equal((await integration('/tick',{})).status,403)
+    await database.query('UPDATE organizations SET platform_suspended_at=NULL WHERE id=$1',[org])
     const badWebhook=await fetch(`http://127.0.0.1:${port}/api/v1/integrations/github`,{method:'POST',headers:{'Content-Type':'application/json','X-GitHub-Event':'push','X-GitHub-Delivery':'delivery-2','X-Hub-Signature-256':signature},body:raw+' '});assert.equal(badWebhook.status,401)
     const largeRaw=JSON.stringify({repository:{html_url:'https://github.com/Example/Project'},padding:'x'.repeat(150000)})
     const largeSignature='sha256='+createHmac('sha256',process.env.GITHUB_WEBHOOK_SECRET).update(largeRaw).digest('hex')

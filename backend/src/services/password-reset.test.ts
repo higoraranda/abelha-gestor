@@ -12,7 +12,10 @@ test('recovery requires a verified mailbox, respects cooldown, and changes exact
   const pg = new PGlite()
   const database: Database = { query: async <T extends Record<string, unknown>>(sql: string, args: unknown[] = []) => (await pg.query<T>(sql, args)).rows, transaction: async fn => fn(database) }
   try {
-    await pg.exec('CREATE TABLE users(id uuid PRIMARY KEY, email text, password_hash text, account_role text, email_verified_at timestamptz)')
+    await pg.exec(`CREATE TABLE organizations(id uuid PRIMARY KEY, platform_suspended_at timestamptz);
+      INSERT INTO organizations VALUES('99999999-9999-4999-8999-999999999999',NULL);
+      CREATE TABLE users(id uuid PRIMARY KEY, email text, password_hash text, account_role text, email_verified_at timestamptz,
+        organization_id uuid NOT NULL DEFAULT '99999999-9999-4999-8999-999999999999' REFERENCES organizations(id))`)
     await pg.exec(await readFile('src/db/migrations/20261125_password_reset.sql', 'utf8'))
     const prior = await bcrypt.hash('previous-synthetic-password', 4)
     await pg.query("INSERT INTO users (id,email,password_hash,account_role) VALUES ($1,'Owner@EXAMPLE.INVALID',$3,'owner'), ($2,'member@example.invalid',$3,'member')",[owner, member, prior])
@@ -60,6 +63,10 @@ test('recovery requires a verified mailbox, respects cooldown, and changes exact
     await assert.rejects(completePasswordReset(database,memberToken,'new-synthetic-password'),{status:400})
     await pg.query("UPDATE users SET account_disabled_at=NULL,account_status_changed_at=now(),password_reset_requested_at=now()-interval '1 hour' WHERE id=$1",[member])
     await assert.rejects(completePasswordReset(database,memberToken,'new-synthetic-password'),{status:400})
-    assert.ok(await issuePasswordReset(database,'member@example.invalid',settings))
+    const finalDelivery=await issuePasswordReset(database,'member@example.invalid',settings)
+    assert.ok(finalDelivery)
+    await pg.exec('UPDATE organizations SET platform_suspended_at=now()')
+    assert.equal(await issuePasswordReset(database,'member@example.invalid',settings),null)
+    await assert.rejects(completePasswordReset(database,parse(new URL(finalDelivery.link)),'new-synthetic-password'),{status:400})
   } finally { await pg.close() }
 })

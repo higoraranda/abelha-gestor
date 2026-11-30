@@ -14,8 +14,8 @@ export function commercialSettings(env = process.env): CommercialSettings {
     secret: env.ABELHA_COMMERCIAL_LINK_SECRET || '' }
 }
 
-export function commercialEnabled(settings: CommercialSettings, organizationId: string) {
-  return Buffer.byteLength(settings.secret, 'utf8') >= 32 && settings.organizationIds.has(organizationId.toLowerCase())
+export function commercialLinkConfigured(settings: CommercialSettings) {
+  return Buffer.byteLength(settings.secret, 'utf8') >= 32
 }
 
 export const quoteColumns = 'id, client_id, client_name, title, briefing, model, quantities, quote, terms, commercial, presentation, revision, created_at, updated_at'
@@ -134,7 +134,8 @@ export async function acceptedVersion(db: Database, scope: CommercialScope, prop
   return row
 }
 
-export async function publish(db: Database, scope: CommercialScope, proposal: Row, validDays: number, secret: string) {
+export async function publish(db: Database, scope: CommercialScope, proposal: Row, validDays: number, secret: string,
+  beforeWrite?: () => Promise<void>) {
   if (!proposal.client_id) throw new InputError('Vincule um cliente da carteira antes de publicar.', 409)
   await clientName(db, scope.org, proposal.client_id)
   if (await acceptedVersion(db, scope, proposal.id)) throw new InputError('A proposta aceita já está vinculada ao contrato.', 409)
@@ -148,6 +149,7 @@ export async function publish(db: Database, scope: CommercialScope, proposal: Ro
     if (sha(token) !== row.token_hash) throw new InputError('Atualize o orçamento para gerar um novo link com a configuração atual.', 409)
     return { version: safeVersion(row), token }
   }
+  await beforeWrite?.()
   const id = randomUUID()
   const token = publicToken(secret, id)
   const { title, briefing, client_name, quantities, quote, terms, commercial, presentation } = proposal
@@ -163,8 +165,7 @@ export async function publish(db: Database, scope: CommercialScope, proposal: Ro
 
 export async function publicVersion(db: Database, token: string, settings: CommercialSettings, versionId?: string) {
   const [found] = await db.query('SELECT id,organization_id,user_id,proposal_id FROM commercial_proposal_versions WHERE token_hash=$1', [sha(token)])
-  if (!found || !commercialEnabled(settings, found.organization_id) ||
-    (versionId && found.id !== versionId) || publicToken(settings.secret, found.id) !== token) throw unavailable()
+  if (!found || (versionId && found.id !== versionId) || publicToken(settings.secret, found.id) !== token) throw unavailable()
   const scope = { org: found.organization_id, user: found.user_id }
   await quoteDraft(db, scope, found.proposal_id, true)
   const row = await quoteVersion(db, scope, found.proposal_id, found.id)

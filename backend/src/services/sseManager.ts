@@ -1,11 +1,11 @@
 import { Response } from "express"
 
 // Map de organizationId → conjunto de respostas SSE abertas
-const clients = new Map<string, Set<Response>>()
+const clients = new Map<string, Map<Response, () => Promise<boolean>>>()
 
-export function addClient(orgId: string, res: Response): void {
-  if (!clients.has(orgId)) clients.set(orgId, new Set())
-  clients.get(orgId)!.add(res)
+export function addClient(orgId: string, res: Response, authorize: () => Promise<boolean>): void {
+  if (!clients.has(orgId)) clients.set(orgId, new Map())
+  clients.get(orgId)!.set(res, authorize)
 }
 
 export function removeClient(orgId: string, res: Response): void {
@@ -17,7 +17,11 @@ export function emit(orgId: string, event: string, data: unknown): void {
   const orgClients = clients.get(orgId)
   if (!orgClients) return
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
-  for (const res of orgClients) {
-    res.write(payload)
+  for (const [res, authorize] of orgClients) {
+    void authorize().then(allowed => {
+      if (res.writableEnded) return
+      if (allowed) res.write(payload)
+      else res.end()
+    }).catch(() => res.end())
   }
 }

@@ -1,0 +1,73 @@
+\set ON_ERROR_STOP on
+
+-- Execute after the SaaS migration on the authorized HML connection as schema owner.
+-- Supply owner_org, owner_user and legacy_orgs as psql variables. legacy_orgs is
+-- the existing HML allowlist, in PostgreSQL array notation, or {} when unset.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '60s';
+SELECT set_config('abelha.owner_org', :'owner_org', true) AS bound_owner_org,
+       set_config('abelha.owner_user', :'owner_user', true) AS bound_owner_user,
+       set_config('abelha.legacy_orgs', :'legacy_orgs', true) AS bound_legacy_orgs \gset
+
+DO $bootstrap$
+DECLARE
+  owner_org uuid := current_setting('abelha.owner_org')::uuid;
+  owner_user uuid := current_setting('abelha.owner_user')::uuid;
+  legacy_orgs uuid[] := current_setting('abelha.legacy_orgs')::uuid[];
+  inserted boolean;
+BEGIN
+  IF current_database() <> 'abelha_homologacao'
+     OR to_regclass('public.commercial_contracts') IS NULL
+     OR to_regclass('public.saas_platform_owner') IS NULL THEN
+    RAISE EXCEPTION 'Destino HML ou schema recusado';
+  END IF;
+  IF EXISTS (SELECT 1 FROM saas_platform_owner p WHERE (p.organization_id,p.user_id) <> (owner_org,owner_user)) THEN
+    RAISE EXCEPTION 'O vínculo informado diverge do titular global existente';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM unnest(legacy_orgs) AS allowed(organization_id)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM organizations o JOIN users u ON u.organization_id=o.id
+      WHERE o.id=allowed.organization_id AND o.platform_suspended_at IS NULL
+        AND u.account_role='owner' AND u.password_hash IS NOT NULL
+        AND u.account_disabled_at IS NULL AND u.platform_suspended_at IS NULL
+    )
+  ) THEN
+    RAISE EXCEPTION 'A lista comercial contém vínculo sem proprietário ativo no ambiente';
+  END IF;
+  INSERT INTO saas_platform_owner(organization_id,user_id) VALUES(owner_org,owner_user)
+    ON CONFLICT DO NOTHING RETURNING true INTO inserted;
+  IF inserted THEN
+    INSERT INTO saas_audit(actor_user_id,organization_id,action,target,after_state,reason,correlation_id)
+    VALUES(owner_user,owner_org,'platform.owner_bootstrapped',owner_user::text,
+      jsonb_build_object('role','platform_owner'),'Vínculo inicial de titular confirmado em homologação',gen_random_uuid());
+  END IF;
+  WITH imported AS (
+    INSERT INTO saas_organization_plans(organization_id,plan_code,source)
+    SELECT DISTINCT organization_id,'pro','legacy' FROM unnest(legacy_orgs) AS allowed(organization_id)
+    ON CONFLICT DO NOTHING RETURNING organization_id
+  )
+  INSERT INTO saas_audit(actor_user_id,organization_id,action,target,before_state,after_state,reason,correlation_id)
+  SELECT owner_user,organization_id,'organization.plan',organization_id::text,
+    jsonb_build_object('source','legacy','planCode','free'),jsonb_build_object('source','legacy','planCode','pro'),
+    'Importação da lista comercial já autorizada do mesmo ambiente',gen_random_uuid() FROM imported;
+END
+$bootstrap$;
+
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON saas_platform_owner FROM abelha_hml_app;
+REVOKE UPDATE,DELETE,TRUNCATE ON saas_audit FROM abelha_hml_app;
+GRANT SELECT ON saas_platform_owner,saas_features TO abelha_hml_app;
+GRANT SELECT,INSERT ON saas_audit,saas_usage_operations,saas_usage_counters TO abelha_hml_app;
+GRANT UPDATE ON saas_usage_operations,saas_usage_counters TO abelha_hml_app;
+GRANT SELECT,INSERT,UPDATE,DELETE ON saas_plans,saas_plan_features,saas_organization_plans,
+  saas_entitlement_overrides,saas_feature_flags,saas_selective_flags TO abelha_hml_app;
+DO $permissions$
+BEGIN
+  IF has_table_privilege('abelha_hml_app','saas_platform_owner','INSERT, UPDATE, DELETE, TRUNCATE')
+     OR has_table_privilege('abelha_hml_app','saas_audit','UPDATE, DELETE, TRUNCATE') THEN
+    RAISE EXCEPTION 'O papel de aplicação mantém permissões administrativas herdadas';
+  END IF;
+END
+$permissions$;
+COMMIT;

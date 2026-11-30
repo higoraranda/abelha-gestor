@@ -7,11 +7,12 @@ import { postgresDatabase, type Database } from '../services/platform-db'
 import { createSharedCredentialBudget } from '../services/shared-credential-budget'
 import { bounded, draftFields, integer, object, parseDraft, pdfEvidence, projectPrompt, publicToken, sha, unavailable, validPublicToken } from '../services/commercial'
 import {
-  acceptedVersion, clientName, commercialEnabled, commercialSettings, contractForVersion, contractedProject,
+  acceptedVersion, clientName, commercialLinkConfigured, commercialSettings, contractForVersion, contractedProject,
   createContractDraft, createContractedProject, draftValues, fromStoredDraft, publicContract, publish, publicVersion,
   listCommercialProposals, quoteColumns, quoteDetails, quoteDraft, quoteVersion, recordEvent, safeVersion, type CommercialScope,
 } from '../services/commercial-store'
 import { endpoint } from './personal'
+import { recordSaasUsage, resolveSaasAccess, type FeatureAccess } from '../services/saas'
 
 const draftSet = 'client_id=$4,client_name=$5,title=$6,briefing=$7,model=$8::text::jsonb,quantities=$9::text::jsonb,quote=$10::text::jsonb,terms=$11,commercial=$12::text::jsonb,presentation=$13::text::jsonb,proposal_text=$14'
 const positiveVersion = (value: unknown) => integer(value, 1, 2_147_483_646, 'Versão')
@@ -25,12 +26,27 @@ function tokenFrom(value: unknown) {
   return value
 }
 
+const proposals = 'commercial.proposals'
+const calculator = 'commercial.calculator'
+const contracts = 'commercial.contracts'
+const conversion = 'commercial.project_conversion'
+const prompts = 'commercial.prompt_generation'
+const closed = () => new InputError('Fluxo comercial indisponível nesta conta.',403)
+
+function mutationFeatures(path: string) {
+  if (/^\/proposals\/[^/]+\/versions\/[^/]+\/revoke\/?$/.test(path)) return []
+  if (/^\/projects\/[^/]+\/prompts\/?$/.test(path)) return [prompts]
+  if (/\/contract\/formalize\/?$/.test(path)) return [contracts,conversion]
+  if (/\/contract(?:\/publish)?\/?$/.test(path)) return [contracts]
+  return [proposals]
+}
+
 export function createCommercialRouter(database: Database = postgresDatabase(db), authenticate: RequestHandler = authMiddleware, settings = commercialSettings()) {
-  const router = Router()
-  const publicRouter = Router()
+  const router = Router({caseSensitive:true})
+  const publicRouter = Router({caseSensitive:true})
   const normalJson = express.json({ limit: '80kb' })
   const evidenceJson = express.json({ limit: '3mb' })
-  const budget = Buffer.byteLength(settings.secret, 'utf8') >= 32
+  const budget = commercialLinkConfigured(settings)
     ? createSharedCredentialBudget(database, settings.secret, 'commercial') : null
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store')
@@ -40,7 +56,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     next()
   })
   publicRouter.use(normalJson, (req, res, next) => {
-    if (!budget || !settings.organizationIds.size) { res.status(404).json({ error: unavailable().message }); return }
+    if (!budget) { res.status(404).json({ error: unavailable().message }); return }
     const token = req.body?.token
     const identity = validPublicToken(token) ? token : 'invalid'
     void budget.reserve(identity).then(granted => {
@@ -53,12 +69,17 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const token = tokenFrom(body.token)
     const result = await database.transaction(async tx => {
       const { scope, proposalId, version } = await publicVersion(tx, token, settings)
-      if (!version.viewed_at) {
+      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role:'owner' }, settings.organizationIds)
+      if (!access.features[proposals]?.available) throw unavailable()
+      const canDecide = access.features[proposals].allowed
+      const canAcknowledge = Boolean(access.features[contracts]?.allowed)
+      if (canDecide && !version.viewed_at) {
         await tx.query('UPDATE commercial_proposal_versions SET viewed_at=now() WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org, scope.user, version.id])
         await recordEvent(tx, scope, version.id, 'viewed')
       }
-      return { version: safeVersion(await quoteVersion(tx, scope, proposalId, version.id)),
-        contract: version.decision === 'accepted' ? publicContract(await contractForVersion(tx, scope, version.id)) : null }
+      return { canDecide, canAcknowledge, version: safeVersion(await quoteVersion(tx, scope, proposalId, version.id)),
+        contract: version.decision === 'accepted' && access.features[contracts]?.available
+          ? publicContract(await contractForVersion(tx, scope, version.id)) : null }
     })
     res.json(result)
   }))
@@ -74,6 +95,8 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
       : { reason: body.reason === undefined ? '' : bounded(body.reason, 1500, 'Motivo', false) }
     const result = await database.transaction(async tx => {
       const { scope, proposalId, version } = await publicVersion(tx, token, settings, versionId)
+      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role:'owner' }, settings.organizationIds)
+      if (!access.features[proposals]?.allowed) throw unavailable()
       if (version.decision !== state) {
         if (version.decision !== 'published') throw new InputError('Esta versão já possui uma decisão comercial.', 409)
         if (accepted && await acceptedVersion(tx, scope, proposalId)) throw new InputError('A contratação já possui proposta aceita.', 409)
@@ -83,7 +106,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
         await recordEvent(tx, scope, versionId, state, details)
       }
       return { version: safeVersion(await quoteVersion(tx, scope, proposalId, versionId)),
-        contract: publicContract(await contractForVersion(tx, scope, versionId)) }
+        contract: access.features[contracts]?.available ? publicContract(await contractForVersion(tx, scope, versionId)) : null }
     })
     res.json(result)
   }))
@@ -94,6 +117,8 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const representativeName = bounded(body.representativeName, 140, 'Nome do representante')
     const result = await database.transaction(async tx => {
       const { scope, version } = await publicVersion(tx, token, settings, versionId)
+      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role:'owner' }, settings.organizationIds)
+      if (!access.features[proposals]?.available || !access.features[contracts]?.allowed) throw unavailable()
       if (version.decision !== 'accepted') throw unavailable()
       const row = await contractForVersion(tx, scope, version.id)
       if (!row || row.version !== contractVersion || row.status === 'draft') throw unavailable()
@@ -110,12 +135,32 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
   router.use('/public', publicRouter)
 
   router.use(authenticate, mutationGuard)
-  const enabled = (req: Request) => !!req.user?.userId && req.user.role === 'owner' && commercialEnabled(settings, req.user.organizationId)
-  router.get('/access', (req, res) => { res.json({ enabled: enabled(req) }) })
+  async function authorize(db: Database, req: Request, keys: string[]): Promise<Record<string,FeatureAccess>> {
+    if (req.user?.role !== 'owner') throw closed()
+    const access = await resolveSaasAccess(db, req.user, settings.organizationIds)
+    if (!access.features[proposals] || access.features[proposals].source === 'account') throw closed()
+    if (keys.some(key => !access.features[key]?.allowed)) throw closed()
+    if (keys.includes(proposals) && !commercialLinkConfigured(settings) && /\/(publish|link|sent)\/?$/.test(req.path)) {
+      throw new InputError('Links comerciais temporariamente indisponíveis.',503)
+    }
+    return access.features
+  }
+  const write = <T>(req: Request, keys: string[], fn: (tx: Database, features: Record<string,FeatureAccess>) => Promise<T>) =>
+    database.transaction(async tx => fn(tx, await authorize(tx, req, keys)))
+
+  router.get('/access', endpoint(async (req, res) => {
+    const access = req.user && await resolveSaasAccess(database, req.user, settings.organizationIds)
+    res.json({ enabled: Boolean(commercialLinkConfigured(settings) && access && access.features[proposals]?.allowed) })
+  }))
   router.use((req, res, next) => {
-    if (!enabled(req)) { res.status(403).json({ error: 'Fluxo comercial indisponível nesta conta.' }); return }
-    if (req.method === 'POST' && /^\/proposals\/[^/]+\/contract\/formalize\/?$/.test(req.path)) evidenceJson(req, res, next)
-    else normalJson(req, res, next)
+    if (req.user?.role !== 'owner') { res.status(403).json({ error: closed().message }); return }
+    if (['GET','HEAD'].includes(req.method)) { next(); return }
+    void authorize(database, req, mutationFeatures(req.path)).then(() => {
+      if (req.method === 'POST' && /^\/proposals\/[^/]+\/contract\/formalize\/?$/.test(req.path)) evidenceJson(req, res, next)
+      else normalJson(req, res, next)
+    }).catch(error => {
+      res.status(error instanceof InputError ? error.status : 503).json({error:error instanceof InputError ? error.message : 'Fluxo comercial temporariamente indisponível.'})
+    })
   })
   router.get('/proposals', endpoint(async (req, res) => {
     res.json(await listCommercialProposals(database, userScope(req)))
@@ -125,7 +170,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const { draftKey, ...payload } = object(req.body, [...draftFields, 'draftKey'])
     const parsed = parseDraft(payload)
     const key = draftKey === undefined ? null : uuid(draftKey)
-    const result = await database.transaction(async tx => {
+    const result = await write(req, [proposals,calculator], async tx => {
       const values = draftValues(parsed, await clientName(tx, scope.org, parsed.clientId))
       const [created] = await tx.query('INSERT INTO quote_proposals(organization_id,user_id,client_id,client_name,title,briefing,model,quantities,quote,terms,commercial,presentation,proposal_text,draft_key,updated_at) ' +
         'VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb,$9::text::jsonb,$10,$11::text::jsonb,$12::text::jsonb,$13,$14,now()) ON CONFLICT(organization_id,user_id,draft_key) DO NOTHING RETURNING ' + quoteColumns, [scope.org, scope.user, ...values, key])
@@ -143,7 +188,8 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const { revision, ...payload } = object(req.body, [...draftFields, 'revision'])
     const requiredRevision = positiveVersion(revision)
     if (!Object.keys(payload).length) throw new InputError('Informe quais dados deseja atualizar.')
-    const result = await database.transaction(async tx => {
+    const keys = Object.keys(payload).every(key => key === 'presentation') ? [proposals] : [proposals,calculator]
+    const result = await write(req, keys, async tx => {
       const row = await quoteDraft(tx, scope, id, true)
       if (row.revision !== requiredRevision) throw new InputError('O orçamento mudou em outra sessão. Abra a revisão atual.', 409)
       if (await acceptedVersion(tx, scope, id)) throw new InputError('O orçamento aceito já está vinculado à contratação.', 409)
@@ -158,10 +204,13 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const scope = userScope(req), id = uuid(req.params.id)
     const body = object(req.body, ['revision', 'validDays'])
     const revision = positiveVersion(body.revision)
-    const result = await database.transaction(async tx => {
+    const result = await write(req, [proposals], async (tx, features) => {
       const proposal = await quoteDraft(tx, scope, id, true)
       if (proposal.revision !== revision) throw new InputError('A revisão atual do orçamento é diferente. Abra a versão mais recente.', 409)
-      return publish(tx, scope, proposal, integer(body.validDays ?? proposal.commercial.validDays, 1, 180, 'Validade em dias'), settings.secret)
+      const days = integer(body.validDays ?? proposal.commercial.validDays, 1, 180, 'Validade em dias')
+      return publish(tx, scope, proposal, days, settings.secret, async () => {
+        await recordSaasUsage(tx, scope.org, proposals, 'publish:'+id+':'+revision, String(days), features[proposals].limit)
+      })
     })
     res.status(201).json(result)
   }))
@@ -170,6 +219,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     res.json(safeVersion(await quoteVersion(database, userScope(req), uuid(req.params.id), uuid(req.params.versionId))))
   }))
   router.get('/proposals/:id/versions/:versionId/link', endpoint(async (req, res) => {
+    await authorize(database,req,[proposals])
     const version = await quoteVersion(database, userScope(req), uuid(req.params.id), uuid(req.params.versionId))
     const token = publicToken(settings.secret, version.id)
     if (version.revoked_at || new Date(version.expires_at).getTime() <= Date.now() || sha(token) !== version.token_hash)
@@ -180,7 +230,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     return endpoint(async (req, res) => {
       const scope = userScope(req), id = uuid(req.params.id), versionId = uuid(req.params.versionId)
       object(req.body || {}, [])
-      const result = await database.transaction(async tx => {
+      const result = await write(req, action === 'revoke' ? [] : [proposals], async tx => {
         await quoteDraft(tx, scope, id, true)
         const version = await quoteVersion(tx, scope, id, versionId)
         if (action === 'sent' && (version.revoked_at || new Date(version.expires_at).getTime() <= Date.now())) throw new InputError('O link expirou ou foi revogado.', 409)
@@ -200,7 +250,12 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
   async function contractContext(tx: Database, scope: CommercialScope, id: string, lock = true) {
     await quoteDraft(tx, scope, id, lock)
     const approved = await acceptedVersion(tx, scope, id)
-    const contract = approved && await contractForVersion(tx, scope, approved.id)
+    let contract = approved && await contractForVersion(tx, scope, approved.id)
+    if (approved && !contract && lock) {
+      const version = await quoteVersion(tx, scope, id, approved.id)
+      await createContractDraft(tx, scope, version)
+      contract = await contractForVersion(tx, scope, approved.id)
+    }
     if (!contract) throw new InputError('O contrato requer aceite da proposta publicada.', 409)
     return { contract, approved }
   }
@@ -209,7 +264,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const version = positiveVersion(body.version)
     const title = bounded(body.title, 160, 'Título do contrato')
     const clauses = bounded(body.clauses, 16000, 'Cláusulas')
-    const result = await database.transaction(async tx => {
+    const result = await write(req, [contracts], async tx => {
       const { contract, approved } = await contractContext(tx, scope, id)
       if (contract.status !== 'draft' || contract.version !== version) throw new InputError('Abra a revisão atual do contrato antes de editar.', 409)
       await tx.query('UPDATE commercial_contracts SET title=$4,clauses=$5,version=version+1 WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org, scope.user, contract.id, title, clauses])
@@ -221,7 +276,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const scope = userScope(req), id = uuid(req.params.id), body = object(req.body, ['version', 'reviewed'])
     const version = positiveVersion(body.version)
     if (body.reviewed !== true) throw new InputError('Confirme a revisão humana do contrato.')
-    const result = await database.transaction(async tx => {
+    const result = await write(req, [contracts], async tx => {
       const { contract, approved } = await contractContext(tx, scope, id)
       if (version !== contract.version) throw new InputError('Abra a revisão atual do contrato antes de publicar.', 409)
       if (contract.status !== 'draft') return contract
@@ -238,7 +293,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const version = positiveVersion(body.version)
     if (body.confirmed !== true) throw new InputError('Confirme que a evidência corresponde à versão publicada e foi conferida.')
     const { filename, document, digest } = pdfEvidence(body.evidenceBase64, body.fileName)
-    const result = await database.transaction(async tx => {
+    const result = await write(req, [contracts,conversion], async tx => {
       const { contract, approved } = await contractContext(tx, scope, id)
       if (version !== contract.version || contract.status === 'draft') throw new InputError('Formalize somente a versão revisada e publicada.', 409)
       if (contract.status === 'formalized') {
@@ -271,16 +326,44 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
   }))
   router.post('/projects/:id/prompts', endpoint(async (req, res) => {
     const scope = userScope(req), id = uuid(req.params.id)
-    const body = object(req.body, ['scope', 'content'])
+    const body = object(req.body, ['scope', 'content', 'requestId'])
     const kind = body.scope
     if (kind !== 'project' && kind !== 'next_task') throw new InputError('Escolha o projeto inteiro ou a próxima tarefa.')
     const edited = body.content === undefined ? undefined : bounded(body.content, 30000, 'Conteúdo do prompt')
-    const result = await database.transaction(async tx => {
+    const requestId = body.requestId === undefined ? null : uuid(body.requestId)
+    const result = await write(req, [prompts], async (tx, features) => {
       const project = await contractedProject(tx, scope, id, true)
+      const previous = async (key: string) => {
+        const [existing] = await tx.query(`SELECT p.id,p.content,p.source,p.project_scope AS scope,p.task_id,p.created_at,op.fingerprint
+          FROM saas_usage_operations op LEFT JOIN quote_proposal_prompts p ON p.id=op.result_id
+            AND p.organization_id=$1 AND p.user_id=$2 AND p.proposal_id=$3
+          WHERE op.organization_id=$1 AND op.feature_key=$4 AND op.operation_key=$5`,
+        [scope.org,scope.user,project.proposal_id,prompts,key])
+        return existing
+      }
+      const requestKey = requestId && 'prompt:'+id+':'+requestId
+      const requestFingerprint = sha(JSON.stringify([kind, edited ?? null]))
+      if (requestKey) {
+        const existing = await previous(requestKey)
+        if (existing) {
+          if (!existing.id || existing.fingerprint !== requestFingerprint) throw new InputError('A operação já foi usada com outros dados.',409)
+          const { fingerprint: _fingerprint, ...prompt } = existing
+          return prompt
+        }
+      }
       const next = kind === 'next_task' ? project.next_action : null
       if (kind === 'next_task' && !next) throw new InputError('Atualmente não há próxima tarefa executável neste projeto.', 409)
       const generated = projectPrompt(project.snapshot, project.supplier_name, next ? { title: next.title, description: next.description } : null)
+      const fingerprint = requestId ? requestFingerprint : sha(JSON.stringify([kind, next?.id ?? null, edited ?? generated, edited === undefined]))
+      const key = requestKey || 'prompt:'+id+':'+fingerprint
+      if (!await recordSaasUsage(tx, scope.org, prompts, key, fingerprint, features[prompts].limit)) {
+        const existing = await previous(key)
+        if (!existing?.id) throw new InputError('O prompt anterior está indisponível.',409)
+        const { fingerprint: _fingerprint, ...prompt } = existing
+        return prompt
+      }
       const [saved] = await tx.query('INSERT INTO quote_proposal_prompts(organization_id,user_id,proposal_id,content,source,project_scope,task_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,content,source,project_scope AS scope,task_id,created_at', [scope.org, scope.user, project.proposal_id, edited ?? generated, edited === undefined ? 'generated' : 'edited', kind, next?.id ?? null])
+      await tx.query('UPDATE saas_usage_operations SET result_id=$4 WHERE organization_id=$1 AND feature_key=$2 AND operation_key=$3', [scope.org,prompts,key,saved.id])
       return saved
     })
     res.status(201).json(result)

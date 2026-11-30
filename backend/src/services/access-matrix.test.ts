@@ -78,6 +78,12 @@ test('parametric route authorization in production routers over real synthetic A
       INSERT INTO users(organization_id,name,email,password_hash) SELECT id,'Titular sintético','owner@example.invalid',$1 FROM org RETURNING id,organization_id
     `,[await bcrypt.hash(ownerPassword,4)])).rows
     for(const name of readdirSync('src/db/migrations').filter(name=>/^202611(?:25|26|27|28|29|30)_.*\.sql$/.test(name)).sort())await pg.exec(readFileSync('src/db/migrations/'+name,'utf8'))
+    await pg.query('INSERT INTO saas_platform_owner (organization_id,user_id) VALUES ($1,$2)',[ownerIds.organization_id,ownerIds.id])
+    const [ordinaryOwner]=(await pg.query<{id:string;organization_id:string}>(`
+      WITH org AS (INSERT INTO organizations(name) VALUES('Organização comum') RETURNING id)
+      INSERT INTO users(organization_id,name,email,password_hash,account_role)
+      SELECT id,'Proprietário comum','other-owner@example.invalid',$1,'owner' FROM org RETURNING id,organization_id
+    `,[await bcrypt.hash(ownerPassword,4)])).rows
     const [project]=(await pg.query<{id:string}>(`INSERT INTO personal_projects(organization_id,user_id,name,repository)
       VALUES($1,$2,'Projeto sintético permitido','https://github.com/example/authorized') RETURNING id`,[ownerIds.organization_id,ownerIds.id])).rows
     Object.assign(process.env,{
@@ -146,8 +152,9 @@ test('parametric route authorization in production routers over real synthetic A
       expectation(endpoint,name,response.status,wanted,verdict)
       return response
     }
-    const anonymous=browser(),owner=browser(),guestA=browser(),guestB=browser(),disabled=browser(),revoked=browser()
+    const anonymous=browser(),owner=browser(),guestA=browser(),guestB=browser(),disabled=browser(),revoked=browser(),freeOwner=browser()
     await signIn(owner,'owner@example.invalid',ownerPassword,'proprietário')
+    await signIn(freeOwner,'other-owner@example.invalid',ownerPassword,'proprietário comum')
     async function invite(request:Browser,email:string,label:string){
       const link=await exercise(owner,'POST /api/v1/account/invites','emissão pelo proprietário · '+label,201,'positive',{data:{email,validityHours:4}})
       const {token}=await link.json() as {token:string}
@@ -184,7 +191,19 @@ test('parametric route authorization in production routers over real synthetic A
       }
       for(const [actor,name] of [[anonymous,'anônimo'],[disabled,'conta desativada'],[revoked,'JWT revogado após reativação']] as const)
         await (await exercise(actor,row.endpoint,name,401,'negative')).body?.cancel()
-      if(row.kind==='commercialAccess'){
+      if(row.kind==='platformAdmin'){
+        await (await exercise(freeOwner,row.endpoint,'proprietário de organização sem privilégio global',403,'negative')).body?.cancel()
+        await (await exercise(guestA,row.endpoint,'membro sem privilégio global',403,'negative')).body?.cancel()
+      }else if(row.kind==='saasAccess'){
+        const privileged=await exercise(owner,row.endpoint,'titular global',200,'positive')
+        assert.equal((await privileged.json() as {platformAdmin:boolean}).platformAdmin,true)
+        const free=await exercise(freeOwner,row.endpoint,'proprietário Free sem privilégio global',200,'negative')
+        const access=await free.json() as {platformAdmin:boolean;plan:{code:string};features:Record<string,{allowed:boolean}>}
+        assert.equal(access.platformAdmin,false)
+        assert.equal(access.plan.code,'free')
+        assert.equal(access.features['crm.basic'].allowed,true)
+        assert.equal(access.features['commercial.proposals'].allowed,false)
+      }else if(row.kind==='commercialAccess'){
         const allowed=await exercise(owner,row.endpoint,'proprietário habilitado consulta disponibilidade',200,'positive')
         assert.deepEqual(await allowed.json(),{enabled:true})
         const denied=await exercise(guestA,row.endpoint,'membro consulta disponibilidade sem grant',200,'negative')
@@ -198,6 +217,16 @@ test('parametric route authorization in production routers over real synthetic A
         await (await exercise(guestB,row.endpoint,'módulo desabilitado',403,'negative')).body?.cancel()
       }else assert.fail('Classificação sem caso: '+row.kind)
     }
+    await (await exercise(owner,'GET /api/v1/platform-admin/overview','painel do titular global',200,'positive')).body?.cancel()
+    await (await exercise(freeOwner,'POST /api/v1/commercial/proposals','organização Free bloqueada',403,'negative')).body?.cancel()
+    const orgStatus='PATCH /api/v1/platform-admin/organizations/:id/status'
+    const params={id:ordinaryOwner.organization_id}
+    const confirmation={confirmed:true,currentPassword:ownerPassword,reason:'Validação sintética de suspensão'}
+    await (await exercise(owner,orgStatus,'titular suspende organização comum',200,'positive',{params,data:{...confirmation,active:false}})).body?.cancel()
+    await (await exercise(freeOwner,'GET /api/v1/saas/access','sessão anterior durante suspensão',401,'negative')).body?.cancel()
+    await (await exercise(owner,orgStatus,'titular reativa organização comum',200,'positive',{params,data:{...confirmation,active:true}})).body?.cancel()
+    await (await exercise(freeOwner,'GET /api/v1/saas/access','sessão anterior continua revogada',401,'negative')).body?.cancel()
+    await signIn(freeOwner,'other-owner@example.invalid',ownerPassword,'novo login da conta reativada')
     for(const row of all.filter(row=>row.kind==='public'))
       await (await exercise(anonymous,row.endpoint,'health sem sessão',200,'positive')).body?.cancel()
     for(const endpoint of ['POST /api/v1/account/register/code','POST /api/v1/account/register','POST /api/v1/account/password/reset/confirm'])

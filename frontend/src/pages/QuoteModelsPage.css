@@ -121,3 +121,6 @@
   .quote-summary-total dd { font-size: 1rem; }
   .quote-block :is(input, textarea, select, button, h2, [tabindex="-1"]) { scroll-margin-top: 9rem; }
 }
+.quote-premium-notice { display:flex; align-items:flex-start; gap:10px; }
+.quote-premium-notice svg { flex:none; margin-top:2px; color:var(--accent-yellow); }
+.plan-access-label { display:inline-flex; align-items:center; gap:6px; color:var(--ink-soft); font-size:12px; }

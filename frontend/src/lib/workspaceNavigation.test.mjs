@@ -18,14 +18,15 @@ function load(relativePath, aliases = {}) {
 }
 
 const navigation = load('./navigation.ts')
+const { commercialPermissions, commercialFeatures } = load('./saas.ts')
 const { default: AppSidebar } = load('../components/layout/AppSidebar.tsx', {
   '@/lib/navigation': navigation,
   '@/components/ui/ThemeToggle': { __esModule: true, default: () => createElement('button', { type: 'button' }, 'Ativar tema claro') },
 })
 const noop = () => {}
-const render = (space, activeView, commercialEnabled = false) => renderToStaticMarkup(createElement(AppSidebar, {
+const render = (space, activeView, commercialEnabled = false, onAdmin) => renderToStaticMarkup(createElement(AppSidebar, {
   space, activeView, commercialEnabled, pendingReminders: 2, onChange: noop, onSpace: noop,
-  onSearch: noop, onNotifications: noop, onExport: noop, onCreate: noop, onLogout: noop,
+  onSearch: noop, onNotifications: noop, onExport: noop, onCreate: noop, onLogout: noop, onAdmin,
 }))
 
 test('CRM puts every section and its active deliveries button in the left sidebar', () => {
@@ -43,6 +44,21 @@ test('CRM puts every section and its active deliveries button in the left sideba
 test('commercial proposal navigation requires the enabled capability', () => {
   assert.doesNotMatch(render('crm', 'overview'), />Propostas<\/span>/)
   assert.match(render('crm', 'proposals', true), /aria-current="page"[^>]*>.*?<span>Propostas<\/span>/)
+})
+
+test('the platform administration entry requires a server-authorized navigation callback', () => {
+  assert.doesNotMatch(render('crm', 'overview', true), /Abelha Admin/)
+  assert.match(render('crm', 'overview', false, noop), />Abelha Admin<\/span>/)
+  assert.match(render('personal', 'personal-settings', false, noop), />Abelha Admin<\/span>/)
+})
+
+test('plan names and platform status never grant a feature without its effective entitlement', () => {
+  assert.deepEqual(commercialPermissions(), { calculator: false, proposals: false, contracts: false, conversion: false, prompts: false })
+  assert.deepEqual(commercialPermissions({
+    platformAdmin: true,
+    plan: { code: 'pro' },
+    features: { [commercialFeatures.calculator]: { allowed: true }, [commercialFeatures.proposals]: { allowed: false } },
+  }), { calculator: true, proposals: false, contracts: false, conversion: false, prompts: false })
 })
 
 test('Personal reuses the sidebar with its own sections and the shared controls', () => {

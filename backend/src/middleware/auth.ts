@@ -28,8 +28,11 @@ export function createAuthMiddleware(config = authConfig, database = db): Reques
         return next()
       }
       if (!req.headers.cookie && process.env.ABELHA_REQUIRE_LOGIN !== 'true' && isPersonalRequest(req)) {
-        const organizations = await database<{id:string}[]>`SELECT id FROM organizations LIMIT 2`
+        const organizations = await database<{id:string; suspended:boolean}[]>`
+          SELECT id,to_jsonb(organizations)->>'platform_suspended_at' IS NOT NULL AS suspended FROM organizations LIMIT 2
+        `
         req.organizationId = personalOrganizationId(organizations)
+        if (organizations[0].suspended) return res.status(401).json({error:"Não autorizado"})
         return next()
       }
       return res.status(401).json({error:"Não autorizado"})

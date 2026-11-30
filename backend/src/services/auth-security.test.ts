@@ -23,7 +23,8 @@ test('production auth preserves credential login, CSRF, secure cookies, legacy s
   const {tenantMiddleware}=await import('../middleware/tenant')
   const pg=new PGlite();let wire:PGLiteSocketServer|undefined;let sql:ReturnType<typeof postgres>|undefined;let server:ReturnType<express.Express['listen']>|undefined
   try {
-    await pg.exec('CREATE TABLE users(id uuid primary key,organization_id uuid,name text,email text,password_hash text, account_role text NOT NULL)')
+    await pg.exec('CREATE TABLE organizations(id uuid PRIMARY KEY); CREATE TABLE users(id uuid primary key,organization_id uuid REFERENCES organizations(id),name text,email text,password_hash text, account_role text NOT NULL)')
+    await pg.query('INSERT INTO organizations VALUES($1)',[legacy.payload.organizationId])
     await pg.query('INSERT INTO users VALUES($1,$2,$3,$4,$5,$6)',[legacy.payload.userId,legacy.payload.organizationId,'Synthetic auth user','synthetic@example.invalid',await bcrypt.hash('synthetic-password',4),'owner'])
     wire=new PGLiteSocketServer({db:pg,host:'127.0.0.1',port:0});await wire.start();sql=postgres('postgresql://postgres:postgres@'+wire.getServerConn()+'/postgres',{ssl:false,max:1})
     const config=createAuthConfig(sql,true);config.logger={error(){},warn(){},debug(){}}

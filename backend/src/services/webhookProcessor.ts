@@ -1,6 +1,7 @@
 import { db } from "../db/index"
 import { emit } from "./sseManager"
 import { postgresDatabase, type Database } from './platform-db'
+import { resolveSaasAccess } from './saas'
 
 function object(value:unknown):Record<string,unknown> {
   return value && typeof value==='object' && !Array.isArray(value) ? value as Record<string,unknown> : {}
@@ -20,10 +21,15 @@ export async function ingestIncomingText(sql:Database,payload:unknown) {
     // Serialize webhook writes for this organization without imposing a new global identity on existing clients.
     const [scope]=await tx.query(`
       SELECT o.id FROM organizations o JOIN evolution_instances i ON i.organization_id=o.id
-      WHERE i.instance_name=$1 FOR UPDATE OF o
+      WHERE i.instance_name=$1 AND o.platform_suspended_at IS NULL FOR UPDATE OF o
     `,[event.instance])
     if(!scope) return null
     const org=scope.id as string
+    const [owner]=await tx.query<{id: string}>(`SELECT id FROM users WHERE organization_id=$1 AND account_role='owner'
+      AND account_disabled_at IS NULL AND platform_suspended_at IS NULL ORDER BY id LIMIT 1`,[org])
+    if (!owner) return null
+    const access=await resolveSaasAccess(tx,{organizationId:org,userId:owner.id,role:'owner'})
+    if (!access.features['integrations.evolution']?.allowed) return null
     const [prior]=await tx.query('SELECT id FROM messages WHERE organization_id=$1 AND whatsapp_message_id=$2',[org,key.id])
     if(prior) return null
     const phone=jid.split('@')[0]

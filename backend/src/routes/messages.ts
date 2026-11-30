@@ -7,6 +7,7 @@ import { postgresDatabase } from '../services/platform-db'
 import { mutationGuard } from './personal'
 import { InputError } from '../services/personal'
 import { emit } from "../services/sseManager"
+import { resolveSaasAccess } from '../services/saas'
 
 const router = Router()
 router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
@@ -30,7 +31,10 @@ router.post("/", async (req, res) => {
     if (!conv) return res.status(404).json({ error: "Conversa não encontrada" })
 
     if (!req.user) return res.status(401).json({ error: 'Entre como proprietário para enviar mensagens.' })
-    const instance = await configuredInstance(postgresDatabase(db),orgId)
+    const database = postgresDatabase(db)
+    const access = await resolveSaasAccess(database, req.user)
+    if (!access.features['integrations.evolution']?.allowed) return res.status(403).json({ error: 'WhatsApp indisponível para esta organização.' })
+    const instance = await configuredInstance(database,orgId)
     if (!instance) {
       return res.status(503).json({ error: "WhatsApp não configurado para esta organização" })
     }

@@ -32,20 +32,35 @@ export function createAuthConfig(database:typeof db=db,isProduction=process.env.
           if(shared && !await shared.reserve(email))return null
 
           const users = await database`
-            SELECT id, organization_id, name, email, password_hash,
+            SELECT users.id, organization_id, users.name, email, password_hash,
               to_jsonb(users)->>'password_reset_version' AS password_reset_version,
               to_jsonb(users)->>'account_access_version' AS account_access_version,
               account_role, to_jsonb(users)->>'account_disabled_at' AS account_disabled_at,
-              to_jsonb(users) ? 'member_last_sign_in_at' AS tracks_member_login
-            FROM users
+              to_jsonb(users)->>'platform_suspended_at' AS platform_suspended_at,
+              to_jsonb(o)->>'platform_suspended_at' AS organization_suspended_at,
+              to_jsonb(users) ? 'member_last_sign_in_at' AS tracks_member_login,
+              to_jsonb(users) ? 'platform_last_sign_in_at' AS tracks_platform_login
+            FROM users JOIN organizations o ON o.id=users.organization_id
             WHERE lower(btrim(email)) = ${email}
           `
 
           const user = users[0]
           const hash=typeof user?.password_hash==='string'&&user.password_hash?user.password_hash:null
           const isValid=await bcrypt.compare(password,hash??dummyHash)
-          if (!hash||!isValid||(user.account_role === "member" && user.account_disabled_at)) return null
-          if (user.account_role === "member" && user.tracks_member_login) {
+          if (!hash || !isValid || user.account_disabled_at || user.platform_suspended_at || user.organization_suspended_at) return null
+          if (user.tracks_platform_login) {
+            const [logged] = await database`
+              UPDATE users SET platform_last_sign_in_at=now(),
+                member_last_sign_in_at=CASE WHEN account_role='member' THEN now() ELSE member_last_sign_in_at END
+              FROM organizations o
+              WHERE users.id=${user.id} AND users.organization_id=${user.organization_id} AND o.id=users.organization_id
+                AND users.account_disabled_at IS NULL AND users.platform_suspended_at IS NULL AND o.platform_suspended_at IS NULL
+                AND users.account_access_version IS NOT DISTINCT FROM ${user.account_access_version}::uuid
+                AND users.password_reset_version IS NOT DISTINCT FROM ${user.password_reset_version}::uuid
+              RETURNING users.id
+            `
+            if (!logged) return null
+          } else if (user.account_role === "member" && user.tracks_member_login) {
             const [logged] = await database`
               UPDATE users SET member_last_sign_in_at=now()
               WHERE id = ${user.id} AND organization_id = ${user.organization_id} AND account_role='member'
@@ -91,13 +106,16 @@ export function createAuthConfig(database:typeof db=db,isProduction=process.env.
         const [account] = await database`
           SELECT account_role, to_jsonb(users)->>'password_reset_version' AS password_reset_version,
             to_jsonb(users)->>'account_access_version' AS account_access_version,
-            to_jsonb(users)->>'account_disabled_at' AS account_disabled_at FROM users
-          WHERE id = ${token.userId} AND organization_id = ${token.organizationId}
+            to_jsonb(users)->>'account_disabled_at' AS account_disabled_at,
+            to_jsonb(users)->>'platform_suspended_at' AS platform_suspended_at,
+            to_jsonb(o)->>'platform_suspended_at' AS organization_suspended_at
+          FROM users JOIN organizations o ON o.id=users.organization_id
+          WHERE users.id = ${token.userId} AND organization_id = ${token.organizationId}
         `
         if ((account?.account_role === "owner" || account?.account_role === "member") &&
             (account.password_reset_version ?? null) === (token.passwordResetVersion ?? null) &&
-            (account.account_role === "owner" || (!account.account_disabled_at &&
-              (account.account_access_version ?? null) === (token.accountAccessVersion ?? null)))) {
+            !account.account_disabled_at && !account.platform_suspended_at && !account.organization_suspended_at &&
+            (account.account_access_version ?? null) === (token.accountAccessVersion ?? null)) {
           Object.assign(session.user,{id:token.userId,organizationId:token.organizationId,role:account.account_role})
           return session
         }

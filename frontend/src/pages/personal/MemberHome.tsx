@@ -8,8 +8,10 @@ import { api } from '@/lib/api'
 import { logout } from '@/lib/auth'
 import { useAuthStore } from '@/store/auth'
 import { useRemote } from '@/hooks/useRemote'
+import { useSaasAccess } from '@/hooks/useSaasAccess'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import ThemeToggle from '@/components/ui/ThemeToggle'
+import AccountPlan from '@/components/commercial/AccountPlan'
 
 const PersonalFinance = lazy(() => import('./PersonalFinance'))
 const PersonalSubscriptions = lazy(() => import('./PersonalSubscriptions'))
@@ -23,6 +25,8 @@ export default function MemberHome() {
   const clearAuth=useAuthStore(state=>state.clearAuth)
   const navigate=useNavigate()
   const [params,setParams]=useSearchParams()
+  const [showPlan,setShowPlan]=useState(false)
+  const { data:access }=useSaasAccess(Boolean(user?.id))
   const modules=useRemote<MemberWorkspace>(user?.id?'/api/v1/member-modules/me':null)
   const reload=modules.reload
   useEffect(()=>{
@@ -69,6 +73,8 @@ export default function MemberHome() {
       <div className="workspace-account"><ThemeToggle /><button className="button button-secondary" onClick={signOut}><LogOut size={17} aria-hidden="true" /> Sair</button></div>
     </header>
     <div className="page-heading"><div><p className="eyebrow">Meu espaço · Acesso por convite</p><h1>{user?.name?'Olá, '+user.name.split(' ')[0]+'.':'Seu espaço pessoal'}</h1><p className="page-subtitle">Aqui ficam os módulos disponíveis para a sua conta.</p></div></div>
+    {access?.plan && <button type="button" className="button button-secondary" onClick={()=>setShowPlan(true)}>Meu plano</button>}
+    {showPlan&&access?.plan&&<AccountPlan access={access} onClose={()=>setShowPlan(false)}/>}
     {!!visible.length&&<nav className="quote-actions" aria-label="Módulos disponíveis">{visible.map(module=><button key={module.id} className="button button-secondary" aria-current={active===module.id?'page':undefined} onClick={()=>setParams({member:module.slug})}>{module.navigation}</button>)}</nav>}
     {!!authorized.length&&<details className="quote-transfer"><summary>Personalizar meu espaço</summary>
       <p>Escolha quais módulos liberados aparecem aqui. Isso não muda sua autorização.</p>

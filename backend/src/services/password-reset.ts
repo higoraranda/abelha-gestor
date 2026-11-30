@@ -9,6 +9,7 @@ export type ResetDelivery = { email: string; link: string; requestId: string }
 export type ResetSettings = { origin: string; ownerEmail: string | null; send: (delivery: ResetDelivery) => Promise<void> }
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
 const invalidLink = () => new InputError('Link inválido ou expirado. Solicite um novo link de recuperação.')
+const platformActive = "to_jsonb(users)->>'platform_suspended_at' IS NULL AND EXISTS (SELECT 1 FROM organizations o WHERE o.id=users.organization_id AND to_jsonb(o)->>'platform_suspended_at' IS NULL)"
 
 export async function issuePasswordReset(db: Database, emailInput: unknown, config: ResetSettings): Promise<ResetDelivery | null> {
   const email = canonicalEmail(emailInput)
@@ -17,7 +18,7 @@ export async function issuePasswordReset(db: Database, emailInput: unknown, conf
   const [user] = await db.query(`
     UPDATE users SET password_reset_hash=$2, password_reset_requested_at=now(),
       password_reset_expires_at=now()+interval '20 minutes'
-    WHERE lower(btrim(email))=$1 AND password_hash IS NOT NULL
+    WHERE lower(btrim(email))=$1 AND password_hash IS NOT NULL AND ${platformActive}
       AND ((account_role='member' AND email_verified_at IS NOT NULL AND to_jsonb(users)->>'account_disabled_at' IS NULL) OR
            (account_role='owner' AND lower(btrim(email))=$3))
       AND (password_reset_requested_at IS NULL OR password_reset_requested_at<=now()-interval '5 minutes')
@@ -35,7 +36,8 @@ export async function completePasswordReset(db: Database, token: unknown, passwo
     throw new InputError('A senha precisa ter ao menos 12 caracteres e até 72 bytes.')
   }
   const hash = digest(token)
-  const active = "password_reset_hash=$1 AND password_reset_expires_at>now() AND (account_role='owner' OR (account_role='member' AND to_jsonb(users)->>'account_disabled_at' IS NULL AND password_reset_requested_at >= COALESCE((to_jsonb(users)->>'account_status_changed_at')::timestamptz,'-infinity'::timestamptz)))"
+  const active = "password_reset_hash=$1 AND password_reset_expires_at>now() AND " + platformActive +
+    " AND (account_role='owner' OR (account_role='member' AND to_jsonb(users)->>'account_disabled_at' IS NULL AND password_reset_requested_at >= COALESCE((to_jsonb(users)->>'account_status_changed_at')::timestamptz,'-infinity'::timestamptz)))"
   const [match] = await db.query('SELECT id FROM users WHERE '+active, [hash])
   if (!match) throw invalidLink()
   const passwordHash = await bcrypt.hash(password, 12)

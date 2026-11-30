@@ -32,7 +32,7 @@ const taskStates: Record<string, string> = {
   todo: 'A fazer', pending: 'A fazer', planned: 'Planejada', in_progress: 'Em andamento', review: 'Em revisão', done: 'Concluída',
 }
 
-function PromptEditor({ project, path }: { project: ContractedProject; path: string }) {
+function PromptEditor({ project, path, canEdit }: { project: ContractedProject; path: string; canEdit: boolean }) {
   const history = useRemote<Prompt[]>(path)
   const [scope, setScope] = useState<Scope>('project')
   const [content, setContent] = useState('')
@@ -48,6 +48,7 @@ function PromptEditor({ project, path }: { project: ContractedProject; path: str
     finally { setBusy(false) }
   }
   async function save(edited: boolean) {
+    if (!canEdit) return
     await run(edited ? 'Nova versão salva' : 'Prompt gerado', async () => {
       const prompt = await api.post<Prompt>(path, edited ? { scope, content } : { scope })
       setContent(prompt.content)
@@ -55,7 +56,7 @@ function PromptEditor({ project, path }: { project: ContractedProject; path: str
   }
   return <section className="commercial-panel commercial-prompt">
     <h2>Prompt de desenvolvimento</h2>
-    <div className="commercial-actions">
+    {canEdit ? <div className="commercial-actions">
       <label className="login-field"><span>Escopo do prompt</span><select value={scope} onChange={event => {
         setScope(event.target.value as Scope); setContent(''); setFeedback(null)
       }}>
@@ -63,13 +64,13 @@ function PromptEditor({ project, path }: { project: ContractedProject; path: str
         <option value="next_task">Próxima tarefa executável</option>
       </select></label>
       <button type="button" className="button button-primary" disabled={busy || nextUnavailable} onClick={() => void save(false)}>Gerar prompt de desenvolvimento</button>
-    </div>
-    {nextUnavailable && <p>O projeto não tem uma tarefa executável no momento.</p>}
+    </div> : <p>Os prompts salvos continuam disponíveis. A geração e a edição exigem acesso ao recurso premium.</p>}
+    {canEdit && nextUnavailable && <p>O projeto não tem uma tarefa executável no momento.</p>}
     {feedback && <p className={'commercial-feedback' + (feedback.error ? ' commercial-feedback--error' : '')} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
     {content && <>
-      <label className="login-field"><span>Prompt para revisão</span><textarea value={content} rows={15} maxLength={30000} onChange={event => setContent(event.target.value)} /></label>
+      <label className="login-field"><span>Prompt para revisão</span><textarea value={content} readOnly={!canEdit} rows={15} maxLength={30000} onChange={event => setContent(event.target.value)} /></label>
       <div className="commercial-actions">
-        <button type="button" className="button button-secondary" disabled={!content.trim() || busy} onClick={() => void save(true)}>Salvar nova versão</button>
+        {canEdit && <button type="button" className="button button-secondary" disabled={!content.trim() || busy} onClick={() => void save(true)}>Salvar nova versão</button>}
         <button type="button" className="button button-secondary" disabled={busy} onClick={() => void run('Prompt copiado', () => navigator.clipboard.writeText(content))}><Clipboard size={16} aria-hidden="true" /> Copiar prompt</button>
       </div>
     </>}
@@ -83,8 +84,8 @@ function PromptEditor({ project, path }: { project: ContractedProject; path: str
   </section>
 }
 
-export default function CommercialProjectPage({ id, onProposal, onProject, onTasks }: {
-  id: string; onProposal: (id?: string) => void; onProject: () => void; onTasks: () => void
+export default function CommercialProjectPage({ id, onProposal, onProject, onTasks, canEditPrompts }: {
+  id: string; onProposal: (id?: string) => void; onProject: () => void; onTasks: () => void; canEditPrompts: boolean
 }) {
   const path = commercialPath + '/projects/' + id
   const detail = useRemote<ContractedProject>(path)
@@ -113,6 +114,6 @@ export default function CommercialProjectPage({ id, onProposal, onProject, onTas
         {task.blocked && task.blocker && <span>Aguarda: {task.blocker}</span>}
       </li>)}</ul>
     </section>
-    <PromptEditor project={project} path={path + '/prompts'} />
+    <PromptEditor project={project} path={path + '/prompts'} canEdit={canEditPrompts} />
   </section>
 }

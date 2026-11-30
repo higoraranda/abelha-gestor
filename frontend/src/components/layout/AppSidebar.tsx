@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import {
   Bell, CalendarDays, Calculator, ChartColumn, CircleDollarSign, ClipboardList, ContactRound,
   Download, ExternalLink, FileText, FolderKanban, House, LayoutDashboard, ListChecks, LogOut, Menu,
-  MessageSquareText, Plus, Radar, Receipt, Search, Settings, Tags, Waypoints, X, type LucideIcon,
+  MessageSquareText, Plus, Radar, Receipt, Search, Settings, ShieldCheck, Tags, Waypoints, X, type LucideIcon,
 } from 'lucide-react'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { NAVIGATION, PERSONAL_NAVIGATION, type AppView, type AppSpace } from '@/lib/navigation'
@@ -21,6 +21,8 @@ interface Props {
   onCreate: () => void
   onExport: () => void
   onLogout?: () => void
+  onAdmin?: () => void
+  onPlan?: () => void
   commercialEnabled?: boolean
 }
 
@@ -74,6 +76,8 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
     { label: 'Gestão', items: items.filter(item => !firstGroup.has(item.id)) },
   ]
   const signOut = props.onLogout
+  const openAdmin = props.onAdmin
+  const openPlan = props.onPlan
 
   return (
     <>
@@ -114,6 +118,12 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
       </nav>
 
       <div className="sidebar-footer">
+        {openPlan && <button type="button" className="sidebar-nav-item" onClick={() => run(openPlan)}>
+          <Tags size={18} aria-hidden="true"/><span>Meu plano</span>
+        </button>}
+        {openAdmin && <button type="button" className="sidebar-nav-item" onClick={() => run(openAdmin)}>
+          <ShieldCheck size={18} aria-hidden="true"/><span>Abelha Admin</span>
+        </button>}
         {crm && (
           <>
             <div className="sidebar-actions" role="group" aria-label="Ações rápidas">

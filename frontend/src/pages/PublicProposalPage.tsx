@@ -4,7 +4,7 @@ import { ErrorState, LoadingState } from '@/components/ui/DataState'
 import CommercialPresentation, { ContractDocument } from '@/components/commercial/CommercialPresentation'
 import { commercialDate, commercialMoney, printCommercialPage, publicCommercial, type CommercialContract, type CommercialVersion } from '@/lib/commercial'
 
-type PublicProposal = { version: CommercialVersion; contract: CommercialContract | null }
+type PublicProposal = { version: CommercialVersion; contract: CommercialContract | null; canDecide?: boolean; canAcknowledge?: boolean }
 
 function ProposalResponse({ proposal, token, onChange, onContract }: {
   proposal: PublicProposal
@@ -21,7 +21,7 @@ function ProposalResponse({ proposal, token, onChange, onContract }: {
   const { version, contract } = proposal
 
   async function submit() {
-    if (!decision || !confirmed || busy) return
+    if (!decision || !confirmed || busy || proposal.canDecide === false) return
     setBusy(true)
     setError('')
     try {
@@ -41,6 +41,7 @@ function ProposalResponse({ proposal, token, onChange, onContract }: {
       <p>O responsável está preparando o contrato. Use este link para consultá-lo quando estiver disponível.</p>}
   </div>
   if (version.status !== 'published') return <p role="status">Esta versão está indisponível para decisão.</p>
+  if (proposal.canDecide === false) return <p role="status">Esta proposta está disponível para consulta. Fale com o responsável para registrar sua decisão.</p>
 
   if (!decision) return <div className="offer-action-row">
     <button type="button" className="button button-primary" onClick={() => setDecision('accept')}>Confirmar proposta e seguir para o contrato</button>
@@ -83,7 +84,7 @@ function PublicContract({ proposal, token, onChange, onBack }: {
   if (!contract) return null
 
   async function acknowledge() {
-    if (!contract || !confirmed || busy) return
+    if (!contract || !confirmed || busy || proposal.canAcknowledge === false) return
     setError('')
     setBusy(true)
     try {
@@ -103,6 +104,7 @@ function PublicContract({ proposal, token, onChange, onBack }: {
       <div className="offer-response offer-contract-controls">
         {contract.status === 'formalized' ? <p role="status">Formalização registrada mediante evidência externa.</p> :
           contract.acknowledged_at ? <p role="status">Ciência registrada. Aguarde as instruções para assinatura externa.</p> :
+            proposal.canAcknowledge === false ? <p role="status">Este contrato está disponível para consulta. Fale com o responsável para registrar a ciência.</p> :
             <form onSubmit={event => { event.preventDefault(); void acknowledge() }}>
               <p>Registre a ciência desta versão. O responsável orientará a assinatura externa.</p>
               <label className="login-field"><span>Nome do representante autorizado</span><input required minLength={3} maxLength={140} autoComplete="name" value={name} onChange={event => setName(event.target.value)} /></label>

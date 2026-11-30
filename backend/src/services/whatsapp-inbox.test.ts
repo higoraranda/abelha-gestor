@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { ingestIncomingText } from './webhookProcessor'
 import { connectionState, pairingQr } from './evolutionApi'
@@ -13,6 +14,8 @@ test('inbox accepts supported messages, deduplicates and keeps organization hist
   try {
     await pg.exec(`
       CREATE TABLE organizations(id uuid PRIMARY KEY);
+      CREATE TABLE users(id uuid DEFAULT gen_random_uuid() PRIMARY KEY,organization_id uuid REFERENCES organizations(id),
+        account_role text NOT NULL DEFAULT 'owner',account_disabled_at timestamptz,password_hash text,UNIQUE(organization_id,id));
       CREATE TABLE evolution_instances(organization_id uuid, instance_name text UNIQUE);
       CREATE TABLE clients(id uuid DEFAULT gen_random_uuid() PRIMARY KEY, organization_id uuid, whatsapp text, name text);
       CREATE INDEX clients_number_idx ON clients(organization_id,whatsapp);
@@ -20,7 +23,9 @@ test('inbox accepts supported messages, deduplicates and keeps organization hist
       CREATE TABLE messages(id uuid DEFAULT gen_random_uuid() PRIMARY KEY, organization_id uuid,conversation_id uuid,whatsapp_message_id text,direction text,content text,created_at timestamptz DEFAULT now());
       CREATE UNIQUE INDEX messages_key_idx ON messages(organization_id,whatsapp_message_id) WHERE whatsapp_message_id IS NOT NULL;
     `)
+    await pg.exec(readFileSync('src/db/migrations/20261130_saas_foundation.sql','utf8'))
     await db.query('INSERT INTO organizations VALUES ($1),($2)',[orgA,orgB])
+    await db.query('INSERT INTO users(organization_id) VALUES ($1),($2)',[orgA,orgB])
     await db.query("INSERT INTO evolution_instances VALUES ($1,'synthetic-a'),($2,'synthetic-b')",[orgA,orgB])
     const data={key:{remoteJid:'5500000000000@s.whatsapp.net',id:'synthetic-message',fromMe:false},message:{conversation:'Olá, caixa sintética'},pushName:'Cliente sintético'}
     const a=await ingestIncomingText(db,{instance:'synthetic-a',data})
@@ -35,6 +40,19 @@ test('inbox accepts supported messages, deduplicates and keeps organization hist
     const totals=await db.query('SELECT organization_id,unread_count FROM conversations ORDER BY organization_id')
     assert.deepEqual(totals,[{organization_id:orgA,unread_count:1},{organization_id:orgB,unread_count:1}])
     assert.equal((await db.query('SELECT id FROM clients')).length,2)
+    const later=(instance:string,id:string)=>ingestIncomingText(db,{instance,data:{...data,key:{...data.key,id}}})
+    await db.query("UPDATE saas_feature_flags SET mode='disabled' WHERE feature_key='integrations.evolution'")
+    assert.equal(await later('synthetic-b','blocked-globally'),null)
+    await db.query("UPDATE saas_feature_flags SET mode='selective' WHERE feature_key='integrations.evolution'")
+    await db.query("INSERT INTO saas_selective_flags VALUES($1,'integrations.evolution',true)",[orgB])
+    assert.equal(await later('synthetic-a','blocked-selectively'),null)
+    assert.equal((await later('synthetic-b','admitted-selectively'))?.organizationId,orgB)
+    await db.query('UPDATE users SET platform_suspended_at=now() WHERE organization_id=$1',[orgB])
+    assert.equal(await later('synthetic-b','blocked-account'),null)
+    await db.query('UPDATE users SET platform_suspended_at=NULL WHERE organization_id=$1',[orgB])
+    await db.query('UPDATE organizations SET platform_suspended_at=now() WHERE id=$1',[orgB])
+    assert.equal(await later('synthetic-b','blocked-organization'),null)
+    assert.equal((await db.query('SELECT id FROM messages')).length,3)
   } finally { await pg.close() }
 })
 

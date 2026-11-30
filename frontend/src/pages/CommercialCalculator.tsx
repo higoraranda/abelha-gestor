@@ -113,8 +113,8 @@ function QuoteSummary({ result, warning }: { result: ReturnType<typeof commercia
   </aside>
 }
 
-function CalculatorForm({ initial, onProposal }: {
-  initial?: SavedDraft; onProposal?: (id: string) => void;
+function CalculatorForm({ initial, onProposal, proposalsEnabled }: {
+  initial?: SavedDraft; onProposal?: (id: string) => void; proposalsEnabled: boolean;
 }) {
   const [draft, setDraft] = useState(() => fromSaved(initial))
   const [lastSaved, setLastSaved] = useState(draft)
@@ -181,7 +181,7 @@ function CalculatorForm({ initial, onProposal }: {
     requestAnimationFrame(() => reviewHeading.current?.focus())
   }
   async function save(openProposal: boolean) {
-    if (inFlight.current) return
+    if (inFlight.current || !proposalsEnabled) return
     setError('')
     setStatus('')
     try {
@@ -332,7 +332,7 @@ function CalculatorForm({ initial, onProposal }: {
 
       <section className="crm-panel quote-block" aria-labelledby="calculator-review">
         <h2 id="calculator-review" ref={reviewHeading} tabIndex={-1}>Revisão e proposta</h2>
-        {!reviewing && <p className="quote-help">Confira escopo, valores e condições antes de abrir o editor da proposta.</p>}
+        {!reviewing && <p className="quote-help">Confira escopo, valores e condições do orçamento.</p>}
         {reviewing && <><div className="quote-review">
           <div><strong>{draft.title.trim() || 'Projeto sem nome'}</strong><span>{clientSelection?.name || 'Cliente a selecionar'}</span></div>
           <div><span>Implementação</span><strong>{result ? reais(result.quote.oneTimeCents) : '—'}</strong></div>
@@ -361,9 +361,10 @@ function CalculatorForm({ initial, onProposal }: {
           {status && <p className="personal-banner" role="status">{status}</p>}
         </div>
         <div className="quote-actions">
-          <button type="button" className="button button-secondary" onClick={() => void save(false)}>Salvar rascunho</button>
+          {proposalsEnabled && <button type="button" className="button button-secondary" onClick={() => void save(false)}>Salvar rascunho</button>}
           {!reviewing && <button type="button" className="button button-primary" onClick={revealReview}><Calculator size={17} aria-hidden="true"/> Revisar orçamento</button>}
-          {reviewing && <button type="button" className="button button-primary" onClick={() => void save(true)}>Gerar proposta <ArrowRight size={17} aria-hidden="true"/></button>}
+          {reviewing && proposalsEnabled && <button type="button" className="button button-primary" onClick={() => void save(true)}>Gerar proposta <ArrowRight size={17} aria-hidden="true"/></button>}
+          {reviewing && !proposalsEnabled && <p className="quote-help">O acesso a Propostas interativas é necessário para salvar o orçamento.</p>}
           {busy && <span role="status">Salvando…</span>}
         </div>
       </section>
@@ -376,11 +377,11 @@ function CalculatorForm({ initial, onProposal }: {
   </div>
 }
 
-export default function CommercialCalculator({ draftId, onProposal }: {
-  draftId?: string | null; onProposal?: (id: string) => void;
+export default function CommercialCalculator({ draftId, onProposal, proposalsEnabled }: {
+  draftId?: string | null; onProposal?: (id: string) => void; proposalsEnabled: boolean;
 }) {
   const remote = useRemote<SavedDraft>(draftId ? `${proposals}/${draftId}` : null)
   if (remote.error && !remote.data) return <ErrorState message={remote.error} retry={remote.reload}/>
   if (draftId && !remote.data) return <LoadingState/>
-  return <CalculatorForm key={draftId || 'new'} initial={remote.data ?? undefined} onProposal={onProposal}/>
+  return <CalculatorForm key={draftId || 'new'} initial={remote.data ?? undefined} onProposal={onProposal} proposalsEnabled={proposalsEnabled}/>
 }

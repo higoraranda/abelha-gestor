@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceDigest": "a2988ace7bb7e4a7de1366212cdb6de168c5b861a7d9f8d12f2b422d1c6624fb",
+  "sourceDigest": "ec29869d88f472d1306b9ace0577065958ef8dd5c24fdc8ba2c72a165e0d6262",
   "environment": "Express real / Auth.js / PGlite descartável em loopback / e-mail sintético",
   "auth": [
     {
@@ -15,6 +15,21 @@
     },
     {
       "case": "GET /api/auth/session · proprietário",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/csrf · proprietário comum",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "POST /api/auth/callback/credentials · proprietário comum",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/session · proprietário comum",
       "status": 200,
       "verdict": "positive"
     },
@@ -75,6 +90,21 @@
     },
     {
       "case": "GET /api/auth/session · sessão a revogar",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/csrf · novo login da conta reativada",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "POST /api/auth/callback/credentials · novo login da conta reativada",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/session · novo login da conta reativada",
       "status": 200,
       "verdict": "positive"
     },
@@ -690,6 +720,11 @@
         },
         {
           "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free bloqueada",
           "status": 403,
           "verdict": "negative"
         }
@@ -3646,6 +3681,471 @@
       ]
     },
     {
+      "endpoint": "GET /api/v1/platform-admin/overview",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "painel do titular global",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/organizations",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/users",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/plans",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/features",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/audit",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/usage",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/platform-admin/organizations/:id",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/plans/:code",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/organizations/:id/plan",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/organizations/:id/features/:key",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/features/:key",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/organizations/:id/flags/:key",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/users/:id/status",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "PATCH /api/v1/platform-admin/organizations/:id/status",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "proprietário de organização sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "titular suspende organização comum",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "titular reativa organização comum",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
       "endpoint": "GET /api/v1/prospecting/leads/niches",
       "checks": [
         {
@@ -4486,6 +4986,46 @@
         {
           "case": "membro B (outro tenant)",
           "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/saas/access",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "titular global",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "proprietário Free sem privilégio global",
+          "status": 200,
+          "verdict": "negative"
+        },
+        {
+          "case": "sessão anterior durante suspensão",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "sessão anterior continua revogada",
+          "status": 401,
           "verdict": "negative"
         }
       ]

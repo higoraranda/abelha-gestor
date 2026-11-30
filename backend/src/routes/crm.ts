@@ -5,9 +5,10 @@ import { ownerAuthMiddleware } from '../middleware/auth'
 import { tenantMiddleware } from '../middleware/tenant'
 import { insertContract } from '../services/contract-store'
 import { transitionTask, probability, weightedValue, businessDay, notificationItems, EXPORT_FIELDS, exportBusinessRows, csvCell } from '../services/crm'
-import { commercialEnabled, commercialSettings, contractedProject } from '../services/commercial-store'
+import { commercialSettings, contractedProject } from '../services/commercial-store'
 import { postgresDatabase } from '../services/platform-db'
 import { InputError } from '../services/personal'
+import { resolveSaasAccess } from '../services/saas'
 
 class HttpError extends Error { constructor(public status:number,message:string) { super(message) } }
 function id(value:unknown):string { const result=String(value || ''); if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result)) throw new HttpError(400,'Identificador inválido'); return result }
@@ -17,8 +18,13 @@ function amount(value:unknown):number { const result=Number(value); if (!Number.
 function pagination(req:Request) { return {limit:Math.min(100,Math.max(1,Number(req.query.limit)||50)),offset:(Math.max(1,Number(req.query.page)||1)-1)*Math.min(100,Math.max(1,Number(req.query.limit)||50))} }
 export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAuthMiddleware,tenantMiddleware],settings=commercialSettings()) {
   const router=Router(); router.use(...middleware,mutationGuard)
-  const projectUser = (req: Request) => req.user?.role === 'owner' &&
-    req.user.organizationId === req.organizationId && commercialEnabled(settings, req.user.organizationId) ? req.user.userId : null
+  const projectUser = async (req: Request, write = false) => {
+    if (req.user?.role !== 'owner' || req.user.organizationId !== req.organizationId) return null
+    const access = await resolveSaasAccess(postgresDatabase(sql), req.user, settings.organizationIds)
+    const conversion = access.features['commercial.project_conversion']
+    if (conversion && (conversion.allowed || (!write && conversion.source !== 'account'))) return req.user.userId
+    return null
+  }
   const taskAccess = (tx: any, user: string | null) => user
     ? tx`(contract_id IS NOT NULL OR project_user_id=${user})`
     : tx`contract_id IS NOT NULL`
@@ -40,7 +46,7 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
   }))
   router.get('/tasks',endpoint(async(req,res)=>{
     const org=req.organizationId!; const p=pagination(req); const contract=req.query.contractId ? id(req.query.contractId) : null; const search=String(req.query.search||'').trim()
-    const user = projectUser(req), project = req.query.projectId ? id(req.query.projectId) : null
+    const user = await projectUser(req), project = req.query.projectId ? id(req.query.projectId) : null
     if (project && !user) throw new HttpError(404,'Projeto contratado não encontrado')
     if (user) {
       const rows = await sql`
@@ -71,7 +77,7 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
     const org=req.organizationId!; const title=text(req.body.title); const due=date(req.body.due_date,true)
     const description=String(req.body.description||'').slice(0,10000)
     if (req.body.project_id) {
-      const user = projectUser(req)
+      const user = await projectUser(req,true)
       if (!user) throw new HttpError(403,'Projetos contratados indisponíveis nesta conta')
       const projectId=id(req.body.project_id), priority = req.body.priority ?? 'normal'
       if (req.body.contract_id || !['high','normal','low'].includes(priority)) throw new HttpError(400,'Confira a prioridade e o vínculo da tarefa')
@@ -96,7 +102,7 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
     await tx`UPDATE personal_projects SET next_step=${nextStep},updated_at=now() WHERE organization_id=${org} AND user_id=${user} AND id=${projectId}`
   }
   router.patch('/tasks/:id',endpoint(async(req,res)=>{
-    const org=req.organizationId!; const taskId=id(req.params.id); const user=projectUser(req)
+    const org=req.organizationId!; const taskId=id(req.params.id); const user=await projectUser(req,true)
     const result=await sql.begin(async(tx:any)=>{
       if (user) {
         const [existing] = await tx`SELECT project_id FROM delivery_tasks WHERE id=${taskId} AND organization_id=${org} AND ${taskAccess(tx, user)}`
@@ -115,7 +121,7 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
     }); res.json(result)
   }))
   router.delete('/tasks/:id',endpoint(async(req,res)=>{
-    const org=req.organizationId!; const taskId=id(req.params.id); const user=projectUser(req)
+    const org=req.organizationId!; const taskId=id(req.params.id); const user=await projectUser(req,true)
     await sql.begin(async(tx:any)=>{
       const [task] = await tx`SELECT * FROM delivery_tasks WHERE id=${taskId} AND organization_id=${org} AND ${taskAccess(tx,user)}`
       if (!task) throw new HttpError(404,'Tarefa não encontrada')
@@ -174,7 +180,8 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
 
   router.get('/search',endpoint(async(req,res)=>{
     const org=req.organizationId!; const query=String(req.query.q||'').trim().slice(0,120); if (query.length<2) {res.json([]);return}; const term='%'+query+'%'
-    const rows=await sql`SELECT id,name AS title,'Cliente' AS kind,'clients' AS target,id AS target_id FROM clients WHERE organization_id=${org} AND (name ILIKE ${term} OR email ILIKE ${term} OR whatsapp ILIKE ${term}) UNION ALL SELECT id,title,'Oportunidade','pipeline',id FROM opportunities WHERE organization_id=${org} AND title ILIKE ${term} UNION ALL SELECT id,title,'Tarefa','deliveries',id FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,projectUser(req))} AND title ILIKE ${term} LIMIT 30`; res.json(rows)
+    const user=await projectUser(req)
+    const rows=await sql`SELECT id,name AS title,'Cliente' AS kind,'clients' AS target,id AS target_id FROM clients WHERE organization_id=${org} AND (name ILIKE ${term} OR email ILIKE ${term} OR whatsapp ILIKE ${term}) UNION ALL SELECT id,title,'Oportunidade','pipeline',id FROM opportunities WHERE organization_id=${org} AND title ILIKE ${term} UNION ALL SELECT id,title,'Tarefa','deliveries',id FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,user)} AND title ILIKE ${term} LIMIT 30`; res.json(rows)
   }))
   async function notices(org:string,user:string|null) {
     const today=businessDay(); const [reminders,tasks,receivables,states]=await Promise.all([
@@ -184,10 +191,10 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
       sql`SELECT notification_key,read_at,dismissed FROM notification_states WHERE organization_id=${org}`,
     ]); return notificationItems({reminders,tasks,receivables},new Date(),states)
   }
-  router.get('/notifications',endpoint(async(req,res)=>res.json(await notices(req.organizationId!,projectUser(req)))))
+  router.get('/notifications',endpoint(async(req,res)=>res.json(await notices(req.organizationId!,await projectUser(req)))))
   router.patch('/notifications',endpoint(async(req,res)=>{
     const org=req.organizationId!; const key=text(req.body.key,240); if (typeof req.body.read!=='boolean' && typeof req.body.dismissed!=='boolean') throw new HttpError(400,'Informe leitura ou descarte')
-    if (!(await notices(org,projectUser(req))).some(n=>n.key===key)) throw new HttpError(404,'Aviso não encontrado')
+    if (!(await notices(org,await projectUser(req))).some(n=>n.key===key)) throw new HttpError(404,'Aviso não encontrado')
     const [row]=await sql`INSERT INTO notification_states(organization_id,notification_key,read_at,dismissed) VALUES(${org},${key},${req.body.read?new Date():null},${req.body.dismissed===true}) ON CONFLICT(organization_id,notification_key) DO UPDATE SET read_at=CASE WHEN ${typeof req.body.read==='boolean'} THEN EXCLUDED.read_at ELSE notification_states.read_at END,dismissed=CASE WHEN ${typeof req.body.dismissed==='boolean'} THEN EXCLUDED.dismissed ELSE notification_states.dismissed END RETURNING *`; res.json(row)
   }))
   router.get('/reports',endpoint(async(req,res)=>{
@@ -199,8 +206,9 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
   }))
   router.get('/export',endpoint(async(req,res)=>{
     const org=req.organizationId!; const format=String(req.query.format||'json'); const table=String(req.query.table||'clients'); if (!['json','csv'].includes(format) || !EXPORT_FIELDS[table]) throw new HttpError(400,'Formato de exportação inválido')
+    const user=await projectUser(req)
     const collections=await sql.begin('isolation level repeatable read read only',async(tx:any)=>{
-      const data:Record<string,unknown>={}; for (const name of format==='csv'?[table]:Object.keys(EXPORT_FIELDS)) { const fields=EXPORT_FIELDS[name]; const rows=await tx`SELECT ${tx(fields)} FROM ${tx(name)} WHERE organization_id=${org} ${name==='delivery_tasks'?tx`AND ${taskAccess(tx,projectUser(req))}`:tx``}`; data[name]=exportBusinessRows(name,rows,org) }; return data
+      const data:Record<string,unknown>={}; for (const name of format==='csv'?[table]:Object.keys(EXPORT_FIELDS)) { const fields=EXPORT_FIELDS[name]; const rows=await tx`SELECT ${tx(fields)} FROM ${tx(name)} WHERE organization_id=${org} ${name==='delivery_tasks'?tx`AND ${taskAccess(tx,user)}`:tx``}`; data[name]=exportBusinessRows(name,rows,org) }; return data
     })
     const filename='abelha-'+businessDay()+(format==='csv'?'-'+table+'.csv':'.json'); res.attachment(filename)
     if (format==='json') {res.json({version:1,application:'abelha',organization_id:org,exported_at:new Date().toISOString(),timezone:'America/Sao_Paulo',data:collections});return}
