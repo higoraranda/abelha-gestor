@@ -10,6 +10,28 @@ button:not(:disabled),a { cursor:pointer; } button:disabled { cursor:not-allowed
 *::-webkit-scrollbar-thumb:active { background:var(--scrollbar-active); }
 *::-webkit-scrollbar-corner { background:var(--scrollbar-track); }
 @media(forced-colors:active) { * { scrollbar-color:auto; } }
+@media (forced-colors: none) {
+  html:has(.app-shell), .app-shell, .app-shell *, .workspace-drawer, .workspace-drawer * {
+    --scrollbar-track: transparent;
+    --scrollbar-thumb: color-mix(in srgb, var(--accent-yellow) 28%, var(--canvas));
+    --scrollbar-hover: color-mix(in srgb, var(--accent-yellow) 55%, var(--canvas));
+  }
+  .app-shell .kanban-cards:not(:hover):not(:focus-within), .workspace-sidebar:not(:hover):not(:focus-within) {
+    scrollbar-color: transparent transparent;
+  }
+  .app-shell .kanban-cards:not(:hover):not(:focus-within)::-webkit-scrollbar-thumb,
+  .workspace-sidebar:not(:hover):not(:focus-within)::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+  .app-shell .kanban-columns {
+    background:
+      linear-gradient(to right, var(--canvas) 35%, transparent) left / 28px 100% local,
+      linear-gradient(to left, var(--canvas) 35%, transparent) right / 28px 100% local,
+      linear-gradient(to right, var(--line), transparent) left / 16px 100% scroll,
+      linear-gradient(to left, var(--line), transparent) right / 16px 100% scroll;
+    background-repeat: no-repeat;
+  }
+}
 *:focus-visible { outline:2px solid var(--accent-yellow); outline-offset:3px; }
 .app-shell { display:grid; grid-template-columns:248px minmax(0,1fr); min-height:100dvh; overflow:visible; }
 .app-sidebar.workspace-sidebar { position:sticky; top:0; align-self:start; width:auto; gap:15px; padding:20px 14px 16px; border-right:1px solid var(--line); overscroll-behavior:contain; }
@@ -148,6 +170,7 @@ button:not(:disabled),a { cursor:pointer; } button:disabled { cursor:not-allowed
 .tasks-board .board-card select { min-width:0; min-height:44px; padding-inline:8px; }
 .tasks-board .board-card footer { align-items:baseline; margin-top:8px; }
 .tasks-board .board-card footer small { color:var(--ink-soft); }
+.task-editor-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
 .task-column-empty { margin:6px 3px; color:var(--ink-soft); font-size:.86rem; }
 .board-feedback { color:var(--ink-soft); margin:0 0 8px; }
 .board-feedback:empty { margin:0; }

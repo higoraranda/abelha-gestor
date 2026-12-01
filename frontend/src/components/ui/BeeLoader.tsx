@@ -49,11 +49,13 @@ export default function BeeLoader({ children, healthUrl = `${API_BASE_URL}/api/v
   const [imageReady, setImageReady] = useState(false)
   const [imageError, setImageError] = useState(false)
   const [imageAttempt, setImageAttempt] = useState(0)
+  const [introPassed, setIntroPassed] = useState(false)
   const reduced = useSyncExternalStore(subscribeMotion, reducedSnapshot, () => true)
   const flying = !reduced
   const error = imageError ? 'Não foi possível carregar a imagem. Confira sua conexão e tente novamente.' : backend.error
   const recovering = Boolean(error || backend.slow || backend.offline)
-  const state = done ? 'done' : backend.ready && imageReady ? 'finishing' : recovering ? 'recovering' : 'loading'
+  const sceneReady = imageReady && (!flying || introPassed)
+  const state = done ? 'done' : backend.ready && sceneReady ? 'finishing' : recovering ? 'recovering' : 'loading'
   const waiting = state === 'loading' || (
     state === 'recovering' && !backend.offline && !error && backend.failure?.reason !== 'invalid'
   )
@@ -66,6 +68,11 @@ export default function BeeLoader({ children, healthUrl = `${API_BASE_URL}/api/v
   const clipId = useId()
 
   useEffect(() => { finishWithFlight.current = flying }, [flying])
+  useEffect(() => {
+    if (!imageReady || !flying) return
+    const timer = window.setTimeout(() => setIntroPassed(true), 560)
+    return () => window.clearTimeout(timer)
+  }, [imageReady, flying])
 
   useEffect(() => {
     const bee = beeRef.current, scene = sceneRef.current

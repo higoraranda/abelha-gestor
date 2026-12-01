@@ -23,6 +23,7 @@ function AccountWorkspace() {
 
 function AppStartup() {
   const [initialSession, setInitialSession] = useState<StartupSession | null>(null)
+  const [entrance, setEntrance] = useState(0)
   const setAuth = useAuthStore(state => state.setAuth)
   const clearAuth = useAuthStore(state => state.clearAuth)
   const prepareAccess = useCallback(async (signal: AbortSignal) => {
@@ -41,11 +42,11 @@ function AppStartup() {
     return () => window.removeEventListener('popstate', discardSnapshot)
   }, [])
   return (
-    <BeeLoader prepare={prepareAccess}>
+    <BeeLoader key={entrance} prepare={prepareAccess}>
       <Routes>
         <Route path="/cadastro" element={<RegisterPage />} />
         <Route path="/redefinir-senha" element={personalAccess ? <Navigate to="/" replace /> : <ResetPasswordPage />} />
-        <Route path="/login" element={personalAccess ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/login" element={personalAccess ? <Navigate to="/" replace /> : <LoginPage onSignIn={() => setEntrance(value => value + 1)} />} />
         <Route path="/admin" element={personalAccess ? <Navigate to="/" replace /> : <ProtectedRoute initialSession={initialSession} onInitialSessionUsed={consumeInitialSession}><AreaContent fullscreen><AdminPage /></AreaContent></ProtectedRoute>} />
         <Route path="/*" element={personalAccess ? <AreaContent fullscreen><AppPage /></AreaContent> : <ProtectedRoute initialSession={initialSession} onInitialSessionUsed={consumeInitialSession}><AccountWorkspace /></ProtectedRoute>} />
       </Routes>

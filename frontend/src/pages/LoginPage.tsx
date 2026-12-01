@@ -6,7 +6,7 @@ import { useAuthStore } from '@/store/auth'
 import AuthLayout from './AuthLayout'
 import PasswordField from './PasswordField'
 
-export default function LoginPage() {
+export default function LoginPage({ onSignIn }: { onSignIn: () => void }) {
   const navigate = useNavigate()
   const setAuth = useAuthStore((state) => state.setAuth)
   const [email, setEmail] = useState('')
@@ -23,6 +23,7 @@ export default function LoginPage() {
       const result = await login(email.trim(), password)
       setAuth(result.user)
       navigate('/', { replace: true })
+      onSignIn()
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : 'Não foi possível entrar')
     } finally {

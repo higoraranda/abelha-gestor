@@ -36,9 +36,10 @@ test('CRM puts every section and its active deliveries button in the left sideba
   for (const { label } of navigation.NAVIGATION) assert.ok(html.includes(`>${label}</span>`), label)
   assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Entregas<\/span>/)
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1)
-  for (const label of ['Busca global', 'Novo contato', 'Exportar dados', 'Abrir calculadora de preços em uma nova aba']) {
+  for (const label of ['Busca global', 'Novo contato', 'Exportar dados']) {
     assert.ok(html.includes(`aria-label="${label}"`), label)
   }
+  assert.doesNotMatch(html, /Calculadora de valores|Calculadora externa/)
 })
 
 test('commercial proposal navigation requires the enabled capability', () => {

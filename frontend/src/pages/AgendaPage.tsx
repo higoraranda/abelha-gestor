@@ -89,6 +89,7 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
   }
 
   async function toggleComplete(reminder: Reminder) {
+    setError('')
     setBusyId(reminder.id)
     try {
       await api.patch<Reminder>(`/api/v1/reminders/${reminder.id}`, { completed: !reminder.completed })
@@ -187,7 +188,7 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
                     {reminder.description ? <small>{reminder.description}</small> : null}
                   </div>
                   <div className="agenda-event-actions">
-                    <button type="button" onClick={() => toggleComplete(reminder)} disabled={busyId === reminder.id} title={reminder.completed ? 'Reabrir' : 'Concluir'}><Check size={15} aria-hidden="true" /></button>
+                    <button type="button" onClick={() => toggleComplete(reminder)} disabled={busyId === reminder.id} title={reminder.completed ? 'Reabrir compromisso' : 'Concluir compromisso'} aria-label={reminder.completed ? 'Reabrir compromisso' : 'Concluir compromisso'}><Check size={15} aria-hidden="true" /></button>
                     <button type="button" onClick={() => setRemoving(reminder)} disabled={busyId === reminder.id} title="Excluir"><Trash2 size={15} aria-hidden="true" /></button>
                   </div>
                 </article>

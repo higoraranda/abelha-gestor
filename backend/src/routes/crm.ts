@@ -110,12 +110,15 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
       }
       const [current]=await tx`SELECT * FROM delivery_tasks WHERE id=${taskId} AND organization_id=${org} AND ${taskAccess(tx, user)} FOR UPDATE`; if (!current) throw new HttpError(404,'Tarefa não encontrada')
       const next=req.body.status ? transitionTask(current,req.body.status) : {status:current.status,previous_status:current.previous_status}
+      const priority=req.body.priority
+      if(priority!==undefined && (!current.project_id || !['high','normal','low'].includes(priority))) throw new HttpError(400,'Confira a prioridade da tarefa')
       if (current.project_id && next.status !== current.status && next.status !== 'todo') {
         const [blocking] = await tx`SELECT 1 FROM delivery_tasks WHERE organization_id=${org} AND project_id=${current.project_id} AND status<>'done'
           AND (id=${current.dependency_id} OR (${next.status === 'done'} AND parent_id=${taskId})) LIMIT 1`
         if (blocking) throw new HttpError(409,'Conclua as dependências e etapas relacionadas antes de avançar')
       }
-      const [saved]=await tx`UPDATE delivery_tasks SET title=${req.body.title===undefined?current.title:text(req.body.title)},description=${req.body.description===undefined?current.description:String(req.body.description).slice(0,10000)},due_date=${req.body.due_date===undefined?current.due_date:date(req.body.due_date,true)},status=${next.status},previous_status=${next.previous_status},updated_at=NOW() WHERE id=${taskId} AND organization_id=${org} RETURNING *`
+      const dueDateProvided=req.body.due_date!==undefined
+      const [saved]=await tx`UPDATE delivery_tasks SET title=${req.body.title===undefined?current.title:text(req.body.title)},description=${req.body.description===undefined?current.description:String(req.body.description).slice(0,10000)},due_date=CASE WHEN ${dueDateProvided}::boolean THEN ${dueDateProvided?date(req.body.due_date,true):null}::date ELSE due_date END,priority=COALESCE(${priority??null},priority),status=${next.status},previous_status=${next.previous_status},updated_at=NOW() WHERE id=${taskId} AND organization_id=${org} RETURNING *`
       if (current.project_id && user) await syncNextAction(tx, org, user, current.project_id)
       return saved
     }); res.json(result)

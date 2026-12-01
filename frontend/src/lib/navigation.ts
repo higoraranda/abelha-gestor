@@ -6,7 +6,7 @@ export const NAVIGATION: { id: AppView; label: string }[] = [
   { id: 'deliveries', label: 'Entregas' }, { id: 'pipeline', label: 'Pipeline' },
   { id: 'finance', label: 'Financeiro' }, { id: 'agenda', label: 'Agenda' },
   { id: 'inbox', label: 'Conversas' }, { id: 'reports', label: 'Relatórios' },
-  { id: 'leads', label: 'Buscar leads' }, { id:'quote-models',label:'Calculadora de valores' },
+  { id: 'leads', label: 'Buscar leads' },
   { id: 'proposals', label: 'Propostas' },
 ]
 export const PERSONAL_NAVIGATION: {id: PersonalView;label:string}[] = [
@@ -17,6 +17,6 @@ export const PERSONAL_NAVIGATION: {id: PersonalView;label:string}[] = [
 ]
 export function resolveNavigation(space:string|null,requested:string|null):{space:AppSpace;view:AppView} {
   if(space==='personal'||requested?.startsWith('personal-'))return {space:'personal',view:PERSONAL_NAVIGATION.some(item=>item.id===requested)?requested as PersonalView:'personal-overview'}
-  if(requested==='templates')return {space:'crm',view:'quote-models'}
+  if(requested==='templates'||requested==='quote-models')return {space:'crm',view:'quote-models'}
   return {space:'crm',view:NAVIGATION.some(item=>item.id===requested)?requested as AppView:'overview'}
 }

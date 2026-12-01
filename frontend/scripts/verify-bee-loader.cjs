@@ -126,6 +126,77 @@ async function startScreencast(context, page) {
       console.log('PASS:', name)
     }
 
+    await record('hotfix: automatic flight after signing in with a ready backend', async () => {
+      const s = await scenario({ mode: 'ready', session: 'anonymous' })
+      try {
+        const { page, health } = s
+        await page.getByRole('heading', { name: 'Entre no Abelha' }).waitFor()
+        await page.getByLabel('Email', { exact: true }).fill('loader@example.invalid')
+        await page.getByLabel('Senha', { exact: true }).fill('synthetic-password')
+        await page.evaluate(() => { window.loaderFrames.length = 0 })
+        health.session = 'authenticated'
+        await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+        await page.locator('.bee-loader[data-state=loading]').waitFor()
+        await page.locator('.app-shell').waitFor()
+        const frames = await page.evaluate(() => window.loaderFrames)
+        const opening = frames.filter(frame => frame.state === 'loading')
+        assert.ok(Math.max(...opening.map(frame => frame.cycleTime)) >= 400)
+        assert.ok(frames.some(frame => frame.state === 'finishing'))
+        assert.equal(await page.getByText('Calculadora externa', { exact: true }).count(), 0)
+        assert.equal(await page.getByRole('button', { name: 'Calculadora de valores', exact: true }).count(), 0)
+        assert.deepEqual(s.errors, [])
+      } finally { await s.context.close() }
+    })
+
+    await record('hotfix: task editor completion and mobile board scrolling', async () => {
+      const s = await scenario({ mode: 'ready', session: 'authenticated', width: 390, reducedMotion: 'reduce' })
+      try {
+        const { page } = s
+        let tasks = []
+        let blockedOnce = false
+        await page.route('**/api/v1/crm/contracts', route => route.fulfill({ json: [{ id: 'synthetic-contract', client_name: 'Cliente sintético', service_name: 'Projeto sintético', status: 'active' }] }))
+        await page.route('**/api/v1/crm/tasks**', async route => {
+          if (route.request().method() === 'GET') return route.fulfill({ json: { items: tasks, total: tasks.length } })
+          const fields = route.request().postDataJSON()
+          if (route.request().method() === 'POST') {
+            tasks = [{ ...fields, id: 'synthetic-task', status: 'todo', previous_status: null }]
+          } else {
+            if (fields.status === 'done' && !blockedOnce) {
+              blockedOnce = true
+              return route.fulfill({ status: 409, json: { error: 'Conclua as dependências e etapas relacionadas antes de avançar' } })
+            }
+            const status = fields.status === 'reopen' ? tasks[0].previous_status : fields.status
+            tasks = [{ ...tasks[0], ...fields, status: status ?? tasks[0].status, previous_status: status === 'done' ? tasks[0].status : tasks[0].previous_status }]
+          }
+          return route.fulfill({ json: tasks[0] })
+        })
+        await page.goto(base + '/?view=deliveries')
+        await page.getByRole('button', { name: 'Nova tarefa' }).click()
+        await page.getByLabel('Tarefa', { exact: true }).fill('Tarefa sintética')
+        await page.getByRole('button', { name: 'Salvar tarefa' }).click()
+        await page.getByRole('button', { name: 'Tarefa sintética', exact: true }).click()
+        await page.getByLabel('Tarefa', { exact: true }).fill('Tarefa revisada')
+        await page.getByRole('button', { name: 'Salvar tarefa' }).click()
+        await page.getByRole('button', { name: 'Tarefa revisada', exact: true }).click()
+        await page.getByRole('button', { name: 'Concluir tarefa' }).click()
+        await page.getByRole('dialog').getByRole('alert').filter({ hasText: 'Conclua as dependências' }).waitFor()
+        assert.equal(tasks[0].status, 'todo')
+        await page.getByRole('button', { name: 'Concluir tarefa' }).click()
+        await page.getByRole('button', { name: 'Reabrir tarefa' }).waitFor()
+        assert.equal(tasks[0].status, 'done')
+        await page.getByRole('button', { name: 'Reabrir tarefa' }).click()
+        await page.getByRole('button', { name: 'Concluir tarefa' }).waitFor()
+        assert.equal(tasks[0].status, 'todo')
+        await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+        const board = page.getByRole('region', { name: 'Quadro de tarefas' })
+        await board.focus()
+        assert.ok(await board.evaluate(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto'))
+        await page.keyboard.press('ArrowRight')
+        await page.waitForFunction(() => document.querySelector('.tasks-board').scrollLeft > 0)
+        assert.deepEqual(s.errors, [])
+      } finally { await s.context.close() }
+    })
+
     await record('production: two complete cycles, smooth seam, session gating, physical occlusion, one finish and internal navigation', async () => {
       const s = await scenario({ session: 'hold' })
       try {

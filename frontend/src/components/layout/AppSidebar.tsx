@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Bell, CalendarDays, Calculator, ChartColumn, CircleDollarSign, ClipboardList, ContactRound,
-  Download, ExternalLink, FileText, FolderKanban, House, LayoutDashboard, ListChecks, LogOut, Menu,
+  Download, FileText, FolderKanban, House, LayoutDashboard, ListChecks, LogOut, Menu,
   MessageSquareText, Plus, Radar, Receipt, Search, Settings, ShieldCheck, Tags, Waypoints, X, type LucideIcon,
 } from 'lucide-react'
 import { useRef, useState, useSyncExternalStore } from 'react'
@@ -131,11 +131,6 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
               <button type="button" className="icon-button" aria-label="Novo contato" title="Novo contato" onClick={() => run(props.onCreate)}><Plus size={20} aria-hidden="true" /></button>
               <button type="button" className="icon-button" aria-label="Exportar dados" title="Exportar dados" onClick={() => run(props.onExport)}><Download size={19} aria-hidden="true" /></button>
             </div>
-            <a className="sidebar-calculator-link" href="https://project-k3a8s.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Abrir calculadora de preços em uma nova aba">
-              <Calculator size={17} aria-hidden="true" />
-              <span>Calculadora externa</span>
-              <ExternalLink size={14} aria-hidden="true" />
-            </a>
           </>
         )}
         {compact ? signOut && (
@@ -153,7 +148,7 @@ function MobileSidebar(props: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const nextAction = useRef<(() => void) | null>(null)
   const items = props.space === 'crm' ? NAVIGATION : PERSONAL_NAVIGATION
-  const activeLabel = items.find(item => item.id === props.activeView)?.label
+  const activeLabel = props.activeView === 'quote-models' ? 'Orçamento' : items.find(item => item.id === props.activeView)?.label
 
   function run(action: () => void) {
     nextAction.current = action

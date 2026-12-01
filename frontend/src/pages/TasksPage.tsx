@@ -21,6 +21,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
   const feedback = useRef<HTMLParagraphElement>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [lastMove, setLastMove] = useState<{ base: TaskPage | null; task: Pick<DeliveryTask, 'id' | 'status' | 'previous_status'> } | null>(null)
   const [focus, setFocus] = useState(focusId)
   const updating = useRef(false)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -32,7 +33,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
   if (focus) params.set('taskId', focus)
   const tasks = useRemote<TaskPage>('/api/v1/crm/tasks?' + params)
   const contracts = useRemote<ContractOption[]>(projectId ? null : '/api/v1/crm/contracts')
-  const items = tasks.data?.items ?? []
+  const items = (tasks.data?.items ?? []).map(task => lastMove?.base === tasks.data && lastMove.task.id === task.id ? { ...task, ...lastMove.task } : task)
   const selectedTask = editing && editing !== 'new' ? (items.find(task => task.id === editing.id) ?? editing) : undefined
 
   async function move(task: DeliveryTask, status: TaskStatus | 'reopen') {
@@ -44,7 +45,8 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
     if (layout === 'board' && !editing) feedback.current?.focus({ preventScroll: true })
     try {
       const saved = await api.patch<DeliveryTask>('/api/v1/crm/tasks/' + task.id, { status })
-      setMessage(task.title + ' movida para ' + TASK_LABELS[saved.status] + '.')
+      setLastMove({ base: tasks.data, task: { id: saved.id, status: saved.status, previous_status: saved.previous_status } })
+      setMessage(status === 'done' ? 'Tarefa concluída.' : status === 'reopen' ? 'Tarefa reaberta.' : task.title + ' movida para ' + TASK_LABELS[saved.status] + '.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar a tarefa.')
     } finally {
@@ -149,6 +151,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
       dependency={selectedTask?.dependency_id ? items.find(task => task.id === selectedTask.dependency_id) : undefined}
       relatedBusy={busy}
       relatedError={error}
+      statusMessage={message}
       onToggleTask={(task, checked) => void move(task, checked ? 'done' : 'reopen')}
       projectId={projectId}
       defaultContract={contract}
@@ -159,12 +162,13 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
   </div>
 }
 
-function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError, onToggleTask, projectId, defaultContract, contracts, contractsError, onClose, onSaved }: {
+function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError, statusMessage, onToggleTask, projectId, defaultContract, contracts, contractsError, onClose, onSaved }: {
   task?: DeliveryTask
   relatedTasks: DeliveryTask[]
   dependency?: DeliveryTask
   relatedBusy: boolean
   relatedError: string
+  statusMessage: string
   onToggleTask: (task: DeliveryTask, checked: boolean) => void
   projectId?: string
   defaultContract: string
@@ -220,13 +224,20 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
     {task?.blocked && <p className="task-edit-blocker"><TriangleAlert size={16} aria-hidden="true"/>
       {dependency ? 'Depende de ' + dependency.title : 'Aguardando outra tarefa do projeto.'}
     </p>}
+    {task && <div className="task-editor-status">
+      <span className="status-pill">{TASK_LABELS[task.status]}</span>
+      <button type="button" className="button button-secondary" disabled={relatedBusy || busy} onClick={() => onToggleTask(task, task.status !== 'done')}>
+        {relatedBusy ? 'Atualizando…' : task.status === 'done' ? 'Reabrir tarefa' : 'Concluir tarefa'}
+      </button>
+      <span className="sr-only" role="status">{statusMessage}</span>
+    </div>}
+    {relatedError && <p className="form-error" role="alert">{relatedError}</p>}
     {relatedTasks.length > 0 && <fieldset className="task-edit-checklist" disabled={relatedBusy || busy}>
       <legend>Subtarefas</legend>
       {relatedTasks.map(child => <label key={child.id}>
         <input type="checkbox" checked={child.status === 'done'} onChange={event => onToggleTask(child, event.target.checked)}/>
         <span>{child.title}{child.blocked && <small> · Bloqueada</small>}</span>
       </label>)}
-      {relatedError && <p className="form-error" role="alert">{relatedError}</p>}
     </fieldset>}
     <form className="crm-form" noValidate aria-busy={busy} onSubmit={save}>
       <label>Tarefa<input ref={titleInput} autoFocus required maxLength={240} disabled={busy} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })}/></label>
@@ -246,7 +257,7 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
       {error && <p role="alert" className="form-error">{error}</p>}
       <footer>
         <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancelar</button>
-        <button className="button button-primary" disabled={busy || (!task && !projectId && !contractOptions.length)}>{busy ? 'Salvando…' : 'Salvar tarefa'}</button>
+        <button className="button button-primary" disabled={busy || relatedBusy || (!task && !projectId && !contractOptions.length)}>{busy ? 'Salvando…' : 'Salvar tarefa'}</button>
       </footer>
     </form>
   </Modal>

@@ -56,7 +56,7 @@ export default function ProjectBoard({ projects, onOpen }: {
 
   return <section className="project-board" aria-labelledby="project-board-title">
     <div className="project-board-heading">
-      <div><h2 id="project-board-title">Quadro de projetos</h2><p className="page-subtitle">Deslize para ver mais etapas. Arraste um cartão ou use «Mover para».</p></div>
+      <div><h2 id="project-board-title">Quadro de projetos</h2><p className="page-subtitle">Cada cartão representa um projeto. Arraste ou use «Mover para» para mudar a etapa. A finalização exige que todos os marcos sejam revisados.</p></div>
       <span className="status-pill">{shown.length} {shown.length === 1 ? 'projeto' : 'projetos'}</span>
     </div>
     <div className="project-board-filters">
@@ -126,7 +126,7 @@ function MoveControl({ project, disabled, onMove }: {
       <span className="sr-only">{'Mover '+project.name+' para'}</span>
       <select value={choice} onChange={event => setChoice(event.target.value as ProjectStage | '')} disabled={disabled}>
         <option value="">Mover para…</option>
-        {pipelineStages.filter(stage => stage !== project.pipeline_stage).map(stage => <option value={stage} key={stage}>{pipelineLabels[stage]}</option>)}
+        {pipelineStages.filter(stage => stage !== project.pipeline_stage).map(stage => <option value={stage} key={stage}>{stage === 'completed' ? 'Finalizar projeto' : pipelineLabels[stage]}</option>)}
       </select>
     </label>
     <button type="submit" className="button button-secondary" aria-label={'Mover '+project.name} disabled={!choice || disabled}><ArrowRight size={16} aria-hidden="true"/></button>

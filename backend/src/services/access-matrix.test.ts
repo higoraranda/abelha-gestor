@@ -414,6 +414,16 @@ test('parametric route authorization in production routers over real synthetic A
       await (await exercise(owner,endpoint,'consulta autenticada do proprietário',200,'positive',{query:endpoint==='GET /api/v1/crm/search'?'?q=sintetico':undefined})).body?.cancel()
     }
     const token={Authorization:'Bearer '+codexToken}
+    const appointment=await exercise(owner,'POST /api/v1/reminders','cria compromisso na agenda',201,'positive',{data:{title:'Compromisso sintético',due_at:'2026-12-01T12:00:00Z',linked_type:'project',linked_id:project.id}})
+    const appointmentId=(await appointment.json() as {id:string}).id
+    for(const completed of [true,false]){
+      const updated=await exercise(owner,'PATCH /api/v1/reminders/:id',completed?'conclui compromisso vinculado':'reabre compromisso vinculado',200,'positive',{params:{id:appointmentId},data:{completed}})
+      assert.equal((await updated.json() as {completed:boolean}).completed,completed)
+      const agenda=await exercise(owner,'GET /api/v1/reminders','confirma persistência da conclusão na agenda',200,'positive')
+      const reminders=await agenda.json() as Array<{id:string;completed:boolean}>
+      assert.equal(reminders.find(item=>item.id===appointmentId)?.completed,completed)
+    }
+
     const scoped=await exercise(anonymous,'GET /api/v1/integrations/codex/projects','token dedicado no projeto permitido',200,'positive',{headers:token})
     assert.deepEqual((await scoped.json() as {projects:{id:string}[]}).projects.map(row=>row.id),[project.id])
     await (await exercise(anonymous,'POST /api/v1/integrations/codex/report','token válido para projeto incompatível',404,'negative',

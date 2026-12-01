@@ -141,6 +141,16 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
     assert.equal((await request('/crm/tasks/' + project.data.next_action.id, 'PATCH', { status: 'done' }, 'other')).status, 404)
     const custom = await request('/crm/tasks', 'POST', { project_id: formalized.data.project_id, title: 'Revisar documentação' })
     assert.equal(custom.status, 201, JSON.stringify(custom))
+    const taskPath='/crm/tasks/'+custom.data.id
+    const editedTask=await request(taskPath,'PATCH',{title:'Revisar documentação final',priority:'high',due_date:'2027-01-15',status:'in_progress'})
+    assert.equal(editedTask.status,200,JSON.stringify(editedTask))
+    assert.equal(editedTask.data.priority,'high')
+    assert.equal((await request(taskPath,'PATCH',{status:'done'})).data.status,'done')
+    const persisted=(await request('/crm/tasks?taskId='+custom.data.id)).data.items[0]
+    assert.equal(persisted.status,'done')
+    assert.equal(persisted.title,'Revisar documentação final')
+    assert.equal(String(persisted.due_date).slice(0,10),'2027-01-15')
+    assert.equal((await request(taskPath,'PATCH',{status:'reopen'})).data.status,'in_progress')
     const prompt = await request(projectPath + '/prompts', 'POST', { scope: 'next_task' })
     assert.equal(prompt.status, 201, JSON.stringify(prompt))
     assert.match(prompt.data.content, /Identidade visual/)
