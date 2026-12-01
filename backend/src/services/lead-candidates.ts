@@ -20,7 +20,9 @@ export async function importCandidate(tx:Database,org:string,candidate:any) {
   await tx.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[org])
   const email=typeof candidate.data.email==='string'?candidate.data.email.trim().toLowerCase():''
   const [existing]=await tx.query("SELECT id FROM clients WHERE organization_id=$1 AND (($2<>'' AND regexp_replace(COALESCE(whatsapp,''),'[^0-9]','','g')=$2) OR ($3<>'' AND lower(trim(email))=$3)) ORDER BY id LIMIT 1",[org,phone,email])
-  const client=existing||(await tx.query('INSERT INTO clients(organization_id,name,whatsapp,email,notes) VALUES($1,$2,$3,$4,$5) RETURNING id',[org,name,phone||null,email||null,'Origem: '+(candidate.data.original_source||candidate.source)+'\n'+(candidate.data.source_url||'Captura revisada')]))[0]
+  const source=candidate.data.original_source||candidate.source
+  const attribution=source==='Geoapify'?'\nPowered by Geoapify (https://www.geoapify.com/) · © contribuidores do OpenStreetMap (https://www.openstreetmap.org/copyright)':''
+  const client=existing||(await tx.query('INSERT INTO clients(organization_id,name,whatsapp,email,notes) VALUES($1,$2,$3,$4,$5) RETURNING id',[org,name,phone||null,email||null,'Origem: '+source+'\n'+(candidate.data.source_url||'Captura revisada')+attribution]))[0]
   await tx.query('UPDATE crm_lead_candidates SET client_id=$3,reviewed_at=now() WHERE organization_id=$1 AND id=$2',[org,candidate.id,client.id])
   return {client_id:client.id,reused:Boolean(existing)}
 }

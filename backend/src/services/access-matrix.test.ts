@@ -58,6 +58,26 @@ test('parametric route authorization in production routers over real synthetic A
   t.mock.method(globalThis,'fetch',async(input:URL|RequestInfo,options?:RequestInit)=>{
     const url=new URL(input instanceof Request?input.url:input.toString())
     if(url.origin===origin&&origin)return originalFetch(input,options)
+    if(url.origin==='https://api.geoapify.com'){
+      assert.equal(options?.redirect,'error')
+      assert.equal(url.searchParams.get('apiKey'),'geo-test-only')
+      if(url.pathname==='/v1/geocode/search')return Response.json({results:[
+        {city:'Itu',state_code:'SP',country_code:'br',result_type:'city',place_id:'testboundary'},
+      ]})
+      assert.equal(url.searchParams.get('filter'),'place:testboundary')
+      return Response.json({features:[{properties:{
+        name:'Oficina Geo sintética',place_id:'testpoi',formatted:'Rua Um, 10, Itu',city:'Itu',
+        country_code:'br',state_code:'SP',website:'https://empresa.example.com',
+        datasource:{sourcename:'openstreetmap',raw:{osm_type:'node',osm_id:72199}},
+      }}]})
+    }
+    if(url.origin==='https://api.exa.ai'){
+      assert.equal(options?.redirect,'error')
+      const page='https://empresa.example.com/novidades'
+      if(url.pathname==='/search')return Response.json({results:[{url:page}]})
+      assert.equal(url.pathname,'/contents')
+      return Response.json({results:[{url:page,publishedDate:new Date().toISOString(),text:'Buscamos um fornecedor para criar nosso site institucional.'}]})
+    }
     if(url.href==='https://overpass-api.de/api/interpreter'){
       assert.equal(options?.redirect,'error')
       assert.match(String(options?.body),/BR-SP/)
@@ -89,6 +109,7 @@ test('parametric route authorization in production routers over real synthetic A
     for(const name of readdirSync('src/db/migrations').filter(name=>name!==leadMigration && /^202611(?:25|26|27|28|29|30)_.*\.sql$/.test(name)).sort())await pg.exec(readFileSync('src/db/migrations/'+name,'utf8'))
     await pg.query('INSERT INTO saas_platform_owner (organization_id,user_id) VALUES ($1,$2)',[ownerIds.organization_id,ownerIds.id])
     await pg.exec(readFileSync('src/db/migrations/'+leadMigration,'utf8'))
+    await pg.exec(readFileSync('src/db/migrations/20261201_saas_lead_research.sql','utf8'))
     const [ordinaryOwner]=(await pg.query<{id:string;organization_id:string}>(`
       WITH org AS (INSERT INTO organizations(name) VALUES('Organização comum') RETURNING id)
       INSERT INTO users(organization_id,name,email,password_hash,account_role)
@@ -283,6 +304,19 @@ test('parametric route authorization in production routers over real synthetic A
     const [otherUsage]=(await pg.query<{quantity:number}>("SELECT quantity FROM saas_usage_counters WHERE organization_id=$1 AND feature_key='prospecting.external_query'",[ordinaryOwner.organization_id])).rows
     assert.equal(otherUsage.quantity,1)
     delete process.env.ABELHA_LEADS_OVERPASS_ENABLED
+    process.env.ABELHA_GEOAPIFY_API_KEY='geo-test-only'
+    process.env.ABELHA_EXA_API_KEY='exa-test-only'
+    const liveAvailability=await exercise(owner,'GET '+leadRoot+'/availability','modos liberados quando os provedores estão configurados',200,'positive')
+    assert.deepEqual(await liveAvailability.json(),{local:true,localSource:'Geoapify',smart:true,approach:true})
+    const smart=await exercise(owner,'POST '+leadRoot+'/search','busca inteligente e página original simuladas',200,'positive',
+      {data:{...manual.criteria,niche:'Oficina',service:'Site institucional',id:randomUUID()}})
+    const discovered=await smart.json() as {status:string;items:{data:{source:string;evidence:{kind:string}[]};score:{priority:string}}[]}
+    assert.equal(discovered.status,'complete')
+    assert.equal(discovered.items[0].data.source,'Geoapify')
+    assert.deepEqual(discovered.items[0].data.evidence.map(row=>row.kind),['request','identity'])
+    assert.equal(discovered.items[0].score.priority,'promising')
+    delete process.env.ABELHA_GEOAPIFY_API_KEY
+    delete process.env.ABELHA_EXA_API_KEY
     await (await exercise(owner,'POST /api/v1/prospecting/leads/search','consulta legada retirada',410,'negative')).body?.cancel()
     await (await exercise(owner,'POST /api/v1/prospecting/leads/import','importação de dados brutos retirada',410,'negative')).body?.cancel()
     await (await exercise(freeOwner,'POST /api/v1/commercial/proposals','organização Free bloqueada',403,'negative')).body?.cancel()

@@ -90,7 +90,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
     setForm(current => ({ ...current, [key]: value }))
   }
   function fieldsForRequest(criteria: Criteria) { return { ...criteria, level: criteria.mode === 'local' ? 'deep' : criteria.level } }
-  function show(next: Results, all = false) { setResults(next); setSelected([]); setView(all ? 'all' : 'main'); setFilter('') }
+  function show(next: Results, all = false) { setResults(next); setSelected([]); setView(all || next.criteria.mode === 'smart' ? 'all' : 'main'); setFilter('') }
   async function perform<T>(message: string, work: () => Promise<T>): Promise<T | undefined> {
     if (busy) return
     setWorking(message); setError(''); setStatus('')
@@ -116,7 +116,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
   }
   async function addManual(lead: Manual) {
     const next = await perform('Salvando oportunidade e evidências…', () => {
-      if (!form.niche || !smart && (!form.city || !form.state) || smart && !form.service) {
+      if (!form.niche || !smart && ((!form.city && !form.region) || !form.state) || smart && !form.service) {
         throw new Error('Preencha os critérios da pesquisa antes de salvar.')
       }
       manualId.current ||= crypto.randomUUID()
@@ -173,7 +173,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
           <fieldset disabled={busy}>
             <div className="lead-form-grid lead-essential">
               <label>Nicho<input required maxLength={80} placeholder="Ex.: clínicas odontológicas" value={form.niche} onChange={event => field('niche', event.target.value)}/></label>
-              <label>Cidade<input required={!smart} maxLength={80} placeholder="Ex.: Salto" value={form.city} onChange={event => field('city', event.target.value)}/></label>
+              <label>Cidade<input required={!smart && !form.region} maxLength={80} placeholder="Ex.: Salto" value={form.city} onChange={event => field('city', event.target.value)}/></label>
               <label>UF<input required={!smart} maxLength={2} placeholder="SP" value={form.state} onChange={event => field('state', event.target.value.toUpperCase())}/></label>
               {smart && <label className="lead-wide">Serviço oferecido<input required maxLength={120} placeholder="Ex.: integração de agendamento" value={form.service} onChange={event => field('service', event.target.value)}/></label>}
               {smart && !!models.data?.length && <label className="lead-wide">Modelos da calculadora<select value="" onChange={event => field('service', event.target.value)}>
@@ -202,7 +202,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
             </details>
           </fieldset>
           <div className="lead-console-foot">
-            <p className="lead-muted">{automated ? 'Fonte da busca local: ' + availability.data.localSource : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
+            <p className="lead-muted">{automated ? (smart ? 'Estabelecimentos e fontes públicas · Geoapify e Exa' : 'Fonte da busca local: ' + availability.data.localSource) : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
             <div className="lead-actions">
               {working === searching && <button type="button" className="button button-secondary" onClick={() => active.current?.abort()}>Cancelar busca</button>}
               <button type="button" className="button button-secondary" disabled={busy} aria-expanded={manualOpen} onClick={() => setManualOpen(open => !open)}><Plus size={16} aria-hidden="true"/>Registrar manualmente</button>
@@ -242,7 +242,10 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
             onImport={() => void importItems([item.id])} onClient={item.client_id ? () => onClient(item.client_id!) : undefined}
             onQuote={item.client_id && onQuote ? () => onQuote(item.id) : undefined}
             onFeedback={(decision, reason) => void feedback(item.id, decision, reason)} onApproach={() => void draft(item.id)} onCopy={value => void copy(value)}/>)}</ul>}
-          {results?.items.some(row => row.data.source === 'OpenStreetMap') && <p className="lead-attribution"><SourceLink url="https://www.openstreetmap.org/copyright">© contribuidores do OpenStreetMap · ODbL</SourceLink></p>}
+          {results?.items.some(row => row.data.source === 'Geoapify' || row.data.source === 'OpenStreetMap') && <p className="lead-attribution">
+            {results.items.some(row => row.data.source === 'Geoapify') && <><SourceLink url="https://www.geoapify.com/">Powered by Geoapify</SourceLink>{' · '}</>}
+            <SourceLink url="https://www.openstreetmap.org/copyright">© contribuidores do OpenStreetMap · ODbL</SourceLink>
+          </p>}
         </section>
         <aside className="crm-panel lead-history">
           <header className="lead-section-header"><h2><HistoryIcon size={17} aria-hidden="true"/>Histórico</h2></header>

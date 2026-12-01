@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceDigest": "81227af170ac5f9476d9bc9b8470b0dfb569ccc003aea30c248cd99b749d81f1",
+  "sourceDigest": "5be976c9c4bfe8a834f9b12674295fc199d842bb059e4d9108617bea4e4db4f6",
   "environment": "Express real / Auth.js / PGlite descartável em loopback / e-mail sintético",
   "auth": [
     {
@@ -2522,6 +2522,11 @@
           "case": "disponibilidade do titular",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "modos liberados quando os provedores estão configurados",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -2690,6 +2695,11 @@
         },
         {
           "case": "consulta concorrente no último crédito disponível 1",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "busca inteligente e página original simuladas",
           "status": 200,
           "verdict": "positive"
         }

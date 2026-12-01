@@ -5,7 +5,7 @@ const signals = { request: 5, pain: 4, workaround: 3, change: 2, identity: 0, co
 type Signal = keyof typeof signals
 type Evidence = { kind: Signal; url: string; fact: string; publishedOn: string | null }
 export type Opportunity = {
-  name: string; address: string; website: string | null; source: 'Pesquisa manual' | 'OpenStreetMap'
+  name: string; address: string; website: string | null; source: 'Pesquisa manual' | 'OpenStreetMap' | 'Geoapify'
   sourceKey: string; sourceUrl: string; checkedAt: string; evidence: Evidence[]
   phone?: string | null; email?: string | null
 }
@@ -15,11 +15,12 @@ export function searchInput(value: Record<string, unknown>) {
   if (mode !== 'local' && mode !== 'smart') throw new InputError('Escolha um modo de busca.')
   const niche = text(value.niche, 80)
   resolveLeadNiche(niche)
-  const city = text(value.city, 80, mode === 'smart')
+  const city = text(value.city ?? '', 80, true)
   const state = text(value.state ?? '', 2, mode === 'smart').toUpperCase()
   const location = [city, state].filter(Boolean).join(', ')
   if (city) overpassQuery(niche, location, 1)
   const region = text(value.region ?? '', 120, true)
+  if(mode==='local'&&!city&&!region)throw new InputError('Informe uma cidade ou região.')
   const level = mode === 'local' ? 'deep' : value.level
   if (typeof level !== 'string' || !Object.hasOwn(skillLevels, level)) throw new InputError('Escolha um nível de pesquisa.')
   const service = mode === 'smart' ? text(value.service, 120) : ''
@@ -33,7 +34,7 @@ export function searchInput(value: Record<string, unknown>) {
 }
 export type SearchInput = ReturnType<typeof searchInput>
 
-function businessUrl(value: unknown, optional = false) {
+export function businessUrl(value: unknown, optional = false) {
   if (typeof value !== 'string') throw new InputError('Informe a URL original da fonte.')
   const url = publicUrl(text(value, 1000, optional), optional)
   if (!url) return null

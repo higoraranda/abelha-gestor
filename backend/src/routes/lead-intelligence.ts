@@ -6,6 +6,7 @@ import { approach, leadIdentity, manualLead, scoreLead, searchInput, searchScope
 import { recordSaasUsage, resolveSaasAccess } from '../services/saas'
 import { searchLeads } from '../services/leads'
 import { importCandidate } from '../services/lead-candidates'
+import { budgets, collectPlaces, collectSignals, type ResearchProvider } from '../services/lead-research'
 
 const feature = {
   advanced: 'prospecting.advanced', local: 'prospecting.local_search',
@@ -13,7 +14,7 @@ const feature = {
   approach: 'prospecting.approach',
 }
 const quota: Record<string, number> = {
-  [feature.local]: 30, [feature.external]: 30, [feature.approach]: 60,
+  [feature.local]: 30, [feature.smart]: 20, [feature.external]: 90, [feature.approach]: 60,
 }
 
 const overpass = {
@@ -33,7 +34,6 @@ const overpass = {
     return { items, partial }
   },
 }
-type Provider = typeof overpass
 
 async function access(tx: Database, req: Request, ...keys: string[]) {
   if (!req.user) throw new InputError('Não autorizado.', 401)
@@ -44,21 +44,22 @@ async function access(tx: Database, req: Request, ...keys: string[]) {
   return features
 }
 
-async function reserveQuery(db: Database, req: Request, id: string, provider: string) {
+async function reserveQuery(db: Database, req: Request, id: string, modeFeature: string, provider: ResearchProvider, step: string) {
+  const {limit,intervalMs,monthly}=budgets[provider]
   await db.transaction(async tx => {
-    const features = await access(tx, req, feature.local, feature.external)
-    const reserved = await recordSaasUsage(tx, req.organizationId!, feature.external, id, provider,
+    const features = await access(tx, req, modeFeature, feature.external)
+    const reserved = await recordSaasUsage(tx, req.organizationId!, feature.external, id+':'+step, provider,
       Math.min(quota[feature.external], features[feature.external].limit ?? Infinity))
     if (!reserved) throw new InputError('Consulta já reservada.', 409)
     const [budget] = await tx.query(`
       INSERT INTO lead_provider_budget(provider,day,quantity,last_reserved_at)
-      VALUES($1,(now() AT TIME ZONE 'UTC')::date,1,now())
+      VALUES($1,date_trunc(CASE WHEN $4::boolean THEN 'month' ELSE 'day' END,now() AT TIME ZONE 'UTC')::date,1,now())
       ON CONFLICT(provider) DO UPDATE SET day=EXCLUDED.day,
         quantity=CASE WHEN lead_provider_budget.day=EXCLUDED.day THEN lead_provider_budget.quantity+1 ELSE 1 END,
         last_reserved_at=EXCLUDED.last_reserved_at
-      WHERE lead_provider_budget.last_reserved_at <= now()-interval '2 seconds'
-        AND (lead_provider_budget.day<EXCLUDED.day OR lead_provider_budget.quantity<100)
-      RETURNING quantity`, [provider])
+      WHERE lead_provider_budget.last_reserved_at <= now()-$3::int*interval '1 millisecond'
+        AND (lead_provider_budget.day<EXCLUDED.day OR lead_provider_budget.quantity<$2::int)
+      RETURNING quantity`, [provider,limit,intervalMs,monthly])
     if (!budget) throw new InputError('A fonte atingiu o limite interno de consultas. Tente novamente mais tarde.', 429)
   })
 }
@@ -114,11 +115,14 @@ function watchDisconnect(res: Response) {
   return { signal: controller.signal, release: () => res.off('close', close) }
 }
 
-export function registerLeadIntelligence(router: Router, db: Database, provider: Provider = overpass) {
+export function registerLeadIntelligence(router: Router, db: Database) {
   router.get('/intelligence/availability', endpoint(async (req, res) => {
     const features = await access(db, req)
-    res.json({ local: provider.enabled() && features[feature.local]?.allowed && features[feature.external]?.allowed,
-      localSource: 'OpenStreetMap', smart: false, approach: Boolean(features[feature.approach]?.allowed) })
+    const geoapify=Boolean(process.env.ABELHA_GEOAPIFY_API_KEY?.trim())
+    const exa=Boolean(process.env.ABELHA_EXA_API_KEY?.trim())
+    res.json({ local: Boolean((geoapify||overpass.enabled()) && features[feature.local]?.allowed && features[feature.external]?.allowed),
+      localSource: geoapify?'Geoapify':'OpenStreetMap', smart: Boolean(geoapify && exa && features[feature.smart]?.allowed && features[feature.external]?.allowed),
+      approach: Boolean(features[feature.approach]?.allowed) })
   }))
   router.get('/intelligence/history', endpoint(async (req, res) => {
     await access(db, req)
@@ -147,31 +151,47 @@ export function registerLeadIntelligence(router: Router, db: Database, provider:
   router.post('/intelligence/search', endpoint(async (req, res) => {
     await access(db, req)
     const criteria = searchInput(req.body)
-    if (criteria.mode !== 'local' || !provider.enabled()) {
+    const geoKey=process.env.ABELHA_GEOAPIFY_API_KEY?.trim()
+    const exaKey=process.env.ABELHA_EXA_API_KEY?.trim()
+    const isSmart=criteria.mode==='smart',modeFeature=isSmart?feature.smart:feature.local
+    if (isSmart ? !geoKey||!exaKey : !geoKey&&!overpass.enabled()) {
       throw new InputError('A pesquisa automática está indisponível. Registre oportunidades com uma fonte pública.', 503)
     }
-    await access(db, req, feature.local, feature.external)
+    await access(db, req, modeFeature, feature.external)
     const id = uuid(req.body.id), org = req.organizationId!
     const work = watchDisconnect(res)
     try {
       const claimed = await db.transaction(async tx => {
-        const features = await access(tx, req, feature.local, feature.external)
+        const features = await access(tx, req, modeFeature, feature.external)
         const [run] = await tx.query(`
           INSERT INTO lead_searches(organization_id,id,scope_key,criteria,status) VALUES($1,$2,$3,$4::text::jsonb,'running')
           ON CONFLICT(organization_id,id) DO NOTHING RETURNING id`, [org, id, searchScope(criteria), JSON.stringify(criteria)])
-        const reserved = await recordSaasUsage(tx, org, feature.local, id, hash(JSON.stringify(criteria)), Math.min(quota[feature.local], features[feature.local].limit ?? Infinity))
+        const reserved = await recordSaasUsage(tx, org, modeFeature, id, hash(JSON.stringify(criteria)), Math.min(quota[modeFeature], features[modeFeature].limit ?? Infinity))
         if (Boolean(run) !== reserved) throw new InputError('A operação já foi usada em outra modalidade.', 409)
         return Boolean(run)
       })
       if (claimed) {
         try {
-          const found = await provider.collect(org, criteria, work.signal, () => reserveQuery(db, req, id, provider.id))
+          const reserve = (provider:ResearchProvider,step:string) => reserveQuery(db, req, id, modeFeature, provider, step)
+          const research = {signal:AbortSignal.any([work.signal,AbortSignal.timeout(18_000)]),reserve}
+          const found = geoKey ? await collectPlaces(criteria,geoKey,research)
+            : await overpass.collect(org,criteria,work.signal,()=>reserve('overpass','places'))
+          let detail=found.partial?'A fonte atingiu o máximo de resultados antes da aplicação dos filtros.':null
+          if(isSmart&&exaKey&&found.items.length){
+            try {
+              found.items=await collectSignals(found.items,criteria.service,exaKey,research,criteria.city)
+            } catch(error){
+              work.signal.throwIfAborted()
+              found.partial=true
+              detail='Empresas localizadas. A consulta de evidências adicionais não foi concluída.'
+            }
+          }
           work.signal.throwIfAborted()
           await db.transaction(async tx => {
-            await access(tx, req, feature.local, feature.external)
+            await access(tx, req, modeFeature, feature.external)
             for (const item of found.items) await storeResult(tx, org, id, criteria, item)
             await tx.query('UPDATE lead_searches SET status=$3,detail=$4 WHERE organization_id=$1 AND id=$2',
-              [org, id, found.partial ? 'partial' : 'complete', found.partial ? 'A fonte atingiu o máximo de resultados antes da aplicação dos filtros.' : null])
+              [org, id, found.partial ? 'partial' : 'complete', detail])
           })
         } catch (error) {
           await db.query('UPDATE lead_searches SET status=$3,detail=$4 WHERE organization_id=$1 AND id=$2',
