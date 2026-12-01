@@ -5,7 +5,7 @@ import { useRemote } from '@/hooks/useRemote'
 import type { SavedModel } from '@/lib/quoteModels'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import LeadOpportunity, { SourceLink } from './LeadOpportunity'
-import { emptyEvidence, emptyManual, errorText, evidenceKinds, initialCriteria, leadsPath, levels, localDate, locationName, statuses,
+import { emptyEvidence, emptyManual, errorText, evidenceKinds, initialCriteria, isQualified, leadsPath, levels, localDate, locationName, statuses,
   type Availability, type Criteria, type History, type Manual, type Opportunity, type Results } from './leadIntelligence'
 import './LeadsPage.css'
 
@@ -81,7 +81,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
     if (item.decision === 'dismissed') return false
     if (view === 'favorites') return item.decision === 'favorite'
     if (view === 'all') return true
-    return !item.score || item.score.value >= 50 && item.score.priority !== 'potential'
+    return view === 'potential' ? !isQualified(item) : !item.score || isQualified(item)
   }).sort((left, right) => sort === 'priority' ? (right.score?.value ?? 0) - (left.score?.value ?? 0) || compare(left, right) : compare(left, right))
 
   function compare(left: Opportunity, right: Opportunity) { return left.data.name.localeCompare(right.data.name, 'pt-BR') }
@@ -202,7 +202,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
             </details>
           </fieldset>
           <div className="lead-console-foot">
-            <p className="lead-muted">{automated ? (smart ? 'Estabelecimentos e fontes públicas · Geoapify e Exa' : 'Fonte da busca local: ' + availability.data.localSource) : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
+            <p className="lead-muted">{automated ? (smart ? 'Pesquisa web em fontes públicas, com dados cartográficos quando disponíveis' : 'Fonte da busca local: ' + availability.data.localSource) : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
             <div className="lead-actions">
               {working === searching && <button type="button" className="button button-secondary" onClick={() => active.current?.abort()}>Cancelar busca</button>}
               <button type="button" className="button button-secondary" disabled={busy} aria-expanded={manualOpen} onClick={() => setManualOpen(open => !open)}><Plus size={16} aria-hidden="true"/>Registrar manualmente</button>
@@ -228,7 +228,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
             <div className="lead-toolbar crm-form">
               <label>Filtrar por nome<input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Nome da empresa"/></label>
               <label>Mostrar<select value={view} onChange={event => { setView(event.target.value); setSelected([]) }}>
-                <option value="main">Lista principal</option><option value="all">Todas as ativas</option><option value="favorites">Favoritas</option><option value="dismissed">Descartadas</option>
+                <option value="all">Todas as ativas</option><option value="main">{results.criteria.mode === 'smart' ? 'Oportunidades qualificadas' : 'Lista principal'}</option>{results.criteria.mode === 'smart' && <option value="potential">Empresas potenciais</option>}<option value="favorites">Favoritas</option><option value="dismissed">Descartadas</option>
               </select></label>
               <label>Ordenar<select value={sort} onChange={event => setSort(event.target.value)}><option value="priority">Prioridade</option><option value="name">Nome</option></select></label>
             </div>
@@ -236,12 +236,17 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
               onChange={event => setSelected(event.target.checked ? visible.filter(eligible).map(row => row.id) : [])}/>Selecionar oportunidades visíveis</label>}
           </>}
           {results && !visible.length && <EmptyState title="Nenhuma oportunidade nesta lista" text="Confira os filtros ou registre uma oportunidade com evidências."/>}
-          {!!visible.length && <ul className="lead-result-list">{visible.map(item => <LeadOpportunity key={item.id} item={item} checked={selected.includes(item.id)} busy={busy}
+          {(results?.criteria.mode === 'smart' && view === 'all' ? [
+            { label: 'Oportunidades qualificadas', items: visible.filter(isQualified) },
+            { label: 'Empresas potenciais para prospecção', items: visible.filter(item => !isQualified(item)) },
+          ] : [{ label: '', items: visible }]).filter(group => group.items.length).map(group => <div key={group.label}>
+            {group.label && <h3 className="lead-group-title">{group.label}</h3>}
+            <ul className="lead-result-list">{group.items.map(item => <LeadOpportunity key={item.id} item={item} checked={selected.includes(item.id)} busy={busy}
             allowApproach={availability.data?.approach === true}
             onSelect={() => setSelected(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])}
             onImport={() => void importItems([item.id])} onClient={item.client_id ? () => onClient(item.client_id!) : undefined}
             onQuote={item.client_id && onQuote ? () => onQuote(item.id) : undefined}
-            onFeedback={(decision, reason) => void feedback(item.id, decision, reason)} onApproach={() => void draft(item.id)} onCopy={value => void copy(value)}/>)}</ul>}
+            onFeedback={(decision, reason) => void feedback(item.id, decision, reason)} onApproach={() => void draft(item.id)} onCopy={value => void copy(value)}/>)}</ul></div>)}
           {results?.items.some(row => row.data.source === 'Geoapify' || row.data.source === 'OpenStreetMap') && <p className="lead-attribution">
             {results.items.some(row => row.data.source === 'Geoapify') && <><SourceLink url="https://www.geoapify.com/">Powered by Geoapify</SourceLink>{' · '}</>}
             <SourceLink url="https://www.openstreetmap.org/copyright">© contribuidores do OpenStreetMap · ODbL</SourceLink>

@@ -7,6 +7,9 @@ export const priorities: Record<string, string> = {
   high: 'Alta prioridade', promising: 'Promissora', investigate: 'A investigar',
   excluded: 'Fora da lista principal', potential: 'Compatibilidade potencial',
 }
+export const qualifications: Record<string, string> = {
+  demand: 'Demanda explícita', observable: 'Necessidade observável', potential: 'Compatibilidade potencial',
+}
 export const dimensions: Record<string, string> = {
   problem: 'Intensidade do problema', fit: 'Compatibilidade com o serviço', timing: 'Momento comercial',
   contact: 'Canal público', evidence: 'Qualidade das evidências',
@@ -31,10 +34,13 @@ export const emptyManual = (): Manual => ({ name: '', website: '', address: '', 
 export type Outreach = { diagnosis: string; service: string; rationale: string; source: string; subject: string; whatsapp: string; email: string; next: string }
 export type Opportunity = {
   id: string; client_id: string | null; decision: 'favorite' | 'dismissed' | null; reason: string | null; outreach: Outreach | null
-  score: { value: number; priority: string; dimensions: Record<string, number> } | null
+  score: { value: number; priority: string; dimensions: Record<string, number>; qualification?: string } | null
   data: { name: string; address: string; website: string | null; source: string; sourceKey: string
-    sourceUrl: string; checkedAt: string; evidence: Evidence[]; phone: string | null; email: string | null }
+    sourceUrl: string; checkedAt: string; evidence: Evidence[]; phone: string | null; email: string | null
+    activity?: string; confidence?: 'mapped' | 'verified'; provenance?: { source: string; url: string }[] }
 }
+export const isQualified = (item: Opportunity) => Boolean(item.score && (item.score.qualification
+  ? item.score.qualification !== 'potential' : item.score.value >= 50 && item.score.priority !== 'potential'))
 export type History = { id: string; criteria: Criteria; status: string; detail: string | null; created_at: string }
 export type Results = History & { items: Opportunity[] }
 export type Availability = { local: boolean; smart: boolean; approach: boolean; localSource: string }

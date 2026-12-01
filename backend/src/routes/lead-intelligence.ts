@@ -6,7 +6,7 @@ import { approach, leadIdentity, manualLead, scoreLead, searchInput, searchScope
 import { recordSaasUsage, resolveSaasAccess } from '../services/saas'
 import { searchLeads } from '../services/leads'
 import { importCandidate } from '../services/lead-candidates'
-import { budgets, collectPlaces, collectSignals, type ResearchProvider } from '../services/lead-research'
+import { budgets, researchLeads, type ResearchProvider } from '../services/lead-research'
 
 const feature = {
   advanced: 'prospecting.advanced', local: 'prospecting.local_search',
@@ -98,7 +98,7 @@ async function storeResult(tx: Database, org: string, run: string, criteria: Sea
     UNION ALL SELECT 1 FROM lead_search_results r JOIN lead_searches s ON (s.organization_id,s.id)=(r.organization_id,r.search_id)
     WHERE $4 AND r.organization_id=$1 AND s.scope_key=$2 AND r.identity_key=$3 AND s.id<>$5 LIMIT 1`,
     [org, searchScope(criteria), identity, criteria.newOnly, run])
-  if (hidden) return
+  if (hidden) return false
   const score = criteria.mode === 'smart' ? scoreLead(data, criteria.service) : null
   await tx.query(`
     INSERT INTO lead_search_results(organization_id,search_id,identity_key,data,score)
@@ -106,6 +106,7 @@ async function storeResult(tx: Database, org: string, run: string, criteria: Sea
     ON CONFLICT(organization_id,search_id,identity_key) DO UPDATE SET data=EXCLUDED.data,score=EXCLUDED.score,outreach=NULL
     WHERE lead_search_results.data - 'checkedAt' <> EXCLUDED.data - 'checkedAt'`,
     [org, run, identity, JSON.stringify(data), JSON.stringify(score)])
+  return true
 }
 
 function watchDisconnect(res: Response) {
@@ -120,8 +121,8 @@ export function registerLeadIntelligence(router: Router, db: Database) {
     const features = await access(db, req)
     const geoapify=Boolean(process.env.ABELHA_GEOAPIFY_API_KEY?.trim())
     const exa=Boolean(process.env.ABELHA_EXA_API_KEY?.trim())
-    res.json({ local: Boolean((geoapify||overpass.enabled()) && features[feature.local]?.allowed && features[feature.external]?.allowed),
-      localSource: geoapify?'Geoapify':'OpenStreetMap', smart: Boolean(geoapify && exa && features[feature.smart]?.allowed && features[feature.external]?.allowed),
+    res.json({ local: Boolean((geoapify||exa||overpass.enabled()) && features[feature.local]?.allowed && features[feature.external]?.allowed),
+      localSource: geoapify?(exa?'Geoapify e Exa':'Geoapify'):exa?'Exa':'OpenStreetMap', smart: Boolean(exa && features[feature.smart]?.allowed && features[feature.external]?.allowed),
       approach: Boolean(features[feature.approach]?.allowed) })
   }))
   router.get('/intelligence/history', endpoint(async (req, res) => {
@@ -154,7 +155,7 @@ export function registerLeadIntelligence(router: Router, db: Database) {
     const geoKey=process.env.ABELHA_GEOAPIFY_API_KEY?.trim()
     const exaKey=process.env.ABELHA_EXA_API_KEY?.trim()
     const isSmart=criteria.mode==='smart',modeFeature=isSmart?feature.smart:feature.local
-    if (isSmart ? !geoKey||!exaKey : !geoKey&&!overpass.enabled()) {
+    if (isSmart ? !exaKey : !geoKey&&!exaKey&&!overpass.enabled()) {
       throw new InputError('A pesquisa automática está indisponível. Registre oportunidades com uma fonte pública.', 503)
     }
     await access(db, req, modeFeature, feature.external)
@@ -174,24 +175,22 @@ export function registerLeadIntelligence(router: Router, db: Database) {
         try {
           const reserve = (provider:ResearchProvider,step:string) => reserveQuery(db, req, id, modeFeature, provider, step)
           const research = {signal:AbortSignal.any([work.signal,AbortSignal.timeout(18_000)]),reserve}
-          const found = geoKey ? await collectPlaces(criteria,geoKey,research)
-            : await overpass.collect(org,criteria,work.signal,()=>reserve('overpass','places'))
-          let detail=found.partial?'A fonte atingiu o máximo de resultados antes da aplicação dos filtros.':null
-          if(isSmart&&exaKey&&found.items.length){
-            try {
-              found.items=await collectSignals(found.items,criteria.service,exaKey,research,criteria.city)
-            } catch(error){
-              work.signal.throwIfAborted()
-              found.partial=true
-              detail='Empresas localizadas. A consulta de evidências adicionais não foi concluída.'
-            }
-          }
+          const found = geoKey||exaKey ? await researchLeads(criteria,{geoapify:geoKey,exa:exaKey},research)
+            : { ...await overpass.collect(org,criteria,work.signal,()=>reserve('overpass','places')),detail:null }
           work.signal.throwIfAborted()
           await db.transaction(async tx => {
             await access(tx, req, modeFeature, feature.external)
-            for (const item of found.items) await storeResult(tx, org, id, criteria, item)
+            let stored=0
+            const seen=new Set<string>()
+            for (const item of found.items) {
+              const identity=leadIdentity(item,criteria)
+              if(seen.has(identity))continue
+              seen.add(identity)
+              if(await storeResult(tx,org,id,criteria,item))stored++
+              if(stored>=criteria.limit)break
+            }
             await tx.query('UPDATE lead_searches SET status=$3,detail=$4 WHERE organization_id=$1 AND id=$2',
-              [org, id, found.partial ? 'partial' : 'complete', detail])
+              [org, id, found.partial ? 'partial' : 'complete', found.detail])
           })
         } catch (error) {
           await db.query('UPDATE lead_searches SET status=$3,detail=$4 WHERE organization_id=$1 AND id=$2',

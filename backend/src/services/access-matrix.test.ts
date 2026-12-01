@@ -76,7 +76,7 @@ test('parametric route authorization in production routers over real synthetic A
       const page='https://empresa.example.com/novidades'
       if(url.pathname==='/search')return Response.json({results:[{url:page}]})
       assert.equal(url.pathname,'/contents')
-      return Response.json({results:[{url:page,publishedDate:new Date().toISOString(),text:'Buscamos um fornecedor para criar nosso site institucional.'}]})
+      return Response.json({results:[{url:page,title:'Oficina Geo sintética | Oficina',publishedDate:new Date().toISOString(),text:'Oficina Geo sintética, reparação automotiva. Atendemos em Itu - SP. Buscamos um fornecedor para criar nosso site institucional.'}]})
     }
     if(url.href==='https://overpass-api.de/api/interpreter'){
       assert.equal(options?.redirect,'error')
@@ -307,13 +307,13 @@ test('parametric route authorization in production routers over real synthetic A
     process.env.ABELHA_GEOAPIFY_API_KEY='geo-test-only'
     process.env.ABELHA_EXA_API_KEY='exa-test-only'
     const liveAvailability=await exercise(owner,'GET '+leadRoot+'/availability','modos liberados quando os provedores estão configurados',200,'positive')
-    assert.deepEqual(await liveAvailability.json(),{local:true,localSource:'Geoapify',smart:true,approach:true})
+    assert.deepEqual(await liveAvailability.json(),{local:true,localSource:'Geoapify e Exa',smart:true,approach:true})
     const smart=await exercise(owner,'POST '+leadRoot+'/search','busca inteligente e página original simuladas',200,'positive',
       {data:{...manual.criteria,niche:'Oficina',service:'Site institucional',id:randomUUID()}})
     const discovered=await smart.json() as {status:string;items:{data:{source:string;evidence:{kind:string}[]};score:{priority:string}}[]}
     assert.equal(discovered.status,'complete')
     assert.equal(discovered.items[0].data.source,'Geoapify')
-    assert.deepEqual(discovered.items[0].data.evidence.map(row=>row.kind),['request','identity'])
+    assert.deepEqual(discovered.items[0].data.evidence.map(row=>row.kind),['request','identity','identity'])
     assert.equal(discovered.items[0].score.priority,'promising')
     delete process.env.ABELHA_GEOAPIFY_API_KEY
     delete process.env.ABELHA_EXA_API_KEY

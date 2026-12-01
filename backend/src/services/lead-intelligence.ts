@@ -5,8 +5,11 @@ const signals = { request: 5, pain: 4, workaround: 3, change: 2, identity: 0, co
 type Signal = keyof typeof signals
 type Evidence = { kind: Signal; url: string; fact: string; publishedOn: string | null }
 export type Opportunity = {
-  name: string; address: string; website: string | null; source: 'Pesquisa manual' | 'OpenStreetMap' | 'Geoapify'
+  name: string; address: string; website: string | null; source: 'Pesquisa manual' | 'OpenStreetMap' | 'Geoapify' | 'Exa'
   sourceKey: string; sourceUrl: string; checkedAt: string; evidence: Evidence[]
+  provenance?: { source: 'Geoapify' | 'Exa'; url: string }[]
+  confidence?: 'mapped' | 'verified'
+  activity?: string
   phone?: string | null; email?: string | null
 }
 
@@ -17,9 +20,11 @@ export function searchInput(value: Record<string, unknown>) {
   resolveLeadNiche(niche)
   const city = text(value.city ?? '', 80, true)
   const state = text(value.state ?? '', 2, mode === 'smart').toUpperCase()
+  if(state && !/^(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(state))throw new InputError('Informe uma UF brasileira válida.')
   const location = [city, state].filter(Boolean).join(', ')
   if (city) overpassQuery(niche, location, 1)
   const region = text(value.region ?? '', 120, true)
+  if(region && !/^[\p{L}\p{M}\p{N} .,'’()/-]+$/u.test(region))throw new InputError('Informe uma região válida.')
   if(mode==='local'&&!city&&!region)throw new InputError('Informe uma cidade ou região.')
   const level = mode === 'local' ? 'deep' : value.level
   if (typeof level !== 'string' || !Object.hasOwn(skillLevels, level)) throw new InputError('Escolha um nível de pesquisa.')
@@ -94,9 +99,10 @@ export function scoreLead(lead: Opportunity, service: string, now = new Date()) 
   const fresh = relevant.filter(item => daysOld(item, now) <= 180)
   const freshSignals = new Set(fresh.map(item => new URL(item.url).hostname.replace(/^www\./, '')))
   const distinct = new Set(lead.evidence.map(item => item.url))
-  const serviceTerms = normalized(service).split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2)
+  const terms = (value:string) => normalized(value).split(/[^\p{L}\p{N}]+/u).filter(word=>word.length>2).map(word=>word.replace(/s$/,''))
+  const serviceTerms = terms(service)
   const directFit = relevant.some(item => {
-    const observed = new Set(normalized(item.fact).split(/[^\p{L}\p{N}]+/u))
+    const observed = new Set(terms(item.fact))
     return serviceTerms.some(term => observed.has(term))
   })
   const dimensions = {
@@ -109,7 +115,9 @@ export function scoreLead(lead: Opportunity, service: string, now = new Date()) 
   }
   const value = dimensions.problem * 5 + dimensions.fit * 5 + dimensions.timing * 4 + dimensions.contact * 3 + dimensions.evidence * 3
   const priority = !directFit ? 'potential' : value >= 80 ? 'high' : value >= 65 ? 'promising' : value >= 50 ? 'investigate' : 'excluded'
-  return { value, dimensions, priority }
+  const matching = fresh.filter(item=>terms(item.fact).some(term=>serviceTerms.includes(term)))
+  const qualification = !matching.length ? 'potential' : matching.some(item=>item.kind==='request') ? 'demand' : 'observable'
+  return { value, dimensions, priority, qualification }
 }
 
 export function approach(lead: Opportunity, service: string, now = new Date()) {

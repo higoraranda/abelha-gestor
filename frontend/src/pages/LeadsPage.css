@@ -39,6 +39,7 @@
 .lead-workspace input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; flex-shrink: 0; }
 .lead-select-all { margin: .8rem 0; }
 .lead-result-list, .lead-history ul, .lead-inbox ul, .lead-evidence-list { list-style: none; padding: 0; margin: 0; }
+.lead-group-title { margin: 1rem 0 .5rem; font-size: .95rem; font-weight: 700; }
 .lead-result { border-top: 1px solid var(--border); padding: .85rem 0 .5rem; }
 .lead-result-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .75rem; align-items: center; }
 .lead-result-name { overflow-wrap: anywhere; }

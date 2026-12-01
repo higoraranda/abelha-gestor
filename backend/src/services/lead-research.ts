@@ -26,12 +26,15 @@ const domain = (url:string) => new URL(url).hostname.replace(/^www\./,'')
 const states = 'AC:Acre|AL:Alagoas|AP:Amapá|AM:Amazonas|BA:Bahia|CE:Ceará|DF:Distrito Federal|ES:Espírito Santo|GO:Goiás|MA:Maranhão|MT:Mato Grosso|MS:Mato Grosso do Sul|MG:Minas Gerais|PA:Pará|PB:Paraíba|PR:Paraná|PE:Pernambuco|PI:Piauí|RJ:Rio de Janeiro|RN:Rio Grande do Norte|RS:Rio Grande do Sul|RO:Rondônia|RR:Roraima|SC:Santa Catarina|SP:São Paulo|SE:Sergipe|TO:Tocantins'
 const stateNames = Object.fromEntries(states.split('|').map(state=>state.split(':')))
 const categories: [RegExp,string][] = [
-  [/dentist|odontolog/,'healthcare.dentist'],[/restaurante|restauran/,'catering.restaurant'],
+  [/dentist|odontolog|ortodont/,'healthcare.dentist'],[/restaurante|restauran|churrascaria|cantina/,'catering.restaurant'],
   [/oficina|reparacao automotiva/,'service.vehicle.repair'],[/padaria|panificador/,'commercial.bakery'],
   [/cafeteria|^cafe$/,'catering.cafe'],[/farmacia|drogaria/,'healthcare.pharmacy'],
   [/hotel|pousada/,'accommodation'],[/supermercado/,'commercial.supermarket'],
   [/imobiliaria/,'office.real_estate'],[/barbearia|salao de beleza/,'service.beauty'],
 ]
+const categoryFor = (niche:string) => categories.find(([pattern])=>pattern.test(fold(niche)))?.[1]
+const privateOnly = (niche:string) => /\b(?:privad[oa]s?|particular(?:es)?)\b/.test(fold(niche))
+const publicEntity = (value:unknown) => /\b(?:municipal|prefeitura|secretaria de saude|sus|public[oa]s?|unidade basica|centro de especialidades odontologicas)\b/.test(fold(value))
 
 async function request(ctx:ResearchContext, provider:ResearchProvider, step:string, url:URL, init:RequestInit={}) {
   ctx.signal.throwIfAborted()
@@ -103,40 +106,55 @@ export async function collectPlaces(criteria:SearchInput,key:string,ctx:Research
   })
   const placeId=clean(boundary?.place_id)
   if(!/^[a-zA-Z0-9_-]{4,160}$/.test(placeId))throw new InputError('A fonte não confirmou a divisa da localidade informada.',422)
-  const category=categories.find(([pattern])=>pattern.test(fold(niche)))?.[1]
-  const token= /solar|fotovolta/.test(fold(niche)) ? 'solar' : words(niche).slice(0,5).join(' ')
-  const params={filter:'place:'+placeId,lang:'pt',limit:String(limit),categories:category??'commercial,office,service,production',...(!category?{name:token}:{})}
-  if(!category&&!token)throw new InputError('Informe o nome ou o segmento comercial.',422)
-  await wait(budgets.geoapify.intervalMs,undefined,{signal:ctx.signal})
-  const places=await request(ctx,'geoapify','places',geoUrl('/v2/places',key,params))
-  if(!Array.isArray(places.features))throw new InputError('A fonte não retornou a lista de estabelecimentos.',503)
+  const category=categoryFor(niche)
+  if(!category)throw new InputError('A fonte cartográfica não possui uma categoria específica para este nicho.',422)
+  const pageSize=Math.min(20,Math.max(10,limit*2))
+  const params={filter:'place:'+placeId,lang:'pt',limit:String(pageSize),categories:category}
   const checkedAt=(ctx.now??new Date()).toISOString()
   const found=new Map<string,Opportunity>()
-  for(const row of rows(places.features).slice(0,limit)){
+  let partial=false
+  for(let page=0;page<2 && (found.size<limit||newOnly);page++){
+    await wait(budgets.geoapify.intervalMs,undefined,{signal:ctx.signal})
+    let places:JsonObject
+    try {
+      places=await request(ctx,'geoapify',page?'places_2':'places',geoUrl('/v2/places',key,{...params,offset:String(page*pageSize)}))
+      if(!Array.isArray(places.features))throw new InputError('A fonte não retornou a lista de estabelecimentos.',503)
+    } catch(error) {
+      if(!found.size)throw error
+      partial=true
+      break
+    }
+    const entries=rows(places.features)
+    partial=entries.length>=pageSize
+    for(const row of entries){
     const props=object(row.properties),datasource=object(props.datasource),raw=object(datasource.raw)
     const name=clean(props.name,160),sourceKey=clean(props.place_id),sourceUrl=osmLink(raw,props)
     if(!name || !sourceKey || !sourceUrl || datasource.sourcename!=='openstreetmap' || props.country_code!=='br' || !inState(props,state))continue
+    if(city && !region && props.city && fold(props.city)!==fold(city))continue
+    if(privateOnly(niche) && [name,raw.operator,raw['operator:type'],raw.ownership].some(publicEntity))continue
     const website=publicLink(props.website??raw.website??raw['contact:website'])
     const digits=clean(object(props.contact).phone??raw['contact:phone']??raw.phone,40).replace(/\D/g,'')
     const phone=/^\d{8,15}$/.test(digits)?digits:null
     if(onlyContact&&!website&&!phone)continue
     const address=clean(props.formatted)
     const sourceIdentity=sourceUrl.includes('openstreetmap.org/?')?sourceKey:sourceUrl
-    found.set(sourceIdentity,{name,address,website,phone,source:'Geoapify',sourceKey,sourceUrl,checkedAt,evidence:[{
+    found.set(sourceIdentity,{name,address,website,phone,source:'Geoapify',sourceKey,sourceUrl,checkedAt,confidence:'mapped',evidence:[{
       kind:'identity',url:sourceUrl,fact:'Estabelecimento e localização registrados na fonte cartográfica.',publishedOn:null,
     }]})
+    }
+    if(!partial)break
   }
-  return {items:[...found.values()],partial:(onlyContact||newOnly||found.size<places.features.length)&&places.features.length>=limit}
+  return {items:[...found.values()],partial:partial&&(found.size<limit||newOnly)}
 }
 
 const topics = [
-  {terms:/\b(?:site|website|institucional|landing page|pagina|paginas|portal)\b/,label:'site institucional, página ou portal'},
-  {terms:/\b(?:automacao|agendamento|agenda|integracao|api|processo manual)\b/,label:'automação, agendamento ou integração'},
+  {terms:/\b(?:sites?|websites?|institucional|landing page|paginas?|portais|portal)\b/,label:'site institucional, página ou portal'},
+  {terms:/\b(?:automacao|agendamento|agenda|atendimento automatizado|integracao|api|processo manual)\b/,label:'automação de atendimento, agendamento ou integração'},
   {terms:/\b(?:crm|erp|funil|pipeline|controle comercial)\b/,label:'CRM, ERP ou controle comercial'},
   {terms:/\b(?:e-commerce|ecommerce|loja virtual|catalogo|checkout)\b/,label:'e-commerce, loja virtual ou catálogo'},
 ]
 const signals = [
-  {kind:'request',pattern:/\b(?:procuramos|buscamos|solicitamos|precisamos|contratacao de fornecedor|solicitacao de propostas)\b/,label:'uma solicitação pública'},
+  {kind:'request',pattern:/\b(?:procuramos|buscamos|solicitamos|precisamos|contratacao de fornecedor|solicitacao de propostas|aviso de contratacao|objeto da contratacao)\b/,label:'uma solicitação pública'},
   {kind:'change',pattern:/\b(?:inauguramos|inauguracao|abrimos nova unidade|nova filial|expansao da empresa|lancamos)\b/,label:'um anúncio comercial'},
   {kind:'workaround',pattern:/\b(?:controlamos manualmente|recebemos manualmente|usamos planilhas|processo manual)\b/,label:'um processo manual'},
 ] as const
@@ -160,56 +178,102 @@ export function sourceSignal(content:string,url:string,service:string,published:
 }
 
 function officialDomain(host:string) {
-  return !/(?:^|\.)(?:facebook\.com|instagram\.com|linkedin\.com|wa\.me|google\.com|linktr\.ee|wixsite\.com|exa\.ai|blogspot\.com)$/.test(host)
+  return !/(?:^|\.)(?:facebook\.com|instagram\.com|linkedin\.com|wa\.me|google\.com(?:\.br)?|linktr\.ee|exa\.ai|doctoralia\.com\.br|tripadvisor\.com(?:\.br)?|solutudo\.com\.br|econodata\.com\.br|guiamais\.com\.br|telelistas\.net|reclameaqui\.com\.br)$/.test(host)
 }
 
-export async function collectSignals(leads:Opportunity[],service:string,key:string,ctx:ResearchContext,city='') {
-  const eligible=leads.flatMap(row=>row.website?[domain(row.website)]:[]).filter(officialDomain)
-  const includeDomains=[...new Set(eligible)].slice(0,8)
-  const missingSite=leads.filter(lead=>!lead.website).slice(0,5)
-  const discover=!includeDomains.length && Boolean(city) && missingSite.length>0
-  if(!includeDomains.length&&!discover)return leads
-  // The brief includes only public business identifiers. User preferences and CRM data stay in Abelha.
-  const topic=topics.find(item=>item.terms.test(fold(service)))
-  const query='Comunicados oficiais: solicitação de fornecedor, processo manual, lançamento ou nova unidade. Assunto: '+(topic?.label??'necessidades operacionais públicas')+'.'
-    +(discover?' Empresas em '+city+': '+missingSite.map(item=>item.name).join(', '):'')
-  const post=(path:string,step:string,body:JsonObject)=>request(ctx,'exa',step,new URL(path,'https://api.exa.ai/'),{
+const webNiches: [RegExp,string][] = [
+  [/dentist|odontolog|ortodont/,'clínica odontológica, dentista, odontologia, ortodontia'],
+  [/restaur|churrascaria|cantina/,'restaurante, churrascaria, cantina, gastronomia'],
+  [/energia solar|fotovolta/,'energia solar, fotovoltaica'],
+]
+const genericTerms=new Set(['empresa','empresas','servico','servicos','para','brasil','privada','privadas','atendimento','clinica','clinicas','negocio','negocios'])
+const escapePattern=(value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+const searchableTopics = (criteria:SearchInput) => topics.filter(topic=>[criteria.service,criteria.needs,criteria.profile,criteria.product].some(value=>topic.terms.test(fold(value))))
+
+function exaPost(ctx:ResearchContext,key:string,path:string,step:string,body:JsonObject){
+  return request(ctx,'exa',step,new URL(path,'https://api.exa.ai/'),{
     method:'POST',headers:{'Content-Type':'application/json','x-api-key':key},body:JSON.stringify(body),
   })
-  const search=await post('/search','search',{query,type:'lite',numResults:8,...(discover?{}:{includeDomains})})
-  if(!Array.isArray(search.results))throw new InputError('A pesquisa de evidências não retornou uma lista.',503)
-  const urls=[...new Set(rows(search.results).flatMap(result=>{
-    const url=publicLink(result.url)
-    return url && (discover?officialDomain(domain(url)):includeDomains.includes(domain(url))) ? [url] : []
-  }))].slice(0,6)
-  if(!urls.length)return leads
-  await wait(budgets.exa.intervalMs,undefined,{signal:ctx.signal})
-  const pages=await post('/contents','contents',{urls,text:{maxCharacters:5000},maxAgeHours:24})
-  if(!Array.isArray(pages.results))throw new InputError('A fonte não retornou os documentos para verificação.',503)
-  const byDomain=new Map<string,Opportunity['evidence']>()
-  const byCompany=new Map<string,Opportunity['evidence']>()
-  const now=ctx.now??new Date()
-  for(const row of rows(pages.results)){
-    const url=publicLink(row.url)
-    if(!url || !urls.includes(url) || typeof row.text!=='string' || !row.text.trim())continue
-    const host=domain(url)
-    const facts=byDomain.get(host)??[]
-    const evidence=sourceSignal(row.text.slice(0,5000),url,service,row.publishedDate,now)
-    if(discover) {
-      const page=fold(row.text.slice(0,2000))
-      const matching=missingSite.filter(lead=>fold(lead.name).length>=8&&page.includes(fold(lead.name))&&page.includes(fold(city)))
-      const title=fold(row.title)
-      if(matching.length===1&&title.includes(fold(matching[0].name))) {
-        const id=matching[0].sourceKey
-        byCompany.set(id,[...(byCompany.get(id)??[]),{
-          kind:'identity',url,fact:'A página menciona a empresa e a localidade. O vínculo com o site oficial requer revisão.',publishedOn:null,
-        }])
-      }
-    } else if(evidence)facts.push(evidence)
-    byDomain.set(host,facts)
+}
+
+async function discoverWeb(criteria:SearchInput,key:string,ctx:ResearchContext) {
+  const niche=webNiches.find(([pattern])=>pattern.test(fold(criteria.niche)))?.[1]??criteria.niche
+  const area=[criteria.region,criteria.city,stateNames[criteria.state]??criteria.state,'Brasil'].filter(Boolean).join(', ')
+  const terms=words(niche).filter(word=>!genericTerms.has(word))
+  const topicLabels=searchableTopics(criteria).map(topic=>topic.label)
+  const activity=terms.length ? `Atividade: ${niche}.` : ''
+  const purpose=topicLabels.length ? `Sinais: solicitação pública de fornecedor, processo manual ou expansão relacionados a ${topicLabels.join(', ')}.` : ''
+  const query=`Sites oficiais de empresas e estabelecimentos no Brasil. ${activity} Localidade: ${area}. ${purpose}${privateOnly(criteria.niche)?' Somente estabelecimentos particulares.':''}`
+  const search=await exaPost(ctx,key,'/search','search',{query,type:'lite',numResults:10})
+  if(!Array.isArray(search.results))throw new InputError('A pesquisa web não retornou resultados válidos.',503)
+  const candidates=new Map<string,string>()
+  for(const hit of rows(search.results)){
+    const url=publicLink(hit.url)
+    if(url&&officialDomain(domain(url))&&!candidates.has(domain(url)))candidates.set(domain(url),url)
   }
-  return leads.map(lead=>{
-    const facts=lead.website?byDomain.get(domain(lead.website)):byCompany.get(lead.sourceKey)
-    return facts?.length ? {...lead,evidence:[...facts,...lead.evidence]} : lead
-  })
+  const urls=[...candidates.values()].slice(0,6)
+  if(!urls.length)return {items:[],partial:false}
+  await wait(budgets.exa.intervalMs,undefined,{signal:ctx.signal})
+  const pages=await exaPost(ctx,key,'/contents','contents',{urls,text:{maxCharacters:6500},maxAgeHours:24})
+  if(!Array.isArray(pages.results))throw new InputError('A fonte não retornou as páginas para verificar a identidade.',503)
+  const now=ctx.now??new Date()
+  const items:Opportunity[]=[]
+  for(const page of rows(pages.results)){
+    const url=publicLink(page.url)
+    if(!url||!urls.includes(url))continue
+    const body=typeof page.text==='string'?page.text.slice(0,6500):''
+    const content=fold(body.slice(0,2000))+' '+fold(body.slice(2000,4000))+' '+fold(body.slice(4000))
+    const name=clean(page.title,220).split(/\s+[|–—-]\s+|\s*\|\s*/)[0]
+    const identity=fold(name)
+    if(identity.length<4||/^(?:home|inicio|contato|empresas|lista|melhores|encontre|edital|licitacao|aviso de)/.test(identity)||!content.includes(identity))continue
+    const verifiedActivity=terms.some(term=>content.includes(term))
+    if(!verifiedActivity||privateOnly(criteria.niche)&&(/\.gov\.br$/.test(domain(url))||publicEntity(name)))continue
+    const state=criteria.state.toLowerCase(), stateName=fold(stateNames[criteria.state])
+    const locationLines=body.split(/\n|[.;]\s/).map(fold).filter(Boolean)
+    const place=locationLines.find(line=>{
+      if(criteria.city&&!new RegExp('(?:^|[^a-z0-9])'+escapePattern(fold(criteria.city))+'(?:$|[^a-z0-9])').test(line))return false
+      if(criteria.region&&!line.includes(fold(criteria.region)))return false
+      if(state)return (stateName&&line.includes(stateName))||new RegExp('\\b'+state+'\\b').test(line)
+      return /\bbrasil\b/.test(line)||/\.br$/.test(domain(url))
+    })
+    if(!place)continue
+    const signal=sourceSignal(body,url,criteria.service,page.publishedDate,now)
+    items.push({name,address:[criteria.region,criteria.city,criteria.state].filter(Boolean).join(', ')||'Brasil',website:new URL(url).origin,
+      source:'Exa',sourceKey:domain(url)+'|'+identity,sourceUrl:url,checkedAt:now.toISOString(),confidence:'verified',activity:criteria.niche,
+      evidence:[...(signal?[signal]:[]),{kind:'identity',url,fact:'A página identifica a empresa, sua atividade e a localidade pesquisada.',publishedOn:null}]})
+  }
+  return {items,partial:urls.length<candidates.size||rows(pages.statuses).some(status=>status.status==='error')}
+}
+
+export async function researchLeads(criteria:SearchInput,keys:{geoapify?:string;exa?:string},ctx:ResearchContext) {
+  const useMap=Boolean(keys.geoapify&&categoryFor(criteria.niche)&&(criteria.city||criteria.region))
+  const useWeb=Boolean(keys.exa&&(criteria.mode==='smart'||!useMap||privateOnly(criteria.niche)))
+  type ProviderResult={items:Opportunity[];partial:boolean}
+  const providers: {name:string;run:Promise<ProviderResult>}[]=[]
+  if(useMap)providers.push({name:'Geoapify',run:collectPlaces(criteria,keys.geoapify!,ctx)})
+  if(useWeb)providers.push({name:'Exa',run:discoverWeb(criteria,keys.exa!,ctx)})
+  if(!providers.length)throw new InputError('Pesquisa web indisponível para este nicho.',503)
+  const results=await Promise.allSettled(providers.map(provider=>provider.run))
+  const failures=results.flatMap((result,index)=>result.status==='rejected'?[providers[index].name]:[])
+  if(failures.length===results.length)throw (results[0] as PromiseRejectedResult).reason
+  const items:Opportunity[]=[]
+  let partial=failures.length>0
+  for(const result of results){
+    if(result.status!=='fulfilled')continue
+    partial ||= result.value.partial
+    for(const lead of result.value.items){
+      const matches=items.filter(item=>item.source!==lead.source&&item.website&&lead.website&&domain(item.website)===domain(lead.website)&&fold(item.name)===fold(lead.name))
+      const match=matches.length===1?matches[0]:null
+      if(!match){items.push(lead);continue}
+      const existing=new Set(match.evidence.map(fact=>fact.kind+'|'+fact.url))
+      match.evidence=[...lead.evidence.filter(fact=>fact.kind!=='identity'&&!existing.has(fact.kind+'|'+fact.url)),...match.evidence,
+        ...lead.evidence.filter(fact=>fact.kind==='identity'&&!existing.has(fact.kind+'|'+fact.url))]
+      match.provenance=[{source:'Geoapify',url:match.sourceUrl},{source:'Exa',url:lead.sourceUrl}]
+      match.confidence='verified'
+      match.activity=lead.activity
+    }
+  }
+  const filtered=items.filter(item=>!criteria.onlyContact||item.website||item.phone)
+  if(criteria.mode==='smart')filtered.sort((a,b)=>Number(b.evidence.some(fact=>fact.kind==='request'))-Number(a.evidence.some(fact=>fact.kind==='request'))||Number(b.confidence==='verified')-Number(a.confidence==='verified'))
+  return {items:filtered,partial,detail:failures.length?`Pesquisa parcial. Fonte indisponível: ${failures.join(', ')}.`:partial?'A pesquisa atingiu o limite de consulta ou recuperou apenas parte das fontes.':null}
 }

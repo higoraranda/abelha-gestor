@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, Star } from 'lucide-react'
-import { dimensions, evidenceKinds, localDate, priorities, safeLink, type Opportunity, type Outreach } from './leadIntelligence'
+import { dimensions, evidenceKinds, localDate, priorities, qualifications, safeLink, type Opportunity, type Outreach } from './leadIntelligence'
 
 export function SourceLink({ url, children }: { url?: string | null; children: React.ReactNode }) {
   const href = safeLink(url)
@@ -43,9 +43,10 @@ export default function LeadOpportunity({ item, checked, busy, allowApproach, on
       <div className="lead-result-name">
         <h3>{data.name}</h3>
         <p>{data.address || 'Endereço não encontrado'} · {data.source}</p>
+        {data.activity && <p>{data.activity} · Atividade e localidade verificadas na fonte</p>}
       </div>
       <div className="lead-result-state">
-        {score && <span className="lead-score" data-priority={score.priority}>{score.value} · {priorities[score.priority]}</span>}
+        {score && <span className="lead-score" data-priority={score.priority}>{score.qualification === 'potential' ? qualifications.potential : score.value + ' · ' + (qualifications[score.qualification ?? ''] || priorities[score.priority])}</span>}
         {item.client_id && <span className="lead-muted">No CRM</span>}
       </div>
       <button type="button" className="button button-secondary lead-star" disabled={busy} aria-label={'Favoritar ' + data.name}
@@ -57,6 +58,8 @@ export default function LeadOpportunity({ item, checked, busy, allowApproach, on
       <summary>Evidências e ações</summary>
       <div className="lead-detail-body">
         <p>Consultada em {localDate(data.checkedAt)} · <SourceLink url={data.sourceUrl}>Fonte original</SourceLink></p>
+        {data.provenance?.map(row => <p key={row.source}><SourceLink url={row.url}>{row.source}</SourceLink></p>)}
+        {score?.qualification === 'potential' && <p className="lead-muted">Confirme com a empresa se o serviço se aplica ao processo atual.</p>}
         <p>{data.website ? <SourceLink url={data.website}>Site informado</SourceLink> : 'Site não encontrado na fonte'} · {contact ? 'Canal registrado na fonte pelo usuário' : data.phone ? 'Telefone não verificado' : 'Canal comercial não encontrado na fonte'}</p>
         {data.phone && <p>Telefone {data.phone}</p>}
         {data.email && <p>E-mail {data.email}</p>}
