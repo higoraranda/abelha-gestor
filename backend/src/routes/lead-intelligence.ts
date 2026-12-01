@@ -2,7 +2,7 @@ import type { Request, Router, Response } from 'express'
 import { endpoint } from './personal'
 import type { Database } from '../services/platform-db'
 import { InputError, hash, text, uuid } from '../services/personal'
-import { approach, leadIdentity, manualLead, scoreLead, searchInput, searchScope, type Opportunity, type SearchInput } from '../services/lead-intelligence'
+import { approach, leadIdentity, legacyLeadIdentity, manualLead, scoreLead, searchInput, searchScope, type Opportunity, type SearchInput } from '../services/lead-intelligence'
 import { recordSaasUsage, resolveSaasAccess } from '../services/saas'
 import { searchLeads } from '../services/leads'
 import { importCandidate } from '../services/lead-candidates'
@@ -92,7 +92,13 @@ async function getItem(db: Database, org: string, id: string) {
 }
 
 async function storeResult(tx: Database, org: string, run: string, criteria: SearchInput, data: Opportunity) {
-  const identity = leadIdentity(data, criteria)
+  let identity = leadIdentity(data, criteria)
+  const previous=legacyLeadIdentity(data,criteria)
+  if(previous!==identity){
+    const [known]=await tx.query(`SELECT 1 FROM lead_search_results WHERE organization_id=$1 AND identity_key=$2
+      UNION ALL SELECT 1 FROM crm_lead_candidates WHERE organization_id=$1 AND source='Busca Lead' AND source_key=$2 LIMIT 1`,[org,previous])
+    if(known)identity=previous
+  }
   const [hidden] = await tx.query(`
     SELECT 1 FROM lead_feedback WHERE organization_id=$1 AND scope_key=$2 AND identity_key=$3 AND decision='dismissed'
     UNION ALL SELECT 1 FROM lead_search_results r JOIN lead_searches s ON (s.organization_id,s.id)=(r.organization_id,r.search_id)
@@ -174,7 +180,11 @@ export function registerLeadIntelligence(router: Router, db: Database) {
       if (claimed) {
         try {
           const reserve = (provider:ResearchProvider,step:string) => reserveQuery(db, req, id, modeFeature, provider, step)
-          const research = {signal:AbortSignal.any([work.signal,AbortSignal.timeout(18_000)]),reserve}
+          const progress = async (detail:string) => {
+            if(work.signal.aborted)return
+            await db.query("UPDATE lead_searches SET detail=$3 WHERE organization_id=$1 AND id=$2 AND status='running'", [org,id,detail])
+          }
+          const research = {signal:AbortSignal.any([work.signal,AbortSignal.timeout(18_000)]),reserve,progress}
           const found = geoKey||exaKey ? await researchLeads(criteria,{geoapify:geoKey,exa:exaKey},research)
             : { ...await overpass.collect(org,criteria,work.signal,()=>reserve('overpass','places')),detail:null }
           work.signal.throwIfAborted()

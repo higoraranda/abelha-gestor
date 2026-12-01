@@ -81,13 +81,26 @@ const normalized = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, 
 export const searchScope = ({ mode, niche, city, state, region, service, product }: SearchInput) =>
   hash(JSON.stringify([mode, niche, city, state, region, service, product].map(normalized)))
 
-export function leadIdentity(lead: Opportunity, location: Pick<SearchInput, 'city' | 'state' | 'region'>) {
+export const commercialBrand = (name:string)=>normalized(name).replace(/\b(?:restaurantes?|cafeterias?|cafe|e)\b/g,'').replace(/[^a-z0-9]/g,'')
+export const commercialStreet = (address:string)=>normalized(address).match(/\b(?:rua|avenida|av\.?|alameda|travessa)\s+[a-z0-9 ]{3,70},?\s+(\d{1,6})\b/)?.[0]
+export const commercialUnit = (address:string)=>commercialStreet(address)?.replace(/^av\.?\s/,'avenida ').replace(/[^a-z0-9]/g,'')
+
+export function legacyLeadIdentity(lead: Opportunity, location: Pick<SearchInput, 'city' | 'state' | 'region'>) {
   const where = normalized([location.city, location.state, location.region].join(' '))
   const address = normalized(lead.address)
   const domain = lead.website && new URL(lead.website).hostname.replace(/^www\./, '')
   if (where && address && /\d/.test(address)) return hash(JSON.stringify([normalized(lead.name), where, address]))
   if (where && domain) return hash(JSON.stringify([normalized(lead.name), where, domain]))
   return hash(JSON.stringify([lead.source, lead.sourceKey]))
+}
+
+export function leadIdentity(lead: Opportunity, location: Pick<SearchInput, 'city' | 'state' | 'region'>) {
+  const unit=commercialUnit(lead.address)
+  if((lead.source==='Geoapify'||lead.source==='Exa')&&lead.website&&location.city&&location.state&&unit) {
+    const host=new URL(lead.website).hostname.replace(/^www\./,'')
+    return hash(JSON.stringify([host,commercialBrand(lead.name),normalized(location.city),normalized(location.state),unit]))
+  }
+  return legacyLeadIdentity(lead,location)
 }
 
 function daysOld(item: Evidence, now: Date) {

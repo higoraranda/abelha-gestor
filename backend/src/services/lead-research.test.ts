@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { collectPlaces, sourceSignal, researchLeads, type ResearchContext } from './lead-research'
-import { scoreLead, searchInput } from './lead-intelligence'
+import { leadIdentity, scoreLead, searchInput, type Opportunity } from './lead-intelligence'
 
 const criteria = searchInput({mode:'local',niche:'Clínicas odontológicas',city:'Salto',state:'SP',limit:5})
 const now = new Date('2026-11-30T12:00:00Z')
@@ -10,6 +10,30 @@ const feature = (id: string, extra: Record<string, unknown> = {}) => ({propertie
   city:'Salto',state:'São Paulo',country_code:'br',website:'https://clinica.example.org',
   datasource:{sourcename:'openstreetmap',raw:{osm_type:'n',osm_id:123}},...extra,
 }})
+
+test('a second Exa extraction failure preserves verified first-batch companies and counts pending pages',async()=>{
+  const input=searchInput({mode:'smart',niche:'restaurantes',city:'Itu',state:'SP',service:'site institucional',level:'quick',limit:5})
+  const urls=['cafundoitu','a','b','c'].map(host=>`https://${host}.example.org/`)
+  const steps:string[]=[]
+  const ctx:ResearchContext={signal:new AbortController().signal,now,reserve:async(_,step)=>{steps.push(step)},fetcher:async(target,init)=>{
+    if(new URL(String(target)).pathname==='/search')return Response.json({results:urls.map(url=>({url}))})
+    if(JSON.parse(String(init?.body)).urls.includes(urls[3]))return new Response(null,{status:503})
+    return Response.json({results:[{url:urls[0],title:'Restaurante em Itu - Cafundó Itu | Início',text:'Cafundó Itu Restaurante e Café. Endereço: Rua Joaquim Correa, 75 - Itu/SP.'}]})
+  }}
+  const result=await researchLeads(input,{exa:'test-key'},ctx)
+  assert.deepEqual(steps,['search','contents','contents_2'])
+  assert.equal(result.partial,true)
+  assert.match(result.detail??'',/3 páginas pendentes/)
+  assert.equal(result.items[0]?.name,'Cafundó Itu')
+})
+
+test('Cafundó source variants share a stable unit key across searches without merging a different address',()=>{
+  const map:Opportunity={name:'Cafundó Itu - Restaurante & Cafeteria',website:'https://cafundoitu.com.br/',address:'Rua Joaquim Correa, 75 – Itu, SP',source:'Geoapify',sourceKey:'mapped',sourceUrl:'https://www.openstreetmap.org/node/1',checkedAt:now.toISOString(),evidence:[]}
+  const web:Opportunity={...map,name:'Cafundó Itu Restaurante e Café',website:'https://www.cafundoitu.com.br/',address:'Rua Joaquim Corrêa, 75, Itu/SP',source:'Exa',sourceKey:'web'}
+  const city={city:'Itu',state:'SP',region:''}
+  assert.equal(leadIdentity(map,city),leadIdentity(web,{...city,region:'Centro'}))
+  assert.notEqual(leadIdentity(map,city),leadIdentity({...web,address:'Rua Joaquim Corrêa, 95, Itu/SP'},city))
+})
 
 test('web discovery survives Geoapify failure and requires the retrieved page to verify sector and location',async()=>{
   const input=searchInput({mode:'smart',niche:'clínicas odontológicas privadas',city:'Salto',state:'SP',service:'site institucional',level:'quick',limit:5})

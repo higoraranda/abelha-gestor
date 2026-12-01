@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import { businessUrl, type Opportunity, type SearchInput } from './lead-intelligence'
+import { businessUrl, commercialBrand as brand, commercialStreet as street, commercialUnit as unit, type Opportunity, type SearchInput } from './lead-intelligence'
 import { date, InputError } from './personal'
 
 export const budgets = {
@@ -13,6 +13,7 @@ export type ResearchContext = {
   reserve:(provider:ResearchProvider,step:string)=>Promise<void>
   fetcher?:typeof fetch
   now?:Date
+  progress?:(detail:string)=>Promise<void>
 }
 
 type JsonObject = Record<string,unknown>
@@ -39,6 +40,7 @@ const publicEntity = (value:unknown) => /\b(?:municipal|prefeitura|secretaria de
 async function request(ctx:ResearchContext, provider:ResearchProvider, step:string, url:URL, init:RequestInit={}) {
   ctx.signal.throwIfAborted()
   await ctx.reserve(provider,step)
+  ctx.signal.throwIfAborted()
   const signal=AbortSignal.any([ctx.signal,AbortSignal.timeout(6500)])
   try {
     const response=await (ctx.fetcher??fetch)(url,{...init,signal,redirect:'error',cache:'no-store'})
@@ -106,6 +108,7 @@ export async function collectPlaces(criteria:SearchInput,key:string,ctx:Research
   })
   const placeId=clean(boundary?.place_id)
   if(!/^[a-zA-Z0-9_-]{4,160}$/.test(placeId))throw new InputError('A fonte não confirmou a divisa da localidade informada.',422)
+  if(criteria.mode==='local'&&!privateOnly(niche))await ctx.progress?.('Localidade confirmada. Conferindo estabelecimentos no mapa…')
   const category=categoryFor(niche)
   if(!category)throw new InputError('A fonte cartográfica não possui uma categoria específica para este nicho.',422)
   const pageSize=Math.min(20,Math.max(10,limit*2))
@@ -196,6 +199,17 @@ function exaPost(ctx:ResearchContext,key:string,path:string,step:string,body:Jso
   })
 }
 
+const compactName=(name:string)=>words(name).join('')
+function commercialName(title:unknown,content:string,url:string) {
+  const host=domain(url).split('.')[0]
+  const names=clean(title,220).split(/\s+[|–—-]\s+|\s*\|\s*/).filter(name=>{
+    const identity=fold(name)
+    return identity.length>=4&&content.includes(identity)&&!/^(?:home\b|inicio\b|contato\b|empresas\b|lista\b|melhores\b|encontre\b|edital\b|licitacao\b|aviso de\b|(?:clinica odontologica|dentista|restaurante|energia solar) (?:em|de)\b)/.test(identity)
+  })
+  return names.find(name=>compactName(name).length>=4&&host.includes(compactName(name)))??names[0]
+}
+
+
 async function discoverWeb(criteria:SearchInput,key:string,ctx:ResearchContext) {
   const niche=webNiches.find(([pattern])=>pattern.test(fold(criteria.niche)))?.[1]??criteria.niche
   const area=[criteria.region,criteria.city,stateNames[criteria.state]??criteria.state,'Brasil'].filter(Boolean).join(', ')
@@ -212,20 +226,31 @@ async function discoverWeb(criteria:SearchInput,key:string,ctx:ResearchContext) 
     if(url&&officialDomain(domain(url))&&!candidates.has(domain(url)))candidates.set(domain(url),url)
   }
   const urls=[...candidates.values()].slice(0,6)
-  if(!urls.length)return {items:[],partial:false}
-  await wait(budgets.exa.intervalMs,undefined,{signal:ctx.signal})
-  const pages=await exaPost(ctx,key,'/contents','contents',{urls,text:{maxCharacters:6500},maxAgeHours:24})
-  if(!Array.isArray(pages.results))throw new InputError('A fonte não retornou as páginas para verificar a identidade.',503)
+  if(!urls.length)return {items:[],partial:false,pending:0}
+  await ctx.progress?.(`Exa encontrou ${urls.length} páginas. Conferindo as fontes originais…`)
   const now=ctx.now??new Date()
   const items:Opportunity[]=[]
-  for(const page of rows(pages.results)){
+  const recovered=new Set<string>()
+  for(let offset=0;offset<urls.length;offset+=3){
+    const batch=urls.slice(offset,offset+3)
+    let pages:JsonObject
+    try {
+      await wait(budgets.exa.intervalMs,undefined,{signal:ctx.signal})
+      pages=await exaPost(ctx,key,'/contents',offset?'contents_2':'contents',{urls:batch,text:{maxCharacters:5500},livecrawlTimeout:2500})
+      if(!Array.isArray(pages.results))continue
+    } catch {
+      if(ctx.signal.aborted)break
+      continue
+    }
+    for(const page of rows(pages.results)){
     const url=publicLink(page.url)
-    if(!url||!urls.includes(url))continue
-    const body=typeof page.text==='string'?page.text.slice(0,6500):''
+    if(!url||!batch.includes(url)||recovered.has(url))continue
+    const body=typeof page.text==='string'?page.text.slice(0,5500):''
+    if(!body.trim())continue
+    recovered.add(url)
     const content=fold(body.slice(0,2000))+' '+fold(body.slice(2000,4000))+' '+fold(body.slice(4000))
-    const name=clean(page.title,220).split(/\s+[|–—-]\s+|\s*\|\s*/)[0]
-    const identity=fold(name)
-    if(identity.length<4||/^(?:home|inicio|contato|empresas|lista|melhores|encontre|edital|licitacao|aviso de)/.test(identity)||!content.includes(identity))continue
+    const name=commercialName(page.title,content,url)
+    if(!name)continue
     const verifiedActivity=terms.some(term=>content.includes(term))
     if(!verifiedActivity||privateOnly(criteria.niche)&&(/\.gov\.br$/.test(domain(url))||publicEntity(name)))continue
     const state=criteria.state.toLowerCase(), stateName=fold(stateNames[criteria.state])
@@ -238,17 +263,20 @@ async function discoverWeb(criteria:SearchInput,key:string,ctx:ResearchContext) 
     })
     if(!place)continue
     const signal=sourceSignal(body,url,criteria.service,page.publishedDate,now)
-    items.push({name,address:[criteria.region,criteria.city,criteria.state].filter(Boolean).join(', ')||'Brasil',website:new URL(url).origin,
-      source:'Exa',sourceKey:domain(url)+'|'+identity,sourceUrl:url,checkedAt:now.toISOString(),confidence:'verified',activity:criteria.niche,
+    items.push({name,address:[street(place),criteria.region,criteria.city,criteria.state].filter(Boolean).join(', ')||'Brasil',website:new URL(url).origin,
+      source:'Exa',sourceKey:domain(url)+'|'+brand(name),sourceUrl:url,checkedAt:now.toISOString(),confidence:'verified',activity:criteria.niche,
       evidence:[...(signal?[signal]:[]),{kind:'identity',url,fact:'A página identifica a empresa, sua atividade e a localidade pesquisada.',publishedOn:null}]})
+    }
+    if(offset+3<urls.length)await ctx.progress?.(`Exa verificou ${items.length} empresas. Conferindo as páginas restantes…`)
   }
-  return {items,partial:urls.length<candidates.size||rows(pages.statuses).some(status=>status.status==='error')}
+  const pending=urls.length-recovered.size
+  return {items,pending,partial:pending>0||urls.length<candidates.size}
 }
 
 export async function researchLeads(criteria:SearchInput,keys:{geoapify?:string;exa?:string},ctx:ResearchContext) {
   const useMap=Boolean(keys.geoapify&&categoryFor(criteria.niche)&&(criteria.city||criteria.region))
   const useWeb=Boolean(keys.exa&&(criteria.mode==='smart'||!useMap||privateOnly(criteria.niche)))
-  type ProviderResult={items:Opportunity[];partial:boolean}
+  type ProviderResult={items:Opportunity[];partial:boolean;pending?:number}
   const providers: {name:string;run:Promise<ProviderResult>}[]=[]
   if(useMap)providers.push({name:'Geoapify',run:collectPlaces(criteria,keys.geoapify!,ctx)})
   if(useWeb)providers.push({name:'Exa',run:discoverWeb(criteria,keys.exa!,ctx)})
@@ -258,11 +286,17 @@ export async function researchLeads(criteria:SearchInput,keys:{geoapify?:string;
   if(failures.length===results.length)throw (results[0] as PromiseRejectedResult).reason
   const items:Opportunity[]=[]
   let partial=failures.length>0
+  let pending=0
   for(const result of results){
     if(result.status!=='fulfilled')continue
     partial ||= result.value.partial
+    pending+=result.value.pending??0
     for(const lead of result.value.items){
-      const matches=items.filter(item=>item.source!==lead.source&&item.website&&lead.website&&domain(item.website)===domain(lead.website)&&fold(item.name)===fold(lead.name))
+      const matches=items.filter(item=>{
+        if(item.source===lead.source||!item.website||!lead.website||domain(item.website)!==domain(lead.website)||brand(item.name)!==brand(lead.name))return false
+        const mappedUnit=unit(item.address),webUnit=unit(lead.address)
+        return mappedUnit&&webUnit?mappedUnit===webUnit:fold(item.name)===fold(lead.name)
+      })
       const match=matches.length===1?matches[0]:null
       if(!match){items.push(lead);continue}
       const existing=new Set(match.evidence.map(fact=>fact.kind+'|'+fact.url))
@@ -275,5 +309,8 @@ export async function researchLeads(criteria:SearchInput,keys:{geoapify?:string;
   }
   const filtered=items.filter(item=>!criteria.onlyContact||item.website||item.phone)
   if(criteria.mode==='smart')filtered.sort((a,b)=>Number(b.evidence.some(fact=>fact.kind==='request'))-Number(a.evidence.some(fact=>fact.kind==='request'))||Number(b.confidence==='verified')-Number(a.confidence==='verified'))
-  return {items:filtered,partial,detail:failures.length?`Pesquisa parcial. Fonte indisponível: ${failures.join(', ')}.`:partial?'A pesquisa atingiu o limite de consulta ou recuperou apenas parte das fontes.':null}
+  const details=failures.length?[`Fonte indisponível: ${failures.join(', ')}.`]:[]
+  if(pending)details.push(pending===1?'1 página pendente de verificação.':`${pending} páginas pendentes de verificação.`)
+  if(partial&&!details.length)details.push('A pesquisa atingiu o limite de consulta ou recuperou apenas parte das fontes.')
+  return {items:filtered,partial,detail:details.join(' ')||null}
 }

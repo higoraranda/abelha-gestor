@@ -66,6 +66,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
   const [view, setView] = useState('main')
   const [sort, setSort] = useState('priority')
   const [working, setWorking] = useState('')
+  const [searchProgress, setSearchProgress] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const active = useRef<AbortController | null>(null)
@@ -103,13 +104,26 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
     await perform(searching, async () => {
       const controller = new AbortController()
       active.current = controller
+      const id = crypto.randomUUID()
+      let timer: ReturnType<typeof setTimeout>
+      const poll = async () => {
+        try {
+          const current = await api.get<Results>(leadsPath + '/history/' + id, controller.signal)
+          if (!controller.signal.aborted && current.status === 'running') setSearchProgress(current.detail ?? '')
+        } catch { /* The search can begin before the history row exists. */ }
+        if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 2500)
+      }
+      timer = setTimeout(() => void poll(), 2500)
       try {
-        const next = await api.post<Results>(leadsPath + '/search', { ...fieldsForRequest(criteria), id: crypto.randomUUID() }, controller.signal)
+        const next = await api.post<Results>(leadsPath + '/search', { ...fieldsForRequest(criteria), id }, controller.signal)
         if (!controller.signal.aborted) { show(next); manualId.current = '' }
       } catch (failure) {
         if (!controller.signal.aborted) throw failure
       } finally {
         if (controller.signal.aborted) { setStatus('Busca cancelada.'); history.reload() }
+        controller.abort()
+        clearTimeout(timer)
+        setSearchProgress('')
         active.current = null
       }
     })
@@ -213,7 +227,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
         {manualOpen && <ManualFields busy={busy} onSave={addManual}/>}
       </section>
       <div className="lead-announcements">
-        {(working || status) && <p className="lead-muted" role="status">{working || status}</p>}
+        {(working || status) && <p className="lead-muted" role="status">{searchProgress || working || status}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>
       <div className="lead-layout">
