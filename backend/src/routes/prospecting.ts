@@ -7,11 +7,13 @@ import { postgresDatabase, type Database } from '../services/platform-db'
 import { InputError, text, uuid, NICHES } from '../services/personal'
 import { SERVICE_TEMPLATES } from '../services/leads'
 import { importCandidate } from '../services/lead-candidates'
+import { registerGrowth } from './growth'
 import { registerLeadIntelligence } from './lead-intelligence'
 
 export function createProspectingRouter(sql:Database=postgresDatabase(db),middleware:RequestHandler[]=[ownerAuthMiddleware,tenantMiddleware]) {
   const router=Router();router.use(...middleware,mutationGuard)
   registerLeadIntelligence(router,sql)
+  registerGrowth(router,sql)
   router.get('/leads/niches',(_req,res)=>res.json(Object.entries(NICHES).map(([id,value])=>({id,label:value.label}))))
   router.post('/leads/search',(_req,res)=>res.status(410).json({error:'Atualize o aplicativo para usar o Busca Lead.'}))
   router.get('/leads/candidates',endpoint(async(req,res)=>{res.json(await sql.query('SELECT id,source,data,client_id,reviewed_at,created_at FROM crm_lead_candidates WHERE organization_id=$1 AND client_id IS NULL AND reviewed_at IS NULL ORDER BY created_at,id LIMIT 100',[req.organizationId!]))}))

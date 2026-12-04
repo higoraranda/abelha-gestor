@@ -110,11 +110,15 @@ test('parametric route authorization in production routers over real synthetic A
     await pg.query('INSERT INTO saas_platform_owner (organization_id,user_id) VALUES ($1,$2)',[ownerIds.organization_id,ownerIds.id])
     await pg.exec(readFileSync('src/db/migrations/'+leadMigration,'utf8'))
     await pg.exec(readFileSync('src/db/migrations/20261201_saas_lead_research.sql','utf8'))
+    await pg.query("INSERT INTO saas_organization_plans(organization_id,plan_code,source) VALUES($1,'pro','manual')",[ownerIds.organization_id])
+    await pg.exec(readFileSync('src/db/migrations/20261201_saas_growth.sql','utf8'))
     const [ordinaryOwner]=(await pg.query<{id:string;organization_id:string}>(`
       WITH org AS (INSERT INTO organizations(name) VALUES('Organização comum') RETURNING id)
       INSERT INTO users(organization_id,name,email,password_hash,account_role)
       SELECT id,'Proprietário comum','other-owner@example.invalid',$1,'owner' FROM org RETURNING id,organization_id
     `,[await bcrypt.hash(ownerPassword,4)])).rows
+    await pg.query(`INSERT INTO users(organization_id,name,email,password_hash,account_role)
+      VALUES($1,'Outro proprietário','same-org-owner@example.invalid',$2,'owner')`,[ownerIds.organization_id,await bcrypt.hash(ownerPassword,4)])
     const [project]=(await pg.query<{id:string}>(`INSERT INTO personal_projects(organization_id,user_id,name,repository)
       VALUES($1,$2,'Projeto sintético permitido','https://github.com/example/authorized') RETURNING id`,[ownerIds.organization_id,ownerIds.id])).rows
     Object.assign(process.env,{
@@ -183,9 +187,10 @@ test('parametric route authorization in production routers over real synthetic A
       expectation(endpoint,name,response.status,wanted,verdict)
       return response
     }
-    const anonymous=browser(),owner=browser(),guestA=browser(),guestB=browser(),disabled=browser(),revoked=browser(),freeOwner=browser()
+    const anonymous=browser(),owner=browser(),guestA=browser(),guestB=browser(),disabled=browser(),revoked=browser(),freeOwner=browser(),sameOrgOwner=browser()
     await signIn(owner,'owner@example.invalid',ownerPassword,'proprietário')
     await signIn(freeOwner,'other-owner@example.invalid',ownerPassword,'proprietário comum')
+    await signIn(sameOrgOwner,'same-org-owner@example.invalid',ownerPassword,'outro proprietário na mesma organização')
     async function invite(request:Browser,email:string,label:string){
       const link=await exercise(owner,'POST /api/v1/account/invites','emissão pelo proprietário · '+label,201,'positive',{data:{email,validityHours:4}})
       const {token}=await link.json() as {token:string}
@@ -277,6 +282,126 @@ test('parametric route authorization in production routers over real synthetic A
     assert.deepEqual(await replayImport.json(),[{id:lead.id,client_id:imported[0].client_id,reused:true}])
     const quoteContext=await exercise(owner,'GET '+leadRoot+'/results/:id/quote-context','origem e cliente para a calculadora',200,'positive',{params:selected})
     assert.equal((await quoteContext.json() as {client_id:string}).client_id,imported[0].client_id)
+    const growth = '/api/v1/prospecting/growth'
+    const opportunity = await exercise(owner,'POST /api/v1/crm/opportunities','oportunidade do cliente importado',201,'positive',
+      {data:{client_id:imported[0].client_id,title:'Integração de oficina',amount:1200,expected_close:latest}})
+    const opportunityId = (await opportunity.json() as {id:string}).id
+    const filtered = await exercise(owner,'GET /api/v1/crm/opportunities','filtra a carteira pelo cliente selecionado',200,'positive',
+      {query:'?clientId='+imported[0].client_id})
+    assert.deepEqual((await filtered.json() as {items:{id:string}[]}).items.map(row=>row.id),[opportunityId])
+    const absent = await exercise(owner,'GET /api/v1/crm/opportunities','cliente sem oportunidade não recebe outras carteiras',200,'positive',
+      {query:'?clientId='+randomUUID()})
+    assert.deepEqual((await absent.json() as {items:unknown[]}).items,[])
+    const paramsGrowth = {id:opportunityId}
+    const profileId = randomUUID()
+    const profile = {id:profileId,kind:'profile',name:'Integrações para oficinas',revision:0,data:{niche:'Oficina',service:'Integração'}}
+    const savedProfile=await (await exercise(owner,'POST '+growth+'/templates','perfil de prospecção salvo',200,'positive',{data:profile})).json()
+    const retriedProfile=await (await exercise(owner,'POST '+growth+'/templates','repetição do perfil preserva revisão',200,'positive',{data:profile})).json()
+    assert.deepEqual(retriedProfile,savedProfile)
+    await (await exercise(owner,'GET '+growth+'/templates','biblioteca autorizada',200,'positive')).body?.cancel()
+    await (await exercise(owner,'GET '+growth,'lista de prioridades',200,'positive')).body?.cancel()
+    async function growthEvent(kind:string,data:object={},key=randomUUID(),status=200) {
+      const res=await exercise(owner,'POST '+growth+'/opportunities/:id/events',kind,status,status===200?'positive':'negative',
+        {params:paramsGrowth,data:{id:key,kind,data}})
+      return await res.json() as {id:string;data:{body?:string}}
+    }
+    await growthEvent('configure',{profileId,leadId:lead.id})
+    const detail = async () => (await (await exercise(owner,'GET '+growth+'/opportunities/:id','detalhe da oportunidade',200,'positive',
+      {params:paramsGrowth})).json()) as { diagnosis:{explicit:unknown[]}; sequence:{status:string;dueAt:string|null}|null;blocked:boolean;stage:string;
+        manual_priority:string|null;commercial_note:string|null;due_at:string|null;plan_state:string|null;reminder_id:string|null }
+    assert.equal((await detail()).diagnosis.explicit.length,1)
+    await growthEvent('set_priority',{priority:'high',note:'Validar escopo em reunião.',service:'Integração de sistemas'})
+    assert.equal((await detail()).manual_priority,'high')
+    assert.equal((await detail()).commercial_note,'Validar escopo em reunião.')
+    const dueAt = new Date(Date.now()+48*60*60*1000).toISOString()
+    const scheduleKey = randomUUID()
+    const scheduled = await growthEvent('plan_schedule',{dueAt},scheduleKey)
+    assert.deepEqual(await growthEvent('plan_schedule',{dueAt},scheduleKey),scheduled)
+    assert.equal(new Date((await detail()).due_at!).toISOString(),dueAt)
+    assert.ok((await detail()).reminder_id)
+    const growthReminderId=(await detail()).reminder_id!
+    await (await exercise(sameOrgOwner,'GET '+growth+'/opportunities/:id','outro proprietário da mesma organização não recebe dados privados',403,'negative',
+      {params:paramsGrowth})).body?.cancel()
+    const privateAgenda = await exercise(sameOrgOwner,'GET /api/v1/reminders','Agenda preserva o lembrete particular do titular',200,'positive')
+    assert.ok(!(await privateAgenda.json() as {id:string}[]).some(row=>row.id===growthReminderId))
+    const privateExport = await exercise(sameOrgOwner,'GET /api/v1/crm/export','exportação não inclui o lembrete particular do titular',200,'positive')
+    assert.ok(!(await privateExport.json() as {data:{reminders:{id:string}[]}}).data.reminders.some(row=>row.id===growthReminderId))
+    await (await exercise(owner,'POST /api/v1/reminders','Agenda rejeita vínculo Growth manual',400,'negative',
+      {data:{title:'Vínculo reservado',due_at:dueAt,linked_type:'growth',linked_id:opportunityId}})).body?.cancel()
+    await (await exercise(owner,'PATCH /api/v1/reminders/:id','Agenda preserva estado gerenciado pelo Growth',404,'negative',
+      {params:{id:growthReminderId},data:{completed:true}})).body?.cancel()
+    await (await exercise(owner,'DELETE /api/v1/reminders/:id','Agenda preserva lembrete gerenciado pelo Growth',404,'negative',
+      {params:{id:growthReminderId}})).body?.cancel()
+    await growthEvent('plan_complete')
+    assert.equal((await detail()).due_at,null)
+    assert.equal((await detail()).plan_state,'complete')
+    await growthEvent('plan_dismiss')
+    assert.equal((await detail()).plan_state,'dismissed')
+    const generated=await growthEvent('generate',{document:'approach',tone:'observed'})
+    assert.match(generated.data.body??'',/publicação sintética/)
+    await growthEvent('generate',{document:'approach',tone:'direct',purpose:'follow_up',channel:'instagram'},randomUUID(),409)
+    const edited=await growthEvent('save',{document:'approach',body:'Mensagem revista pela equipe de teste.',parent:generated.id})
+    assert.match(edited.data.body??'',/revista/)
+    await growthEvent('enroll')
+    assert.equal((await detail()).sequence?.dueAt,null)
+    const sendKey=randomUUID()
+    const sentEvent=await growthEvent('sent',{channel:'email'},sendKey)
+    assert.deepEqual(await growthEvent('sent',{channel:'email'},sendKey),sentEvent)
+    const instagram=await growthEvent('generate',{document:'approach',tone:'direct',purpose:'follow_up',channel:'instagram'})
+    assert.match(instagram.data.body??'',/Retomo meu contato/)
+    assert.doesNotMatch(instagram.data.body??'',/WhatsApp|E-mail|Assunto/)
+    assert.ok((await detail()).sequence?.dueAt)
+    const reminder = async () => {
+      const agenda=await exercise(owner,'GET /api/v1/reminders','lembrete da cadência na Agenda',200,'positive')
+      return (await agenda.json() as {linkedType:string;linkedId:string;completed:boolean}[]).filter(row=>row.linkedType==='growth'&&row.linkedId===opportunityId)
+    }
+    assert.deepEqual((await reminder()).map(row=>row.completed),[false])
+    await growthEvent('reply',{note:'Quer conversar sobre a integração.'})
+    assert.equal((await detail()).sequence?.status,'review')
+    assert.deepEqual((await reminder()).map(row=>row.completed),[true])
+    await growthEvent('resume')
+    await growthEvent('cancel')
+    assert.equal((await detail()).sequence?.status,'cancelled')
+    await growthEvent('enroll')
+    await growthEvent('refused')
+    await growthEvent('sent',{channel:'email'},randomUUID(),409)
+    await growthEvent('no_contact')
+    await growthEvent('enroll',{},randomUUID(),409)
+    assert.equal((await detail()).blocked,true)
+    assert.match((await growthEvent('generate',{document:'sales',objection:'Está muito caro'})).data.body??'',/Demonstração/)
+    assert.match((await growthEvent('generate',{document:'magnet',model:'Mini auditoria de site',audience:'lead'})).data.body??'',/Pontos para investigar/)
+    const ctx = await exercise(owner,'GET '+growth+'/opportunities/:id/quote-context','calculadora recebe o cliente e a evidência',200,'positive',{params:paramsGrowth})
+    assert.equal((await ctx.json() as {client_id:string}).client_id,imported[0].client_id)
+    const newGrowthQuote=await exercise(owner,'POST /api/v1/commercial/proposals','proposta vinculada ao Pipeline',201,'positive',
+      {data:{clientId:imported[0].client_id,opportunityId,title:'Integração combinada',briefing:'Detalhar integrações após descoberta',model:defaultModel,quantities:{},commercial:{objective:'Integrar os sistemas.'}}})
+    const {id:growthQuoteId}=await newGrowthQuote.json() as {id:string}
+    assert.equal((await sql`SELECT opportunity_id FROM quote_proposals WHERE id=${growthQuoteId}`)[0].opportunity_id,opportunityId)
+    const metricDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date())
+    const metricPath='?from='+metricDay+'&to='+metricDay
+    const growthMetrics = async () => (await (await exercise(owner,'GET '+growth+'/metrics','métricas de eventos registrados',200,'positive',{query:metricPath})).json()) as {
+      rows:{opportunity_id:string;kinds:string[]}[];pending:number;summary:{contacted:number;sentProposals:number}
+    }
+    assert.deepEqual((await growthMetrics()).rows.find(row=>row.opportunity_id===opportunityId)?.kinds,['added','reply','sent'])
+    assert.ok((await growthMetrics()).summary.contacted>=1)
+    assert.equal((await growthMetrics()).summary.sentProposals,0)
+    await (await exercise(owner,'PATCH /api/v1/crm/opportunities/:id','perda no Pipeline',200,'positive',{params:paramsGrowth,data:{stage:'lost'}})).body?.cancel()
+    await (await exercise(owner,'PATCH /api/v1/crm/opportunities/:id','reabertura no Pipeline mantém histórico',200,'positive',{params:paramsGrowth,data:{stage:'qualification'}})).body?.cancel()
+    assert.ok((await growthMetrics()).rows.find(row=>row.opportunity_id===opportunityId)?.kinds.includes('lost'))
+    await sql`INSERT INTO saas_entitlement_overrides(organization_id,feature_key,decision,limit_quantity)
+      VALUES(${ownerIds.organization_id},'growth.lead_magnets','grant',1)`
+    await growthEvent('generate',{document:'magnet',model:'Automação',audience:'lead'},randomUUID(),429)
+    await sql`UPDATE saas_entitlement_overrides SET decision='deny',limit_quantity=NULL WHERE organization_id=${ownerIds.organization_id} AND feature_key='growth.lead_magnets'`
+    await growthEvent('generate',{document:'magnet',model:'Automação',audience:'lead'},randomUUID(),403)
+    await sql`INSERT INTO saas_organization_plans(organization_id,plan_code,source) VALUES(${ordinaryOwner.organization_id},'pro','manual')`
+    await sql`INSERT INTO saas_selective_flags(organization_id,feature_key,enabled) VALUES(${ordinaryOwner.organization_id},'growth.outreach',true)`
+    await sql`INSERT INTO saas_entitlement_overrides(organization_id,feature_key,decision) VALUES(${ordinaryOwner.organization_id},'growth.outreach','grant')`
+    await (await exercise(freeOwner,'GET '+growth+'/opportunities/:id','Growth seletivo exige titular global mesmo com concessão de organização',403,'negative',{params:paramsGrowth})).body?.cancel()
+    await sql`UPDATE saas_feature_flags SET mode='enabled' WHERE feature_key='growth.outreach'`
+    await (await exercise(freeOwner,'GET '+growth+'/opportunities/:id','organização Pro habilitada não acessa oportunidade de outra organização',404,'negative',{params:paramsGrowth})).body?.cancel()
+    await sql`UPDATE saas_feature_flags SET mode='selective' WHERE feature_key='growth.outreach'`
+    await sql`DELETE FROM saas_entitlement_overrides WHERE organization_id=${ordinaryOwner.organization_id} AND feature_key='growth.outreach'`
+    await sql`DELETE FROM saas_selective_flags WHERE organization_id=${ordinaryOwner.organization_id} AND feature_key='growth.outreach'`
+    await sql`DELETE FROM saas_organization_plans WHERE organization_id=${ordinaryOwner.organization_id}`
     await (await exercise(owner,'GET '+leadRoot+'/availability','disponibilidade do titular',200,'positive')).body?.cancel()
     await (await exercise(owner,'POST '+leadRoot+'/search','busca inteligente sem provedor',503,'negative',{data:{id:randomUUID(),...manual.criteria}})).body?.cancel()
     const local={id:randomUUID(),mode:'local',niche:'Oficina',city:'Itu',state:'SP',limit:1}

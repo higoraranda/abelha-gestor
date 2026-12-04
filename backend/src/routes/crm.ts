@@ -9,6 +9,7 @@ import { commercialSettings, contractedProject } from '../services/commercial-st
 import { postgresDatabase } from '../services/platform-db'
 import { InputError } from '../services/personal'
 import { resolveSaasAccess } from '../services/saas'
+import { growthAgendaUser } from './growth'
 
 class HttpError extends Error { constructor(public status:number,message:string) { super(message) } }
 function id(value:unknown):string { const result=String(value || ''); if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result)) throw new HttpError(400,'Identificador inválido'); return result }
@@ -41,7 +42,8 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
   router.get('/contracts',endpoint(async(req,res)=>{ const rows=await sql`SELECT cc.id,cc.client_id,cc.service_name,cc.status,cl.name AS client_name FROM client_contracts cc JOIN clients cl ON cl.id=cc.client_id AND cl.organization_id=cc.organization_id WHERE cc.organization_id=${req.organizationId!} ORDER BY cc.created_at DESC`; res.json(rows) }))
   router.get('/overview',endpoint(async(req,res)=>{
     const org=req.organizationId!; const today=businessDay(); const month=today.slice(0,7)+'-01'
-    const [row]=await sql`SELECT (SELECT count(*) FROM clients WHERE organization_id=${org})::int AS clients_count,(SELECT count(*) FROM clients WHERE organization_id=${org} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${month}::date)::int AS new_clients,(SELECT count(*) FROM reminders WHERE organization_id=${org} AND NOT completed)::int AS pending,(SELECT COALESCE(sum(amount),0) FROM receivables WHERE organization_id=${org} AND status='paid' AND paid_at>=${month}::date AND paid_at<(${month}::date+interval '1 month')) AS received_month`
+    const growthUser=await growthAgendaUser(postgresDatabase(sql),req.user)
+    const [row]=await sql`SELECT (SELECT count(*) FROM clients WHERE organization_id=${org})::int AS clients_count,(SELECT count(*) FROM clients WHERE organization_id=${org} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${month}::date)::int AS new_clients,(SELECT count(*) FROM reminders r WHERE organization_id=${org} AND NOT completed AND (linked_type IS DISTINCT FROM 'growth' OR to_jsonb(r)->>'growth_user_id'=${growthUser}))::int AS pending,(SELECT COALESCE(sum(amount),0) FROM receivables WHERE organization_id=${org} AND status='paid' AND paid_at>=${month}::date AND paid_at<(${month}::date+interval '1 month')) AS received_month`
     res.json({...row,received_month:Number(row.received_month)})
   }))
   router.get('/tasks',endpoint(async(req,res)=>{
@@ -143,7 +145,11 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
 
   router.get('/opportunities',endpoint(async(req,res)=>{
     const org=req.organizationId!; const p=pagination(req); const search=String(req.query.search||'').trim(); const stage=req.query.stage ? String(req.query.stage) : null; if (stage) probability(stage)
-    const where=sql`o.organization_id=${org} ${req.query.opportunityId?sql`AND o.id=${id(req.query.opportunityId)}`:sql``} ${search?sql`AND (o.title ILIKE ${'%'+search+'%'} OR cl.name ILIKE ${'%'+search+'%'})`:sql``} ${stage?sql`AND o.stage=${stage}`:sql``}`
+    const where=sql`o.organization_id=${org}
+      ${req.query.opportunityId?sql`AND o.id=${id(req.query.opportunityId)}`:sql``}
+      ${req.query.clientId?sql`AND o.client_id=${id(req.query.clientId)}`:sql``}
+      ${search?sql`AND (o.title ILIKE ${'%'+search+'%'} OR cl.name ILIKE ${'%'+search+'%'})`:sql``}
+      ${stage?sql`AND o.stage=${stage}`:sql``}`
     const rows=await sql`SELECT o.*,cl.name AS client_name,count(*) OVER()::int AS total_count FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id WHERE ${where} ORDER BY o.created_at DESC,o.id LIMIT ${p.limit} OFFSET ${p.offset}`
     const [summary]=await sql`SELECT count(*) FILTER(WHERE o.stage NOT IN ('won','lost'))::int AS open_count,COALESCE(sum(o.amount) FILTER(WHERE o.stage NOT IN ('won','lost')),0) AS open_value,COALESCE(sum(round(o.amount * CASE o.stage WHEN 'qualification' THEN .2 WHEN 'proposal' THEN .4 WHEN 'negotiation' THEN .7 WHEN 'closing' THEN .9 ELSE 0 END,2)),0) AS weighted_value FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id WHERE ${where}`
     res.json({items:rows.map((r:any)=>({...r,amount:Number(r.amount),probability:probability(r.stage),weighted_value:weightedValue(Number(r.amount),r.stage)})),total:rows[0]?.total_count||0,summary:{open_count:summary.open_count,open_value:Number(summary.open_value),weighted_value:Number(summary.weighted_value)}})
@@ -186,18 +192,20 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
     const user=await projectUser(req)
     const rows=await sql`SELECT id,name AS title,'Cliente' AS kind,'clients' AS target,id AS target_id FROM clients WHERE organization_id=${org} AND (name ILIKE ${term} OR email ILIKE ${term} OR whatsapp ILIKE ${term}) UNION ALL SELECT id,title,'Oportunidade','pipeline',id FROM opportunities WHERE organization_id=${org} AND title ILIKE ${term} UNION ALL SELECT id,title,'Tarefa','deliveries',id FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,user)} AND title ILIKE ${term} LIMIT 30`; res.json(rows)
   }))
-  async function notices(org:string,user:string|null) {
+  async function notices(req:Request) {
+    const org=req.organizationId!
+    const [user,growthUser] = await Promise.all([projectUser(req),growthAgendaUser(postgresDatabase(sql),req.user)])
     const today=businessDay(); const [reminders,tasks,receivables,states]=await Promise.all([
-      sql`SELECT id,title,due_at,completed,linked_id,is_next_action FROM reminders WHERE organization_id=${org} AND NOT completed AND due_at < ((${today}::date+interval '1 day') AT TIME ZONE 'America/Sao_Paulo')`,
+      sql`SELECT id,title,due_at,completed,linked_id,is_next_action FROM reminders r WHERE organization_id=${org} AND NOT completed AND due_at < ((${today}::date+interval '1 day') AT TIME ZONE 'America/Sao_Paulo') AND (linked_type IS DISTINCT FROM 'growth' OR to_jsonb(r)->>'growth_user_id'=${growthUser})`,
       sql`SELECT id,title,due_date,status FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,user)} AND status<>'done' AND due_date<${today}::date`,
       sql`SELECT r.id,r.description,r.due_date,r.status,r.client_id,cl.name AS client_name FROM receivables r JOIN clients cl ON cl.id=r.client_id AND cl.organization_id=r.organization_id WHERE r.organization_id=${org} AND r.status='open' AND r.due_date<${today}::date`,
       sql`SELECT notification_key,read_at,dismissed FROM notification_states WHERE organization_id=${org}`,
     ]); return notificationItems({reminders,tasks,receivables},new Date(),states)
   }
-  router.get('/notifications',endpoint(async(req,res)=>res.json(await notices(req.organizationId!,await projectUser(req)))))
+  router.get('/notifications',endpoint(async(req,res)=>res.json(await notices(req))))
   router.patch('/notifications',endpoint(async(req,res)=>{
     const org=req.organizationId!; const key=text(req.body.key,240); if (typeof req.body.read!=='boolean' && typeof req.body.dismissed!=='boolean') throw new HttpError(400,'Informe leitura ou descarte')
-    if (!(await notices(org,await projectUser(req))).some(n=>n.key===key)) throw new HttpError(404,'Aviso não encontrado')
+    if (!(await notices(req)).some(n=>n.key===key)) throw new HttpError(404,'Aviso não encontrado')
     const [row]=await sql`INSERT INTO notification_states(organization_id,notification_key,read_at,dismissed) VALUES(${org},${key},${req.body.read?new Date():null},${req.body.dismissed===true}) ON CONFLICT(organization_id,notification_key) DO UPDATE SET read_at=CASE WHEN ${typeof req.body.read==='boolean'} THEN EXCLUDED.read_at ELSE notification_states.read_at END,dismissed=CASE WHEN ${typeof req.body.dismissed==='boolean'} THEN EXCLUDED.dismissed ELSE notification_states.dismissed END RETURNING *`; res.json(row)
   }))
   router.get('/reports',endpoint(async(req,res)=>{
@@ -211,7 +219,21 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
     const org=req.organizationId!; const format=String(req.query.format||'json'); const table=String(req.query.table||'clients'); if (!['json','csv'].includes(format) || !EXPORT_FIELDS[table]) throw new HttpError(400,'Formato de exportação inválido')
     const user=await projectUser(req)
     const collections=await sql.begin('isolation level repeatable read read only',async(tx:any)=>{
-      const data:Record<string,unknown>={}; for (const name of format==='csv'?[table]:Object.keys(EXPORT_FIELDS)) { const fields=EXPORT_FIELDS[name]; const rows=await tx`SELECT ${tx(fields)} FROM ${tx(name)} WHERE organization_id=${org} ${name==='delivery_tasks'?tx`AND ${taskAccess(tx,user)}`:tx``}`; data[name]=exportBusinessRows(name,rows,org) }; return data
+      const data:Record<string,unknown>={}
+      const names=format==='csv'?[table]:Object.keys(EXPORT_FIELDS)
+      const growthUser=names.some(name=>['reminders','notification_states'].includes(name))
+        ? await growthAgendaUser(postgresDatabase(tx),req.user) : null
+      for (const name of names) {
+        const rows=await tx`SELECT ${tx(EXPORT_FIELDS[name])} FROM ${tx(name)} entry WHERE organization_id=${org}
+          ${name==='delivery_tasks'?tx`AND ${taskAccess(tx,user)}`:tx``}
+          ${name==='reminders'?tx`AND (linked_type IS DISTINCT FROM 'growth' OR to_jsonb(entry)->>'growth_user_id'=${growthUser})`:tx``}
+          ${name==='notification_states'?tx`AND NOT EXISTS (SELECT 1 FROM reminders r
+            WHERE r.organization_id=${org} AND r.linked_type='growth'
+              AND to_jsonb(r)->>'growth_user_id' IS DISTINCT FROM ${growthUser}::text
+              AND split_part(entry.notification_key,':',2)=r.id::text AND entry.notification_key LIKE 'agenda:%')`:tx``}`
+        data[name]=exportBusinessRows(name,rows,org)
+      }
+      return data
     })
     const filename='abelha-'+businessDay()+(format==='csv'?'-'+table+'.csv':'.json'); res.attachment(filename)
     if (format==='json') {res.json({version:1,application:'abelha',organization_id:org,exported_at:new Date().toISOString(),timezone:'America/Sao_Paulo',data:collections});return}

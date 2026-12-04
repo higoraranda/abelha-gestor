@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import LeadOpportunity, { SourceLink } from './LeadOpportunity'
 import { emptyEvidence, emptyManual, errorText, evidenceKinds, initialCriteria, isQualified, leadsPath, levels, localDate, locationName, statuses,
   type Availability, type Criteria, type History, type Manual, type Opportunity, type Results } from './leadIntelligence'
+import { growthPath, type Library } from './growthTypes'
 import './LeadsPage.css'
 
 const legacyPath = '/api/v1/prospecting/leads/candidates'
@@ -53,11 +54,22 @@ function ManualFields({ busy, onSave }: { busy: boolean; onSave: (lead: Manual) 
   }
 }
 
-export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string) => void; onQuote?: (leadId: string) => void }) {
+type LeadsProps = { onClient: (id: string) => void; onQuote?: (leadId: string) => void; onGrowth?: (clientId:string,leadId:string)=>void; growthProfile?: string }
+export default function LeadsPage(props: LeadsProps) {
+  const library = useRemote<Library>(props.growthProfile ? growthPath+'/templates' : null)
+  if (props.growthProfile && !library.data) return library.error ? <ErrorState message={library.error} retry={library.reload}/> : <LoadingState/>
+  const profile = library.data?.templates.find(item => item.id === props.growthProfile && item.kind === 'profile')?.data
+  const criteria: Criteria = profile ? { ...initialCriteria, mode:'smart', niche:profile.niche ?? '', city:profile.city ?? '', state:profile.state ?? '',
+    region:profile.region ?? '', service:profile.service ?? '', product:profile.objective ?? '', profile:profile.profile ?? '',
+    needs:profile.needs ?? '', preferences:[profile.evidence,profile.disqualification].filter(Boolean).join(' · ').slice(0,500) } : initialCriteria
+  return <LeadsWorkspace {...props} criteria={criteria}/>
+}
+
+function LeadsWorkspace({ onClient, onQuote, onGrowth, criteria }: LeadsProps & { criteria: Criteria }) {
   const availability = useRemote<Availability>(leadsPath + '/availability')
   const history = useRemote<History[]>(availability.data ? leadsPath + '/history' : null)
   const candidates = useRemote<Candidate[]>(legacyPath)
-  const [form, setForm] = useState(initialCriteria)
+  const [form, setForm] = useState(criteria)
   const models = useRemote<SavedModel[]>(form.mode === 'smart' && availability.data ? '/api/v1/quote-models' : null)
   const [results, setResults] = useState<Results | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
@@ -259,6 +271,7 @@ export default function LeadsPage({ onClient, onQuote }: { onClient: (id: string
             allowApproach={availability.data?.approach === true}
             onSelect={() => setSelected(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])}
             onImport={() => void importItems([item.id])} onClient={item.client_id ? () => onClient(item.client_id!) : undefined}
+            onGrowth={item.client_id && onGrowth ? () => onGrowth(item.client_id!,item.id) : undefined}
             onQuote={item.client_id && onQuote ? () => onQuote(item.id) : undefined}
             onFeedback={(decision, reason) => void feedback(item.id, decision, reason)} onApproach={() => void draft(item.id)} onCopy={value => void copy(value)}/>)}</ul></div>)}
           {results?.items.some(row => row.data.source === 'Geoapify' || row.data.source === 'OpenStreetMap') && <p className="lead-attribution">

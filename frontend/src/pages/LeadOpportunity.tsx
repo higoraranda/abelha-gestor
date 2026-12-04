@@ -25,12 +25,12 @@ function DraftFields({ outreach, onCopy }: { outreach: Outreach; onCopy: (value:
 
 type Props = {
   item: Opportunity; checked: boolean; busy: boolean; allowApproach: boolean
-  onSelect: () => void; onImport: () => void; onClient?: () => void; onQuote?: () => void
+  onSelect: () => void; onImport: () => void; onClient?: () => void; onGrowth?: () => void; onQuote?: () => void
   onFeedback: (decision: Opportunity['decision'], reason?: string) => void
   onApproach: () => void; onCopy: (value: string) => void
 }
 
-export default function LeadOpportunity({ item, checked, busy, allowApproach, onSelect, onImport, onClient, onQuote, onFeedback, onApproach, onCopy }: Props) {
+export default function LeadOpportunity({ item, checked, busy, allowApproach, onSelect, onImport, onClient, onGrowth, onQuote, onFeedback, onApproach, onCopy }: Props) {
   const [reason, setReason] = useState('')
   const [discard, setDiscard] = useState(false)
   const { data, score } = item
@@ -77,6 +77,7 @@ export default function LeadOpportunity({ item, checked, busy, allowApproach, on
         {item.decision === 'dismissed' && <p className="lead-muted">Descartada · {item.reason}</p>}
         <div className="lead-actions">
           {onClient && <button type="button" className="button button-secondary" onClick={onClient}>Abrir no CRM</button>}
+          {onGrowth && <button type="button" className="button button-secondary" onClick={onGrowth}>Preparar no Growth</button>}
           {onQuote && <button type="button" className="button button-secondary" onClick={onQuote}>Criar orçamento</button>}
           {!item.client_id && item.decision !== 'dismissed' && <button type="button" className="button button-secondary" disabled={busy} onClick={onImport}>Importar para o CRM</button>}
           {canDraft && !item.outreach && <button type="button" className="button button-secondary" disabled={busy} onClick={onApproach}>Gerar abordagem</button>}

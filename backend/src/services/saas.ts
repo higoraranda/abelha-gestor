@@ -13,6 +13,7 @@ type AccessRow = {
   account_active: boolean; platform_owner: boolean; account_role: string; plan_code: string
   plan_name: string; plan_source: string | null; key: string; premium: boolean
   implemented: boolean; operational: boolean; plan_grant: boolean; plan_limit: number | null
+  rollout_mode: string | null
   explicit_decision: 'grant' | 'deny' | null; explicit_limit: number | null
   member_projects: boolean
 }
@@ -30,7 +31,7 @@ export async function isPlatformOwner(db: Database, actor: Pick<SaasIdentity, 'o
 
 export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legacyIds: ReadonlySet<string> = new Set()): Promise<SaasAccess> {
   const rows = await db.query<AccessRow>(`
-    SELECT f.key,f.premium,f.implemented,
+    SELECT f.key,f.premium,f.implemented,ff.mode AS rollout_mode,
       (u.id IS NOT NULL AND u.account_role=$3 AND u.platform_suspended_at IS NULL
         AND to_jsonb(u)->>'account_disabled_at' IS NULL AND o.platform_suspended_at IS NULL) AS account_active,
       (p.user_id IS NOT NULL) AS platform_owner, u.account_role,
@@ -57,7 +58,8 @@ export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legac
   const legacy = !first?.plan_source && legacyIds.has(actor.organizationId.toLowerCase())
   const features: Record<string, FeatureAccess> = {}
   for (const row of rows) {
-    const available = row.account_active && row.implemented && row.operational
+    const rolloutAllowed = !row.key.startsWith('growth.') || row.rollout_mode !== 'selective' || platformAdmin
+    const available = row.account_active && row.implemented && row.operational && rolloutAllowed
     const decision = (allowed: boolean, source: string, limit: number | null = null) => ({ allowed,source,limit,available })
     if (!available) features[row.key] = decision(false, row.account_active ? 'unavailable' : 'account')
     else if (row.premium && row.account_role !== 'owner') features[row.key] = decision(false,'role')

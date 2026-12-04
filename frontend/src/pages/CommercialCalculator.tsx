@@ -114,8 +114,8 @@ function QuoteSummary({ result, warning }: { result: ReturnType<typeof commercia
   </aside>
 }
 
-function CalculatorForm({ initial, lead, onProposal, proposalsEnabled }: {
-  initial?: SavedDraft; lead?: LeadContext; onProposal?: (id: string) => void; proposalsEnabled: boolean;
+function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEnabled }: {
+  initial?: SavedDraft; lead?: LeadContext; opportunityId?: string; onProposal?: (id: string) => void; proposalsEnabled: boolean;
 }) {
   const [draft, setDraft] = useState(() => {
     const blank = fromSaved(initial)
@@ -218,7 +218,7 @@ function CalculatorForm({ initial, lead, onProposal, proposalsEnabled }: {
       let entry = saved
       if (!entry) {
         const payload = JSON.stringify(body)
-        entry = await api.post<SavedDraft>(proposals, { ...body, draftKey })
+        entry = await api.post<SavedDraft>(proposals, { ...body, draftKey, ...(opportunityId ? { opportunityId } : {}) })
           .catch(failure => {
             lastCreatePayload.current ??= payload
             throw failure
@@ -383,15 +383,15 @@ function CalculatorForm({ initial, lead, onProposal, proposalsEnabled }: {
   </div>
 }
 
-export default function CommercialCalculator({ draftId, leadId, onProposal, proposalsEnabled }: {
-  draftId?: string | null; leadId?: string; onProposal?: (id: string) => void; proposalsEnabled: boolean;
+export default function CommercialCalculator({ draftId, leadId, opportunityId, onProposal, proposalsEnabled }: {
+  draftId?: string | null; leadId?: string; opportunityId?: string; onProposal?: (id: string) => void; proposalsEnabled: boolean;
 }) {
   const remote = useRemote<SavedDraft>(draftId ? `${proposals}/${draftId}` : null)
-  const context = useRemote<LeadContext>(!draftId && leadId ? '/api/v1/prospecting/intelligence/results/' + encodeURIComponent(leadId) + '/quote-context' : null)
+  const context = useRemote<LeadContext>(!draftId && opportunityId ? '/api/v1/prospecting/growth/opportunities/' + encodeURIComponent(opportunityId) + '/quote-context' : !draftId && leadId ? '/api/v1/prospecting/intelligence/results/' + encodeURIComponent(leadId) + '/quote-context' : null)
   if (remote.error && !remote.data) return <ErrorState message={remote.error} retry={remote.reload}/>
   if (draftId && !remote.data) return <LoadingState/>
   if (context.error) return <ErrorState message={context.error} retry={context.reload}/>
-  if (!draftId && leadId && !context.data) return <LoadingState/>
-  return <CalculatorForm key={draftId || leadId || 'new'} initial={remote.data ?? undefined}
+  if (!draftId && (leadId || opportunityId) && !context.data) return <LoadingState/>
+  return <CalculatorForm key={draftId || leadId || opportunityId || 'new'} opportunityId={opportunityId} initial={remote.data ?? undefined}
     lead={context.data ?? undefined} onProposal={onProposal} proposalsEnabled={proposalsEnabled}/>
 }

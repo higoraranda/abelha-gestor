@@ -3,6 +3,8 @@ import { ownerAuthMiddleware } from "../middleware/auth"
 import { tenantMiddleware } from "../middleware/tenant"
 import { mutationGuard } from '../middleware/mutation-guard'
 import { db } from "../db/index"
+import { growthAgendaUser } from './growth'
+import { postgresDatabase } from '../services/platform-db'
 
 const router = Router()
 router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
@@ -28,10 +30,12 @@ router.get("/", async (req, res) => {
   const linkedId   = (req.query.linked_id   as string) || ""
 
   try {
+    const growthUser = await growthAgendaUser(postgresDatabase(db),req.user)
     const rows = await db`
       SELECT id, organization_id, title, description, due_at, completed, linked_type, linked_id, created_at
-      FROM reminders
+      FROM reminders r
       WHERE organization_id = ${orgId}
+        AND (linked_type IS DISTINCT FROM 'growth' OR to_jsonb(r)->>'growth_user_id' = ${growthUser})
         ${linkedType && linkedId
           ? db`AND linked_type = ${linkedType} AND linked_id = ${linkedId}`
           : db``}
@@ -51,6 +55,7 @@ router.post("/", async (req, res) => {
 
   if (!title?.trim()) return res.status(400).json({ error: "title é obrigatório" })
   if (!due_at)        return res.status(400).json({ error: "due_at é obrigatório" })
+  if (linked_type === 'growth') return res.status(400).json({ error: 'Crie o acompanhamento pela oportunidade do Growth.' })
 
   try {
     const [r] = await db`
@@ -72,9 +77,10 @@ router.patch("/:id", async (req, res) => {
 
   try {
     const [existing] = await db`
-      SELECT id FROM reminders WHERE id = ${id} AND organization_id = ${orgId}
+      SELECT id FROM reminders WHERE id = ${id} AND organization_id = ${orgId} AND linked_type IS DISTINCT FROM 'growth'
     `
     if (!existing) return res.status(404).json({ error: "Lembrete não encontrado" })
+    if (req.body.linked_type === 'growth') return res.status(400).json({ error: 'Vincule o acompanhamento pela oportunidade do Growth.' })
 
     const allowed = ["title", "description", "due_at", "completed", "linked_type", "linked_id"] as const
     const updates: Record<string, unknown> = {}
@@ -88,7 +94,7 @@ router.patch("/:id", async (req, res) => {
 
     const [r] = await db`
       UPDATE reminders SET ${db(updates)}
-      WHERE id = ${id} AND organization_id = ${orgId}
+      WHERE id = ${id} AND organization_id = ${orgId} AND linked_type IS DISTINCT FROM 'growth'
       RETURNING id, organization_id, title, description, due_at, completed, linked_type, linked_id, created_at
     `
     res.json(mapReminder(r))
@@ -105,7 +111,7 @@ router.delete("/:id", async (req, res) => {
 
   try {
     const [deleted] = await db`
-      DELETE FROM reminders WHERE id = ${id} AND organization_id = ${orgId} RETURNING id
+      DELETE FROM reminders WHERE id = ${id} AND organization_id = ${orgId} AND linked_type IS DISTINCT FROM 'growth' RETURNING id
     `
     if (!deleted) return res.status(404).json({ error: "Lembrete não encontrado" })
     res.status(204).send()

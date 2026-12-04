@@ -20,6 +20,7 @@ interface Props {
   clients: Client[]
   reminders: Reminder[]
   onRemindersChange: () => void
+  onGrowth?: (id: string) => void
 }
 
 const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
@@ -51,7 +52,7 @@ function buildCalendarDays(month: Date) {
   })
 }
 
-export default function AgendaPage({ clients, reminders, onRemindersChange, focusId }: Props) {
+export default function AgendaPage({ clients, reminders, onRemindersChange, focusId, onGrowth }: Props) {
   const today = parseDateKey(brazilToday())
   const initialDay=focusId?reminders.find(r=>r.id===focusId)?.dueAt:undefined
   const initialDate=initialDay?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(initialDay)):dateKey(today)
@@ -184,13 +185,13 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
                   <div className="agenda-event-time"><Clock3 size={14} aria-hidden="true" /><strong>{timeFormatter.format(new Date(reminder.dueAt))}</strong></div>
                   <div className="agenda-event-copy">
                     <h3>{reminder.title}</h3>
-                    {reminder.linkedId && clientNames.has(reminder.linkedId) ? <p><UserRound size={13} aria-hidden="true" /> {clientNames.get(reminder.linkedId)}</p> : null}
+                    {reminder.linkedType==='client' && reminder.linkedId && clientNames.has(reminder.linkedId) ? <p><UserRound size={13} aria-hidden="true" /> {clientNames.get(reminder.linkedId)}</p> : null}
                     {reminder.description ? <small>{reminder.description}</small> : null}
                   </div>
-                  <div className="agenda-event-actions">
+                  {reminder.linkedType==='growth' ? (reminder.linkedId && onGrowth && <button type="button" className="button button-secondary button-small" onClick={()=>onGrowth(reminder.linkedId!)}>Abrir no Growth</button>) : <div className="agenda-event-actions">
                     <button type="button" onClick={() => toggleComplete(reminder)} disabled={busyId === reminder.id} title={reminder.completed ? 'Reabrir compromisso' : 'Concluir compromisso'} aria-label={reminder.completed ? 'Reabrir compromisso' : 'Concluir compromisso'}><Check size={15} aria-hidden="true" /></button>
                     <button type="button" onClick={() => setRemoving(reminder)} disabled={busyId === reminder.id} title="Excluir"><Trash2 size={15} aria-hidden="true" /></button>
-                  </div>
+                  </div>}
                 </article>
               ))}
             </div>

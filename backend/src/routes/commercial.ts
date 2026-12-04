@@ -5,6 +5,7 @@ import { mutationGuard } from '../middleware/mutation-guard'
 import { InputError, uuid } from '../services/personal'
 import { postgresDatabase, type Database } from '../services/platform-db'
 import { createSharedCredentialBudget } from '../services/shared-credential-budget'
+import { growthAccess, growthOpportunity } from './growth'
 import { bounded, draftFields, integer, object, parseDraft, pdfEvidence, projectPrompt, publicToken, sha, unavailable, validPublicToken } from '../services/commercial'
 import {
   acceptedVersion, clientName, commercialLinkConfigured, commercialSettings, contractForVersion, contractedProject,
@@ -167,14 +168,25 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
   }))
   router.post('/proposals', endpoint(async (req, res) => {
     const scope = userScope(req)
-    const { draftKey, ...payload } = object(req.body, [...draftFields, 'draftKey'])
-    const parsed = parseDraft(payload)
-    const key = draftKey === undefined ? null : uuid(draftKey)
     const result = await write(req, [proposals,calculator], async tx => {
+      const { draftKey, opportunityId, ...payload } = object(req.body, [...draftFields, 'draftKey', 'opportunityId'])
+      const parsed = parseDraft(payload)
+      const key = draftKey === undefined ? null : uuid(draftKey)
+      const opportunity = opportunityId === undefined ? null : await growthOpportunity(tx, await growthAccess(tx,req.user), uuid(opportunityId), true)
+      if (opportunity && (opportunity.client_id !== parsed.clientId || ['won','lost'].includes(opportunity.stage))) {
+        throw new InputError('Confira o cliente e a etapa da oportunidade antes de criar a proposta.',409)
+      }
       const values = draftValues(parsed, await clientName(tx, scope.org, parsed.clientId))
       const [created] = await tx.query('INSERT INTO quote_proposals(organization_id,user_id,client_id,client_name,title,briefing,model,quantities,quote,terms,commercial,presentation,proposal_text,draft_key,updated_at) ' +
         'VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb,$9::text::jsonb,$10,$11::text::jsonb,$12::text::jsonb,$13,$14,now()) ON CONFLICT(organization_id,user_id,draft_key) DO NOTHING RETURNING ' + quoteColumns, [scope.org, scope.user, ...values, key])
       const [existing] = created ? [created] : await tx.query('SELECT ' + quoteColumns + ' FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND draft_key=$3', [scope.org, scope.user, key])
+      if (opportunity) {
+        if (created) await tx.query('UPDATE quote_proposals SET opportunity_id=$4 WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org,scope.user,created.id,opportunity.id])
+        else {
+          const [link] = await tx.query('SELECT opportunity_id FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org,scope.user,existing.id])
+          if (link.opportunity_id !== opportunity.id) throw new InputError('O orçamento já está vinculado a outra oportunidade.',409)
+        }
+      }
       return { created: !!created, row: await quoteDetails(tx, scope, existing) }
     })
     res.status(result.created ? 201 : 200).json({ ...result.row, replayed: !result.created })
@@ -194,6 +206,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
       if (row.revision !== requiredRevision) throw new InputError('O orçamento mudou em outra sessão. Abra a revisão atual.', 409)
       if (await acceptedVersion(tx, scope, id)) throw new InputError('O orçamento aceito já está vinculado à contratação.', 409)
       const parsed = parseDraft({ ...fromStoredDraft(row), ...payload })
+      if (row.opportunity_id && row.client_id !== parsed.clientId) throw new InputError('O cliente está vinculado à oportunidade do Pipeline.',409)
       const values = draftValues(parsed, await clientName(tx, scope.org, parsed.clientId))
       const [updated] = await tx.query('UPDATE quote_proposals SET ' + draftSet + ',revision=revision+1,updated_at=now() WHERE organization_id=$1 AND user_id=$2 AND id=$3 RETURNING ' + quoteColumns, [scope.org, scope.user, id, ...values])
       return quoteDetails(tx, scope, updated)
@@ -295,11 +308,16 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const { filename, document, digest } = pdfEvidence(body.evidenceBase64, body.fileName)
     const result = await write(req, [contracts,conversion], async tx => {
       const { contract, approved } = await contractContext(tx, scope, id)
+      const proposal = await quoteDraft(tx,scope,id)
       if (version !== contract.version || contract.status === 'draft') throw new InputError('Formalize somente a versão revisada e publicada.', 409)
       if (contract.status === 'formalized') {
         const [saved] = await tx.query('SELECT evidence_digest FROM commercial_contracts WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org, scope.user, contract.id])
         if (saved.evidence_digest !== digest) throw new InputError('O contrato já foi formalizado com outra evidência.', 409)
         return { contract, project_id: contract.project_id }
+      }
+      if (proposal.opportunity_id) {
+        const [won] = await tx.query("UPDATE opportunities SET stage='won',closed_at=now(),updated_at=now() WHERE organization_id=$1 AND id=$2 AND stage NOT IN ('lost','won') RETURNING id", [scope.org,proposal.opportunity_id])
+        if (!won) throw new InputError('Confira a etapa da oportunidade vinculada no Pipeline.',409)
       }
       const projectId = await createContractedProject(tx, scope, approved.snapshot)
       await tx.query("UPDATE commercial_contracts SET status='formalized',formalized_at=now(),project_id=$4,evidence_filename=$5,evidence=$6::bytea,evidence_digest=$7 WHERE organization_id=$1 AND user_id=$2 AND id=$3", [scope.org, scope.user, contract.id, projectId, filename, document, digest])

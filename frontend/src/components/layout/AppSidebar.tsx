@@ -24,10 +24,11 @@ interface Props {
   onAdmin?: () => void
   onPlan?: () => void
   commercialEnabled?: boolean
+  growthEnabled?: boolean
 }
 
 const icons: Record<AppView, LucideIcon> = {
-  overview: LayoutDashboard, clients: ContactRound, inbox: MessageSquareText, leads: Radar,
+  overview: LayoutDashboard, clients: ContactRound, inbox: MessageSquareText, leads: Radar, growth: Waypoints,
   deliveries: ClipboardList, pipeline: Waypoints, finance: CircleDollarSign, agenda: CalendarDays,
   reports: ChartColumn, 'quote-models': Calculator, proposals: FileText,
   'personal-overview': House, 'personal-projects': FolderKanban, 'personal-review': ListChecks,
@@ -35,7 +36,7 @@ const icons: Record<AppView, LucideIcon> = {
   'personal-settings': Settings,
 }
 
-const crmMain = new Set<AppView>(['overview', 'clients', 'inbox', 'leads'])
+const crmMain = new Set<AppView>(['overview', 'clients', 'inbox', 'leads', 'growth'])
 const personalMain = new Set<AppView>(['personal-overview', 'personal-projects', 'personal-review'])
 const compactQuery = '(width < 1024px)'
 const runImmediately = (action: () => void) => action()
@@ -69,7 +70,7 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
   compact?: boolean
 }) {
   const crm = props.space === 'crm'
-  const items = crm ? NAVIGATION.filter(item => item.id !== 'proposals' || props.commercialEnabled) : PERSONAL_NAVIGATION
+  const items = crm ? NAVIGATION.filter(item => (item.id !== 'proposals' || props.commercialEnabled) && (item.id !== 'growth' || props.growthEnabled)) : PERSONAL_NAVIGATION
   const firstGroup = crm ? crmMain : personalMain
   const groups = [
     { label: crm ? 'CRM' : 'Personal', items: items.filter(item => firstGroup.has(item.id)) },

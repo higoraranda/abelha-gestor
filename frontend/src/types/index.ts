@@ -159,7 +159,7 @@ export interface Reminder {
   description: string | null
   dueAt: string
   completed: boolean
-  linkedType: 'client' | null
+  linkedType: 'client' | 'growth' | null
   linkedId: string | null
   createdAt: string
 }

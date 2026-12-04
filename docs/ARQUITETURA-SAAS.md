@@ -26,6 +26,14 @@ Com chave Geoapify, o backend resolve uma divisa no Brasil e consulta Places den
 
 A origem e as evidências ficam no histórico e no candidato associado ao cliente. O navegador envia IDs salvos para importar. As rotas antigas de busca e importação direta retornam HTTP 410. Capturas pendentes e aprovações da integração anterior seguem no fluxo de revisão. URLs manuais são validadas para apresentação e permanecem sem acesso pelo backend. Os fatos registrados pelo usuário mantêm essa procedência na tela.
 
+## Abelha Growth
+
+O Growth trabalha sobre clientes do CRM, oportunidades do Pipeline, lembretes da Agenda e propostas comerciais existentes. A biblioteca, as avaliações e o histórico de operação pertencem ao usuário na organização. No rollout seletivo, o titular persistido recebe acesso se os entitlements de CRM e de Growth permitirem. Cadências e materiais usam as capacidades independentes do catálogo.
+
+O plano de ação é calculado com as etapas, interações recentes, lembretes e propostas registradas, no horário de Brasília. Concluir ou dispensar persiste a decisão até nova atividade relevante. Agendar registra um lembrete por usuário e oportunidade. Cada comando usa um identificador idempotente e grava o efeito comercial na mesma transação.
+
+Diagnósticos e rascunhos são processados localmente. Os fatos vêm do CRM, da atividade comercial e de resultados do Busca Lead vinculados ao cliente. A interface sinaliza as hipóteses e as informações a confirmar. O próprio usuário revisa o conteúdo e registra o resultado do contato.
+
 ## Continuidade comercial
 
 O titular pode consultar propostas, versões, contratos, evidências, projetos e prompts já gravados após downgrade. Novas propostas, publicação, distribuição de links, conversão e novos prompts exigem as capacidades correspondentes.

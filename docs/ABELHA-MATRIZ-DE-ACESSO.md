@@ -1,5 +1,20 @@
 # Abelha | Inventário de autorização por rota
 
+## Growth
+
+As rotas `/api/v1/prospecting/growth` exigem sessão de proprietário, CRM habilitado, plano premium e concessão efetiva de `growth.outreach`. Durante o rollout seletivo a sessão também precisa corresponder ao titular persistido da plataforma. O backend resolve organização e usuário pela sessão. Cadências e materiais exigem suas capacidades específicas.
+
+| Escopo da API | Autorização e propriedade |
+|---|---|
+| `GET /` e `GET /metrics` | Carteira comercial da organização, com histórico e ações privadas do usuário |
+| `GET /templates` e `POST /templates` | Biblioteca do usuário na organização |
+| `GET /opportunities/:id` e `POST /opportunities/:id/events` | Oportunidade e cliente da organização. Perfil, eventos, avaliações e lembrete do usuário |
+| `GET /opportunities/:id/quote-context` | Escopo da oportunidade e capacidade `commercial.calculator` |
+| `POST /api/v1/commercial/proposals`, quando recebe uma oportunidade | Escopo comercial de usuário e organização, permissões de calculadora, proposta e Growth, cliente correspondente à oportunidade |
+| Agenda e notificações | Lembretes do Growth visíveis ao próprio usuário. Criação e alteração desse tipo de vínculo passam pelas ações do Growth |
+
+## Inventário anterior
+
 169 rotas dos roteadores Express, mais 2 aliases HTTP registrados diretamente no app. O middleware de autenticação da biblioteca é montado em /api/auth e os fluxos usados pela fixture aparecem separadamente. Rotas HEAD implícitas do Express não são entradas independentes.
 
 **Evidência local:** 171/171 rotas com teste direto; 169 com negativa executada, 79 com positiva executada, 895 asserções HTTP nas rotas inventariadas. [Recibo reproduzível](ABELHA-EVIDENCIA-ACESSO.json), hash do escopo-fonte `5be976c9c4bfe8a834f9b12674295fc199d842bb059e4d9108617bea4e4db4f6`.

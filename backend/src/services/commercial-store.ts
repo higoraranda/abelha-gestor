@@ -28,7 +28,7 @@ const taskColumns = 't.id, t.title, t.description, t.status, t.due_date, t.prior
 const scopeParams = ({ org, user }: CommercialScope) => [org, user]
 
 export async function quoteDraft(db: Database, scope: CommercialScope, id: string, lock = false) {
-  const [row] = await db.query('SELECT ' + quoteColumns + ' FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3 AND commercial IS NOT NULL' + (lock ? ' FOR UPDATE' : ''), [...scopeParams(scope), id])
+  const [row] = await db.query('SELECT ' + quoteColumns + ", to_jsonb(quote_proposals)->>'opportunity_id' AS opportunity_id FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3 AND commercial IS NOT NULL" + (lock ? ' FOR UPDATE' : ''), [...scopeParams(scope), id])
   if (!row) throw new InputError('Orçamento não encontrado nesta conta.', 404)
   return row
 }

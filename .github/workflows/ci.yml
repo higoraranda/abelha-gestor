@@ -3,7 +3,7 @@ name: Abelha validation
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, codex/growth-hml]
     paths: ["backend/**", "frontend/**", ".github/workflows/ci.yml"]
   pull_request:
     paths: ["backend/**", "frontend/**", ".github/workflows/ci.yml"]

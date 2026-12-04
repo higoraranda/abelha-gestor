@@ -18,7 +18,7 @@ const rules={
  'platform-admin':['/api/v1/platform-admin','Abelha Admin','createPlatformAdminRouter'],
  'personal-finance':['/api/v1/personal','Finanças pessoais, assinaturas e revisão'],
  'personal-prices':['/api/v1/personal','Monitoramento de preços'],prospecting:['/api/v1/prospecting','Prospecção e Templates legado','createProspectingRouter'],
- 'lead-intelligence':['/api/v1/prospecting','Busca Lead'],
+ 'lead-intelligence':['/api/v1/prospecting','Busca Lead'],growth:['/api/v1/prospecting','Abelha Growth'],
  'quote-models':['/api/v1/quote-models','Calculadora e propostas','createQuoteModelsRouter'],reminders:['/api/v1/reminders','Agenda e lembretes'],
  saas:['/api/v1/saas','Planos e permissões','createSaasRouter'],
  webhooks:['/webhooks','Webhook Evolution'],
@@ -62,6 +62,7 @@ function policy(name,route,method){
  if(name==='member-modules')return [route==='/me'||route==='/me/preferences'?'member':'ownerIssuer']
  if(name==='saas')return ['saasAccess']
  if(name==='platform-admin')return ['platformAdmin']
+ if(name==='growth')return ['prospectingPremium']
  if(name==='lead-intelligence')return ['prospectingPremium']
  if(name==='quote-models')return route.startsWith('/proposals')?['personalOwner']:['module','Calculadora']
  if(name==='commercial')return [route.startsWith('/public/')?'commercialLink':route==='/access'?'commercialAccess':'commercialOwner']

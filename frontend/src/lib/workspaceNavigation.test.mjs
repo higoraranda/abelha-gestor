@@ -24,13 +24,13 @@ const { default: AppSidebar } = load('../components/layout/AppSidebar.tsx', {
   '@/components/ui/ThemeToggle': { __esModule: true, default: () => createElement('button', { type: 'button' }, 'Ativar tema claro') },
 })
 const noop = () => {}
-const render = (space, activeView, commercialEnabled = false, onAdmin) => renderToStaticMarkup(createElement(AppSidebar, {
-  space, activeView, commercialEnabled, pendingReminders: 2, onChange: noop, onSpace: noop,
+const render = (space, activeView, commercialEnabled = false, onAdmin, growthEnabled = false) => renderToStaticMarkup(createElement(AppSidebar, {
+  space, activeView, commercialEnabled, growthEnabled, pendingReminders: 2, onChange: noop, onSpace: noop,
   onSearch: noop, onNotifications: noop, onExport: noop, onCreate: noop, onLogout: noop, onAdmin,
 }))
 
 test('CRM puts every section and its active deliveries button in the left sidebar', () => {
-  const html = render('crm', 'deliveries', true)
+  const html = render('crm', 'deliveries', true, undefined, true)
   assert.match(html, /<aside\b[\s\S]+<\/aside>$/)
   assert.match(html, /<nav[^>]+aria-label="Navegação principal"/)
   for (const { label } of navigation.NAVIGATION) assert.ok(html.includes(`>${label}</span>`), label)
@@ -45,6 +45,12 @@ test('CRM puts every section and its active deliveries button in the left sideba
 test('commercial proposal navigation requires the enabled capability', () => {
   assert.doesNotMatch(render('crm', 'overview'), />Propostas<\/span>/)
   assert.match(render('crm', 'proposals', true), /aria-current="page"[^>]*>.*?<span>Propostas<\/span>/)
+})
+
+test('Growth navigation requires the enabled capability and stays in CRM', () => {
+  assert.doesNotMatch(render('crm', 'overview'), />Growth<\/span>/)
+  assert.match(render('crm', 'growth', false, undefined, true), /aria-current="page"[^>]*>.*?<span>Growth<\/span>/)
+  assert.doesNotMatch(render('personal', 'personal-projects', false, undefined, true), />Growth<\/span>/)
 })
 
 test('the platform administration entry requires a server-authorized navigation callback', () => {
