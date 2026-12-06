@@ -15,7 +15,7 @@ export function createSaasRouter(database: Database = postgresDatabase(db), auth
     const actor = req.user
     const access = await resolveSaasAccess(database,actor,settings.organizationIds)
     const [history] = actor.role === 'owner' ? await database.query(`
-      SELECT EXISTS(SELECT 1 FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND commercial IS NOT NULL) AS exists
+      SELECT EXISTS(SELECT 1 FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND commercial IS NOT NULL AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL) AS exists
     `,[actor.organizationId,actor.userId]) : []
     res.set('Cache-Control','no-store').json({...access,commercialHistory:history?.exists === true})
   }))

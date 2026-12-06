@@ -15,6 +15,7 @@ import { sendPendingPush, weeklyReview, automationTick } from './personal-automa
 import vm from 'node:vm'
 import { spawn } from 'node:child_process'
 import {homologationFixture} from '../integration/homologation-fixture'
+import { businessDay } from './crm'
 
 function workflowNode(key:string,name:string,json:any,extra:Record<string,unknown>={}) {
   const prefixes:Record<string,string>={'leads-capture':'CAPTURA','leads-search':'BUSCA','project-sync':'PROJETOS','price-monitor':'PREÇOS'}
@@ -98,6 +99,25 @@ test('Personal API isolates users, validates mutations and keeps reports pending
     await request('/finance/entries','POST',{cycle_id:cycle.body.id,recorded_on:'2026-01-04',amount:1250})
     assert.equal((await request('/notifications')).body.some((item:any)=>item.title==='Fatura acima do orçamento'),true,'An explicit zero budget must alert on a positive invoice')
     assert.equal((await request('/finance/entries','POST',{cycle_id:cycle.body.id,recorded_on:'2026-01-04',amount:1250},other)).status,404)
+    const today = businessDay()
+    const current = await request('/finance/cycles','POST',{name:'Ciclo diário',starts_on:today,closes_on:today})
+    await database.query("INSERT INTO personal_notifications(organization_id,user_id,event_key,title,detail,url) VALUES($1,$2,$3,'Lembrete diário sintético','','/')",[org,user,'invoice-reminder:'+today])
+    const hasReminder = async () => (await request('/notifications')).body.some((item:any)=>item.title==='Lembrete diário sintético')
+    await request('/preferences','PATCH',{morning_time:'00:00',weekly_time:'18:00'})
+    assert.equal((await request('/finance/reminder')).body.due,true)
+    assert.equal(await hasReminder(),true)
+    assert.equal((await request('/finance/entries','POST',{cycle_id:current.body.id,recorded_on:today,amount:-1})).status,400)
+    assert.equal(await hasReminder(),true)
+    assert.equal((await request('/finance/entries','POST',{cycle_id:cycle.body.id,recorded_on:'2026-01-04',amount:1100})).status,201)
+    assert.equal((await request('/finance/reminder')).body.due,true)
+    const duplicate = await Promise.all([42,43].map(amount=>request('/finance/entries','POST',{cycle_id:current.body.id,recorded_on:today,amount})))
+    assert.deepEqual(duplicate.map(result=>result.status),[201,201])
+    assert.equal(duplicate[0].body.id,duplicate[1].body.id)
+    assert.equal(await hasReminder(),false)
+    assert.equal((await request('/finance/reminder')).body.due,false)
+    await request('/preferences','PATCH',{morning_time:'00:00',weekly_time:null},other)
+    assert.equal((await request('/finance/reminder','GET',undefined,other)).body.due,true)
+    await request('/preferences','PATCH',{morning_time:'08:30',weekly_time:'18:00'})
     const subscription=await request('/subscriptions','POST',{name:'Serviço sintético',amount:20,frequency:'monthly',scope:'personal',due_on:'2026-01-31'});assert.equal(subscription.status,201)
     assert.equal((await request('/subscriptions')).body.payments.length,0)
     const payment=await request('/subscriptions/'+subscription.body.id+'/payments','POST',{due_on:'2026-01-31',paid_on:'2026-01-31'});assert.equal(payment.status,201,JSON.stringify(payment.body))

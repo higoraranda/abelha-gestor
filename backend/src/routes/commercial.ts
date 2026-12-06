@@ -1,6 +1,7 @@
 import express, { Router, type ErrorRequestHandler, type Request, type RequestHandler } from 'express'
 import { db } from '../db'
 import { authMiddleware } from '../middleware/auth'
+import { betaRouteAccess } from '../middleware/beta-access'
 import { mutationGuard } from '../middleware/mutation-guard'
 import { InputError, uuid } from '../services/personal'
 import { postgresDatabase, type Database } from '../services/platform-db'
@@ -9,7 +10,7 @@ import { growthAccess, growthOpportunity } from './growth'
 import { bounded, draftFields, integer, object, parseDraft, pdfEvidence, projectPrompt, publicToken, sha, unavailable, validPublicToken } from '../services/commercial'
 import {
   acceptedVersion, clientName, commercialLinkConfigured, commercialSettings, contractForVersion, contractedProject,
-  createContractDraft, createContractedProject, draftValues, fromStoredDraft, publicContract, publish, publicVersion,
+  changeProposalDisposition, createContractDraft, createContractedProject, draftValues, fromStoredDraft, publicContract, publish, publicVersion,
   listCommercialProposals, quoteColumns, quoteDetails, quoteDraft, quoteVersion, recordEvent, safeVersion, type CommercialScope,
 } from '../services/commercial-store'
 import { endpoint } from './personal'
@@ -69,17 +70,17 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const body = object(req.body, ['token'])
     const token = tokenFrom(body.token)
     const result = await database.transaction(async tx => {
-      const { scope, proposalId, version } = await publicVersion(tx, token, settings)
-      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role:'owner' }, settings.organizationIds)
-      if (!access.features[proposals]?.available) throw unavailable()
-      const canDecide = access.features[proposals].allowed
+      const { scope, role, proposalId, version } = await publicVersion(tx, token, settings)
+      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role }, settings.organizationIds)
+      if (!access.features[proposals]?.available || (access.betaTester && !access.features[proposals]?.allowed)) throw unavailable()
       const canAcknowledge = Boolean(access.features[contracts]?.allowed)
+      const canDecide = access.features[proposals].allowed && (!access.betaTester || canAcknowledge)
       if (canDecide && !version.viewed_at) {
         await tx.query('UPDATE commercial_proposal_versions SET viewed_at=now() WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org, scope.user, version.id])
         await recordEvent(tx, scope, version.id, 'viewed')
       }
       return { canDecide, canAcknowledge, version: safeVersion(await quoteVersion(tx, scope, proposalId, version.id)),
-        contract: version.decision === 'accepted' && access.features[contracts]?.available
+        contract: version.decision === 'accepted' && access.features[contracts]?.available && (!access.betaTester || canAcknowledge)
           ? publicContract(await contractForVersion(tx, scope, version.id)) : null }
     })
     res.json(result)
@@ -95,9 +96,9 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
       ? { representativeName: bounded(body.representativeName, 140, 'Nome do representante') }
       : { reason: body.reason === undefined ? '' : bounded(body.reason, 1500, 'Motivo', false) }
     const result = await database.transaction(async tx => {
-      const { scope, proposalId, version } = await publicVersion(tx, token, settings, versionId)
-      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role:'owner' }, settings.organizationIds)
-      if (!access.features[proposals]?.allowed) throw unavailable()
+      const { scope, role, proposalId, version } = await publicVersion(tx, token, settings, versionId)
+      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role }, settings.organizationIds)
+      if (!access.features[proposals]?.allowed || (access.betaTester && !access.features[contracts]?.allowed)) throw unavailable()
       if (version.decision !== state) {
         if (version.decision !== 'published') throw new InputError('Esta versão já possui uma decisão comercial.', 409)
         if (accepted && await acceptedVersion(tx, scope, proposalId)) throw new InputError('A contratação já possui proposta aceita.', 409)
@@ -107,7 +108,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
         await recordEvent(tx, scope, versionId, state, details)
       }
       return { version: safeVersion(await quoteVersion(tx, scope, proposalId, versionId)),
-        contract: access.features[contracts]?.available ? publicContract(await contractForVersion(tx, scope, versionId)) : null }
+        contract: access.features[contracts]?.available && (!access.betaTester || access.features[contracts]?.allowed) ? publicContract(await contractForVersion(tx, scope, versionId)) : null }
     })
     res.json(result)
   }))
@@ -117,9 +118,9 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     if (body.confirmed !== true) throw new InputError('Confirme a leitura e o aceite eletrônico do documento.')
     const representativeName = bounded(body.representativeName, 140, 'Nome do representante')
     const result = await database.transaction(async tx => {
-      const { scope, version } = await publicVersion(tx, token, settings, versionId)
-      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role:'owner' }, settings.organizationIds)
-      if (!access.features[proposals]?.available || !access.features[contracts]?.allowed) throw unavailable()
+      const { scope, role, version } = await publicVersion(tx, token, settings, versionId)
+      const access = await resolveSaasAccess(tx, { organizationId:scope.org,userId:scope.user,role }, settings.organizationIds)
+      if (!access.features[proposals]?.available || (access.betaTester && !access.features[proposals]?.allowed) || !access.features[contracts]?.allowed) throw unavailable()
       if (version.decision !== 'accepted') throw unavailable()
       const row = await contractForVersion(tx, scope, version.id)
       if (!row || row.version !== contractVersion || row.status === 'draft') throw unavailable()
@@ -135,11 +136,12 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
   publicRouter.use((_req, res) => { res.status(404).json({ error: unavailable().message }) })
   router.use('/public', publicRouter)
 
-  router.use(authenticate, mutationGuard)
+  router.use(authenticate, mutationGuard, betaRouteAccess('commercial',database))
   async function authorize(db: Database, req: Request, keys: string[]): Promise<Record<string,FeatureAccess>> {
-    if (req.user?.role !== 'owner') throw closed()
+    if (!req.user || (req.user.role !== 'owner' && !req.user.betaTester)) throw closed()
     const access = await resolveSaasAccess(db, req.user, settings.organizationIds)
     if (!access.features[proposals] || access.features[proposals].source === 'account') throw closed()
+    if (req.user.betaTester && (!access.betaTester || !access.features[proposals].allowed || !access.features[contracts]?.allowed)) throw closed()
     if (keys.some(key => !access.features[key]?.allowed)) throw closed()
     if (keys.includes(proposals) && !commercialLinkConfigured(settings) && /\/(publish|link|sent)\/?$/.test(req.path)) {
       throw new InputError('Links comerciais temporariamente indisponíveis.',503)
@@ -154,7 +156,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     res.json({ enabled: Boolean(commercialLinkConfigured(settings) && access && access.features[proposals]?.allowed) })
   }))
   router.use((req, res, next) => {
-    if (req.user?.role !== 'owner') { res.status(403).json({ error: closed().message }); return }
+    if (req.user?.role !== 'owner' && !req.user?.betaTester) { res.status(403).json({ error: closed().message }); return }
     if (['GET','HEAD'].includes(req.method)) { next(); return }
     void authorize(database, req, mutationFeatures(req.path)).then(() => {
       if (req.method === 'POST' && /^\/proposals\/[^/]+\/contract\/formalize\/?$/.test(req.path)) evidenceJson(req, res, next)
@@ -164,7 +166,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     })
   })
   router.get('/proposals', endpoint(async (req, res) => {
-    res.json(await listCommercialProposals(database, userScope(req)))
+    res.json(await listCommercialProposals(database, userScope(req), req.query.archived === 'true'))
   }))
   router.post('/proposals', endpoint(async (req, res) => {
     const scope = userScope(req)
@@ -172,6 +174,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
       const { draftKey, opportunityId, ...payload } = object(req.body, [...draftFields, 'draftKey', 'opportunityId'])
       const parsed = parseDraft(payload)
       const key = draftKey === undefined ? null : uuid(draftKey)
+      if (req.user?.betaTester && opportunityId !== undefined) throw closed()
       const opportunity = opportunityId === undefined ? null : await growthOpportunity(tx, await growthAccess(tx,req.user), uuid(opportunityId), true)
       if (opportunity && (opportunity.client_id !== parsed.clientId || ['won','lost'].includes(opportunity.stage))) {
         throw new InputError('Confira o cliente e a etapa da oportunidade antes de criar a proposta.',409)
@@ -179,7 +182,8 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
       const values = draftValues(parsed, await clientName(tx, scope.org, parsed.clientId))
       const [created] = await tx.query('INSERT INTO quote_proposals(organization_id,user_id,client_id,client_name,title,briefing,model,quantities,quote,terms,commercial,presentation,proposal_text,draft_key,updated_at) ' +
         'VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb,$9::text::jsonb,$10,$11::text::jsonb,$12::text::jsonb,$13,$14,now()) ON CONFLICT(organization_id,user_id,draft_key) DO NOTHING RETURNING ' + quoteColumns, [scope.org, scope.user, ...values, key])
-      const [existing] = created ? [created] : await tx.query('SELECT ' + quoteColumns + ' FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND draft_key=$3', [scope.org, scope.user, key])
+      const [existing] = created ? [created] : await tx.query('SELECT ' + quoteColumns + " FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND draft_key=$3 AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL", [scope.org, scope.user, key])
+      if (!existing) throw new InputError('Este rascunho foi excluído. Crie uma nova proposta.',409)
       if (opportunity) {
         if (created) await tx.query('UPDATE quote_proposals SET opportunity_id=$4 WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org,scope.user,created.id,opportunity.id])
         else {
@@ -191,6 +195,15 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     })
     res.status(result.created ? 201 : 200).json({ ...result.row, replayed: !result.created })
   }))
+  for (const action of ['delete','archive'] as const) {
+    const handler = endpoint(async (req,res) => {
+      object(req.body ?? {}, [])
+      await write(req, [proposals], tx => changeProposalDisposition(tx,userScope(req),uuid(req.params.id),action))
+      res.json({ ok:true })
+    })
+    if (action === 'delete') router.delete('/proposals/:id',handler)
+    else router.post('/proposals/:id/archive',handler)
+  }
   router.get('/proposals/:id', endpoint(async (req, res) => {
     const scope = userScope(req)
     res.json(await quoteDetails(database, scope, await quoteDraft(database, scope, uuid(req.params.id))))

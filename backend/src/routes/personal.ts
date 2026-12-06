@@ -11,6 +11,8 @@ import { registerPersonalPrices } from './personal-prices'
 import { weeklyReview } from '../services/personal-automation'
 import { pipelineMove, pipelineLinks, stageLabel, type PipelineStage } from '../services/project-pipeline'
 import { memberModuleAllowed, moduleForMemberRoute } from '../services/member-modules'
+import { betaRouteAccess } from '../middleware/beta-access'
+import { invoiceNoticePending } from '../services/invoice-reminder'
 
 export type Scope={org:string;user:string}
 export function endpoint(handler:(req:Request,res:Response)=>Promise<unknown>):RequestHandler {
@@ -35,9 +37,13 @@ export { mutationGuard } from '../middleware/mutation-guard'
 export async function notice(sql:Database,owner:Scope,key:string,title:string,detail:string,url:string) {
   await sql.query('INSERT INTO personal_notifications(organization_id,user_id,event_key,title,detail,url) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(organization_id,user_id,event_key) DO NOTHING',[owner.org,owner.user,key,title,detail,safePersonalUrl(url)])
 }
+function personalNoticeAccess(firstParam: number) {
+  return `(($${firstParam}::boolean AND (event_key LIKE 'invoice-reminder:%' OR event_key LIKE 'budget:%'))
+    OR ($${firstParam+1}::boolean AND event_key LIKE 'subscription:%'))`
+}
 export function createPersonalRouter(sql:Database=postgresDatabase(db),middleware:RequestHandler[]=[authMiddleware,tenantMiddleware]) {
-  const router=Router(); router.use(...middleware,mutationGuard,(req,res,next)=>{
-    if(req.user?.role!=='member')return next()
+  const router=Router(); router.use(...middleware,mutationGuard,betaRouteAccess('personal',sql),(req,res,next)=>{
+    if(req.user?.role!=='member'||req.user.betaTester)return next()
     const module=moduleForMemberRoute(req.method,req.path,req.body)
     if(!module){res.status(403).json({error:'Recurso não disponível nesta conta.'});return}
     void memberModuleAllowed(sql,req.user,module).then(allowed=>{
@@ -52,7 +58,7 @@ export function createPersonalRouter(sql:Database=postgresDatabase(db),middlewar
   }))
   router.patch('/preferences',endpoint(async(req,res)=>{
     const {org,user}=scope(res);const time=(v:unknown)=>{if(v===null||v==='')return null;if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw new InputError('Horário inválido.');return v}
-    const rows=await sql.query('INSERT INTO personal_preferences(organization_id,user_id,morning_time,weekly_time) VALUES($1,$2,$3,$4) ON CONFLICT(organization_id,user_id) DO UPDATE SET morning_time=excluded.morning_time,weekly_time=excluded.weekly_time RETURNING morning_time,weekly_time,timezone',[org,user,time(req.body.morning_time),time(req.body.weekly_time)]);res.json(rows[0])
+    const rows=await sql.query('INSERT INTO personal_preferences(organization_id,user_id,morning_time,weekly_time) VALUES($1,$2,$3,$4) ON CONFLICT(organization_id,user_id) DO UPDATE SET morning_time=excluded.morning_time,weekly_time=excluded.weekly_time RETURNING morning_time,weekly_time,timezone',[org,user,time(req.body.morning_time),req.user?.betaTester?null:time(req.body.weekly_time)]);res.json(rows[0])
   }))
   router.post('/push-subscriptions',endpoint(async(req,res)=>{
     if(!process.env.VAPID_PUBLIC_KEY||!process.env.VAPID_PRIVATE_KEY||!process.env.VAPID_SUBJECT)throw new InputError('Notificações push aguardam configuração do servidor.',503)
@@ -64,16 +70,26 @@ export function createPersonalRouter(sql:Database=postgresDatabase(db),middlewar
   router.delete('/push-subscriptions',endpoint(async(req,res)=>{
     const {org,user}=scope(res);await sql.query('DELETE FROM push_subscriptions WHERE organization_id=$1 AND user_id=$2 AND endpoint_hash=$3',[org,user,hash(text(req.body.endpoint,4096))]);res.status(204).end()
   }))
-  router.get('/notifications',endpoint(async(_req,res)=>{const {org,user}=scope(res);res.json(await sql.query('SELECT id,title,detail,url,read_at,created_at FROM personal_notifications WHERE organization_id=$1 AND user_id=$2 AND NOT dismissed ORDER BY created_at DESC LIMIT 100',[org,user]))}))
+  router.get('/notifications',endpoint(async(_req,res)=>{
+    const {org,user}=scope(res)
+    const permissions=res.locals.betaNoticePermissions as [boolean,boolean]|undefined
+    const filter=permissions?' AND '+personalNoticeAccess(3):''
+    res.json(await sql.query('SELECT id,title,detail,url,read_at,created_at FROM personal_notifications n WHERE organization_id=$1 AND user_id=$2 AND NOT dismissed AND '+invoiceNoticePending+filter+' ORDER BY created_at DESC LIMIT 100',[org,user,...permissions??[]]))
+  }))
   router.patch('/notifications/:id',endpoint(async(req,res)=>{
     const {org,user}=scope(res);if(typeof req.body.read!=='boolean'&&typeof req.body.dismissed!=='boolean')throw new InputError('Informe a ação do aviso.')
-    const [row]=await sql.query('UPDATE personal_notifications SET read_at=CASE WHEN $4::boolean IS NULL THEN read_at WHEN $4 THEN now() ELSE NULL END,dismissed=COALESCE($5::boolean,dismissed) WHERE organization_id=$1 AND user_id=$2 AND id=$3 RETURNING id',[org,user,uuid(req.params.id),req.body.read??null,req.body.dismissed??null]);if(!row)throw new InputError('Aviso não encontrado.',404);res.json(row)
+    const permissions=res.locals.betaNoticePermissions as [boolean,boolean]|undefined
+    const filter=permissions?' AND '+personalNoticeAccess(6):''
+    const [row]=await sql.query('UPDATE personal_notifications SET read_at=CASE WHEN $4::boolean IS NULL THEN read_at WHEN $4 THEN now() ELSE NULL END,dismissed=COALESCE($5::boolean,dismissed) WHERE organization_id=$1 AND user_id=$2 AND id=$3'+filter+' RETURNING id',[org,user,uuid(req.params.id),req.body.read??null,req.body.dismissed??null,...permissions??[]])
+    if(!row)throw new InputError('Aviso não encontrado.',404)
+    res.json(row)
   }))
   router.get('/projects',endpoint(async(_req,res)=>{
     const {org,user}=scope(res);res.json(await sql.query(`SELECT p.*,count(m.id)::int AS milestone_count,count(m.id) FILTER(WHERE m.completed_at IS NOT NULL)::int AS completed_count,(SELECT title FROM personal_milestones current_stage WHERE current_stage.organization_id=p.organization_id AND current_stage.user_id=p.user_id AND current_stage.project_id=p.id AND current_stage.completed_at IS NULL ORDER BY current_stage.position,current_stage.id LIMIT 1) AS current_milestone,(SELECT kind FROM personal_project_updates u WHERE u.organization_id=p.organization_id AND u.user_id=p.user_id AND u.project_id=p.id ORDER BY u.created_at DESC,u.id DESC LIMIT 1) AS latest_update_kind FROM personal_projects p LEFT JOIN personal_milestones m ON m.project_id=p.id AND m.organization_id=p.organization_id AND m.user_id=p.user_id WHERE p.organization_id=$1 AND p.user_id=$2 GROUP BY p.id ORDER BY p.updated_at DESC LIMIT 100`,[org,user]))
   }))
   router.post('/projects',endpoint(async(req,res)=>{
     const {org,user}=scope(res);const b=req.body
+    if(req.user?.betaTester && (b.repository || (b.main_branch && b.main_branch!=='main')))throw new InputError('Integrações de desenvolvimento não estão disponíveis nesta conta.',403)
     const [row]=await sql.query('INSERT INTO personal_projects(organization_id,user_id,name,description,repository,main_branch,next_step) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[org,user,text(b.name),text(b.description??'',10000,true),b.repository?githubRepo(b.repository):null,text(b.main_branch||'main'),text(b.next_step??'',2000,true)]);res.status(201).json(row)
   }))
   router.get('/projects/:id',endpoint(async(req,res)=>{
@@ -145,9 +161,9 @@ export function createPersonalRouter(sql:Database=postgresDatabase(db),middlewar
     if(req.body.reviewed!==true)throw new InputError('Revise as evidências e os critérios antes de concluir.')
     const result=await sql.transaction(async tx=>{
       const [project]=await tx.query('SELECT id FROM personal_projects WHERE organization_id=$1 AND user_id=$2 AND id=$3 FOR UPDATE',[org,user,uuid(req.params.id)]);if(!project)throw new InputError('Projeto não encontrado.',404)
-      const [update]=await tx.query("SELECT * FROM personal_project_updates WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND id=$4 AND kind='report'",[org,user,project.id,uuid(req.body.report_id)]);if(!update)throw new InputError('Relatório não encontrado neste projeto.',404)
-      const [milestone]=await tx.query('UPDATE personal_milestones SET completed_at=COALESCE(completed_at,now()),evidence=COALESCE(evidence,$5::text::jsonb) WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND id=$4 RETURNING *',[org,user,project.id,uuid(req.params.milestone),JSON.stringify({report_id:update.id,commit:update.report.commit,reviewed_by:user,method:'human_review'})]);if(!milestone)throw new InputError('Marco não encontrado.',404)
-      await tx.query('UPDATE personal_project_updates SET reviewed_at=COALESCE(reviewed_at,now()) WHERE organization_id=$1 AND user_id=$2 AND id=$3',[org,user,update.id])
+      const [update]=req.user?.betaTester?[]:await tx.query("SELECT * FROM personal_project_updates WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND id=$4 AND kind='report'",[org,user,project.id,uuid(req.body.report_id)]);if(!update&&!req.user?.betaTester)throw new InputError('Relatório não encontrado neste projeto.',404)
+      const [milestone]=await tx.query('UPDATE personal_milestones SET completed_at=COALESCE(completed_at,now()),evidence=COALESCE(evidence,$5::text::jsonb) WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND id=$4 RETURNING *',[org,user,project.id,uuid(req.params.milestone),JSON.stringify(update?{report_id:update.id,commit:update.report.commit,reviewed_by:user,method:'human_review'}:{reviewed_by:user,method:'manual_review'})]);if(!milestone)throw new InputError('Marco não encontrado.',404)
+      if(update)await tx.query('UPDATE personal_project_updates SET reviewed_at=COALESCE(reviewed_at,now()) WHERE organization_id=$1 AND user_id=$2 AND id=$3',[org,user,update.id])
       await tx.query("INSERT INTO personal_project_updates(organization_id,user_id,project_id,event_key,kind,summary) VALUES($1,$2,$3,$4,'milestone',$5) ON CONFLICT DO NOTHING",[org,user,project.id,'milestone:'+milestone.id,'Marco revisado: '+milestone.title])
       await tx.query('UPDATE personal_projects SET updated_at=now() WHERE organization_id=$1 AND user_id=$2 AND id=$3',[org,user,project.id]);return milestone
     });res.json(result)

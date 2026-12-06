@@ -148,6 +148,7 @@ const activity = `
     SELECT max(v.sent_at) AS sent_at FROM quote_proposals p JOIN commercial_proposal_versions v
     ON (v.organization_id,v.user_id,v.proposal_id)=(p.organization_id,p.user_id,p.id)
     WHERE (p.organization_id,p.user_id,p.opportunity_id)=(o.organization_id,$2,o.id)
+    AND to_jsonb(p)->>'deleted_at' IS NULL AND to_jsonb(p)->>'archived_at' IS NULL
     AND v.status='published' AND v.revoked_at IS NULL AND v.expires_at>now()
   ) proposed ON true
   WHERE o.organization_id=$1`
@@ -171,6 +172,7 @@ async function metrics(db: Database, scope: Scope, from: string, to: string) {
       UNION ALL SELECT p.opportunity_id,'proposal',v.sent_at FROM quote_proposals p JOIN commercial_proposal_versions v
         ON (p.organization_id,p.user_id,p.id)=(v.organization_id,v.user_id,v.proposal_id)
         WHERE p.organization_id=$1 AND p.user_id=$2 AND p.opportunity_id IS NOT NULL AND v.sent_at IS NOT NULL
+          AND to_jsonb(p)->>'deleted_at' IS NULL
     )
     SELECT a.opportunity_id,array_agg(DISTINCT a.kind) AS kinds, t.data->>'niche' AS niche,
       COALESCE(NULLIF(g.commercial_service,''),t.data->>'service') AS service,g.strategy
@@ -272,7 +274,9 @@ export function registerGrowth(router: Router, db: Database) {
       LEFT JOIN LATERAL (SELECT status,expires_at,revoked_at FROM commercial_proposal_versions v
         WHERE (v.organization_id,v.user_id,v.proposal_id)=(p.organization_id,p.user_id,p.id)
         ORDER BY (v.status='accepted') DESC,v.number DESC LIMIT 1) v ON true
-      WHERE p.organization_id=$1 AND p.user_id=$2 AND p.opportunity_id=$3 ORDER BY p.created_at DESC LIMIT 50`, [...scoped(scope),row.id])
+      WHERE p.organization_id=$1 AND p.user_id=$2 AND p.opportunity_id=$3
+        AND to_jsonb(p)->>'deleted_at' IS NULL AND to_jsonb(p)->>'archived_at' IS NULL
+      ORDER BY p.created_at DESC LIMIT 50`, [...scoped(scope),row.id])
     const { lead, ...visible } = row
     const { features } = scope
     res.json({ ...visible, sequence:features[sequences]?.allowed?visible.sequence:null, events:events.filter(event =>
@@ -389,8 +393,9 @@ export function registerGrowth(router: Router, db: Database) {
             const [contact] = ['follow_up','resume'].includes(purpose) ? await tx.query(`SELECT kind FROM growth_events
               WHERE organization_id=$1 AND user_id=$2 AND opportunity_id=$3 AND kind IN ('sent','meeting','reply')
               ORDER BY at DESC,id DESC LIMIT 1`,params) : []
-            const [proposal] = purpose === 'proposal' ? await tx.query(`SELECT title FROM quote_proposals
+            const [proposal] = purpose === 'proposal' ? await tx.query(`SELECT title FROM quote_proposals p
               WHERE organization_id=$1 AND user_id=$2 AND opportunity_id=$3 AND ($4::uuid IS NULL OR id=$4)
+              AND to_jsonb(p)->>'deleted_at' IS NULL AND to_jsonb(p)->>'archived_at' IS NULL
               ORDER BY created_at DESC,id DESC LIMIT 1`,[...params,input.proposalId ? uuid(input.proposalId) : null]) : []
             const result = draftApproach(name,service,lead,required(input.tone,tones),{
               purpose, contact:contact?.kind ?? null, proposal:proposal?.title ?? null,

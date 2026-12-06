@@ -18,7 +18,7 @@ const AdminPage = lazy(() => import('./pages/admin/AdminPage'))
 
 function AccountWorkspace() {
   const user=useAuthStore(state=>state.user)
-  return <AreaContent key={user?.id} fullscreen>{user?.role==='member'?<MemberHome/>:<AppPage/>}</AreaContent>
+  return <AreaContent key={user?.id} fullscreen>{user?.role==='member'&&!user.betaTester?<MemberHome/>:<AppPage/>}</AreaContent>
 }
 
 function AppStartup() {

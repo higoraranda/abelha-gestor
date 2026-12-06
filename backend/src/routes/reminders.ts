@@ -1,13 +1,21 @@
 import { Router } from "express"
-import { ownerAuthMiddleware } from "../middleware/auth"
+import { ownerOrBeta } from "../middleware/beta-access"
 import { tenantMiddleware } from "../middleware/tenant"
 import { mutationGuard } from '../middleware/mutation-guard'
 import { db } from "../db/index"
 import { growthAgendaUser } from './growth'
 import { postgresDatabase } from '../services/platform-db'
+import { InputError, uuid } from '../services/personal'
 
 const router = Router()
-router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
+router.use(ownerOrBeta('agenda'), tenantMiddleware, mutationGuard)
+
+async function checkBetaLink(organization: string, type: unknown, target: unknown) {
+  if (type == null && target == null) return
+  if (type !== 'client') throw new InputError('Escolha um cliente da sua carteira.',400)
+  const [client] = await db`SELECT id FROM clients WHERE organization_id=${organization} AND id=${uuid(target)}`
+  if (!client) throw new InputError('Cliente não encontrado nesta carteira.',404)
+}
 
 function mapReminder(r: Record<string, unknown>) {
   return {
@@ -58,6 +66,7 @@ router.post("/", async (req, res) => {
   if (linked_type === 'growth') return res.status(400).json({ error: 'Crie o acompanhamento pela oportunidade do Growth.' })
 
   try {
+    if (req.user?.betaTester) await checkBetaLink(orgId,linked_type,linked_id)
     const [r] = await db`
       INSERT INTO reminders (organization_id, title, description, due_at, linked_type, linked_id)
       VALUES (${orgId}, ${title.trim()}, ${description || null}, ${due_at}, ${linked_type || null}, ${linked_id || null})
@@ -65,6 +74,7 @@ router.post("/", async (req, res) => {
     `
     res.status(201).json(mapReminder(r))
   } catch (err) {
+    if (err instanceof InputError) return res.status(err.status).json({error:err.message})
     console.error("[reminders] POST /", err)
     res.status(500).json({ error: "Erro interno" })
   }
@@ -77,7 +87,7 @@ router.patch("/:id", async (req, res) => {
 
   try {
     const [existing] = await db`
-      SELECT id FROM reminders WHERE id = ${id} AND organization_id = ${orgId} AND linked_type IS DISTINCT FROM 'growth'
+      SELECT id,linked_type,linked_id FROM reminders WHERE id = ${id} AND organization_id = ${orgId} AND linked_type IS DISTINCT FROM 'growth'
     `
     if (!existing) return res.status(404).json({ error: "Lembrete não encontrado" })
     if (req.body.linked_type === 'growth') return res.status(400).json({ error: 'Vincule o acompanhamento pela oportunidade do Growth.' })
@@ -91,6 +101,10 @@ router.patch("/:id", async (req, res) => {
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: "Nenhum campo para atualizar" })
     }
+    if (req.user?.betaTester && (Object.hasOwn(updates,'linked_type') || Object.hasOwn(updates,'linked_id'))) {
+      await checkBetaLink(orgId,Object.hasOwn(updates,'linked_type')?updates.linked_type:existing.linked_type,
+        Object.hasOwn(updates,'linked_id')?updates.linked_id:existing.linked_id)
+    }
 
     const [r] = await db`
       UPDATE reminders SET ${db(updates)}
@@ -99,6 +113,7 @@ router.patch("/:id", async (req, res) => {
     `
     res.json(mapReminder(r))
   } catch (err) {
+    if (err instanceof InputError) return res.status(err.status).json({error:err.message})
     console.error("[reminders] PATCH /:id", err)
     res.status(500).json({ error: "Erro interno" })
   }

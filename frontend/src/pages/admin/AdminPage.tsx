@@ -2,6 +2,7 @@ import { Activity, ArrowLeft, Building2, LayoutDashboard, Package, SlidersHorizo
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
+import AccountInvites from '@/components/personal/AccountInvites'
 import ThemeToggle from '@/components/ui/ThemeToggle'
 import { useRemote } from '@/hooks/useRemote'
 import { useSaasAccess } from '@/hooks/useSaasAccess'
@@ -43,7 +44,7 @@ function AdminWorkspace() {
   else if ((needsPlans && !plans.data) || (needsCatalog && !catalog.data)) content = <LoadingState/>
   else if (section.id === 'organizations') content = org ?
     <OrganizationDetail id={org} plans={plans.data ?? []} catalog={catalog.data ?? []} edit={edit}/> : <Organizations plans={plans.data ?? []}/>
-  else if (section.id === 'users') content = <Users key={org ?? 'all'} organizationId={org} plans={plans.data ?? []} edit={edit}/>
+  else if (section.id === 'users') content = <><Users key={org ?? 'all'} organizationId={org} plans={plans.data ?? []} edit={edit}/>{!org&&<AccountInvites/>}</>
   else if (section.id === 'plans') content = <PlanCatalog plans={plans.data ?? []} catalog={catalog.data ?? []} edit={edit}/>
   else if (section.id === 'features') content = <FeatureCatalog catalog={catalog.data ?? []} edit={edit}/>
   else if (section.id === 'audit') content = <>

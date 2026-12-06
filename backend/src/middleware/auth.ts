@@ -11,12 +11,13 @@ declare global {
         userId: string
         organizationId: string
         role: string
+        betaTester?: boolean
       }
     }
   }
 }
 
-type SessionUser = { id:string; organizationId:string; role:string }
+type SessionUser = { id:string; organizationId:string; role:string; betaTester?:boolean }
 
 export function createAuthMiddleware(config = authConfig, database = db): RequestHandler {
   return async (req,res,next) => {
@@ -24,7 +25,7 @@ export function createAuthMiddleware(config = authConfig, database = db): Reques
       const session = await getSession(req,config)
       const user = session?.user as SessionUser | undefined
       if (user?.id && user.organizationId && ['owner','member'].includes(user.role)) {
-        req.user = {userId:user.id,organizationId:user.organizationId,role:user.role}
+        req.user = {userId:user.id,organizationId:user.organizationId,role:user.role,...(user.betaTester===true && user.role==='member' ? {betaTester:true} : {})}
         return next()
       }
       if (!req.headers.cookie && process.env.ABELHA_REQUIRE_LOGIN !== 'true' && isPersonalRequest(req)) {

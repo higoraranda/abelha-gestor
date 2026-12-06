@@ -7,7 +7,7 @@ const flags={projects:true,calculator:true,finance:false,subscriptions:false,pri
 export type MemberModule=keyof typeof flags
 export type MemberModules=Record<MemberModule,boolean>
 export type MemberWorkspace=MemberModules&{hidden:MemberModule[]}
-type ListedMember=MemberModules&{id:string;email:string;active:boolean;created_at:string|null;last_sign_in_at:string|null;status_changed_at:string|null}
+type ListedMember=MemberModules&{id:string;beta_tester:boolean;email:string;active:boolean;created_at:string|null;last_sign_in_at:string|null;status_changed_at:string|null}
 
 function fields(alias:string){
   // Preserve the legacy two-module grant before the additive migration. Every
@@ -20,7 +20,7 @@ const hidden="COALESCE(to_jsonb(m)->'member_hidden_modules','[]'::jsonb)"
 const issuer="issuer.id=$1 AND issuer.organization_id=$2 AND issuer.account_role='owner'"
 const link="(CASE WHEN to_jsonb(i) ? 'redeemed_user_id' THEN (to_jsonb(i)->>'redeemed_user_id')::uuid=m.id ELSE lower(btrim(m.email))=i.email END)"
 const memberScope=`i.redeemed_at IS NOT NULL AND i.issued_by=issuer.id AND ${issuer} AND m.account_role='member' AND ${link}`
-const adminFields=`m.id,i.email,${fields('m')},(${inactive}) AS active,
+const adminFields=`m.id,i.email,COALESCE((to_jsonb(m)->>'beta_tester')::boolean,false) AS beta_tester,${fields('m')},(${inactive}) AS active,
   i.redeemed_at AS created_at,to_jsonb(m)->>'member_last_sign_in_at' AS last_sign_in_at,
   to_jsonb(m)->>'account_status_changed_at' AS status_changed_at`
 
@@ -70,7 +70,7 @@ export async function updateManagedMember(db:Database,actor:Actor,memberId:strin
   const keys=Object.keys(flags)
   const updates=keys.map((key,index)=>`member_${key}_enabled=COALESCE($${index+4},m.member_${key}_enabled)`).join(',')
   const [entry]=await db.query<ListedMember>(`UPDATE users m SET ${updates} FROM account_invites i,users issuer
-    WHERE m.id=$3 AND ${memberScope} RETURNING ${adminFields}`,[actor.userId,actor.organizationId,memberId,...keys.map(key=>input[key]??null)])
+    WHERE m.id=$3 AND ${memberScope} AND to_jsonb(m)->>'beta_tester' IS DISTINCT FROM 'true' RETURNING ${adminFields}`,[actor.userId,actor.organizationId,memberId,...keys.map(key=>input[key]??null)])
   if(!entry)throw new InputError('Conta convidada não encontrada entre os seus convites utilizados.',404)
   return entry
 }

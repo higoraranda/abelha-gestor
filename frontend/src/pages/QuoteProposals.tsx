@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { Clipboard, FileText } from 'lucide-react'
+import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
 import { useRemote } from '@/hooks/useRemote'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
@@ -15,7 +16,9 @@ const decisionLabel=(entry:QuoteIndex)=>statusLabels[entry.status]??(entry.appro
 type PromptVersion={id:string;content:string;source:string;created_at:string}
 
 export default function QuoteProposals({simulation,archive=false}:{simulation:QuoteSimulation|null;archive?:boolean}){
-  const items=useRemote<QuoteIndex[]>(endpoint)
+  const [archived,setArchived]=useState(false)
+  const [confirmDisposition,setConfirmDisposition]=useState(false)
+  const items=useRemote<QuoteIndex[]>(endpoint+(archived?'?archived=true':''))
   const clientLabel=useId()
   const promptLabel=useId()
   const [clientQuery,setClientQuery]=useState('')
@@ -91,6 +94,7 @@ export default function QuoteProposals({simulation,archive=false}:{simulation:Qu
       </form>
     </div>}
     <h3>Orçamentos salvos</h3>
+    <label><input type="checkbox" checked={archived} onChange={event=>{setArchived(event.target.checked);setProposal(null)}}/> Ver arquivados</label>
     {items.loading&&!items.data?<LoadingState/>:items.error?<ErrorState message={items.error} retry={items.reload}/>:!items.data?.length?<EmptyState title="Nenhum orçamento salvo" text="Orçamentos e seus valores ficam guardados na sua conta." />:
       <ul className="quote-proposal-list">{items.data.map(item=><li key={item.id}>
         <div><strong>{item.title}</strong><small>{item.client_name} · {decisionLabel(item)}</small></div>
@@ -99,6 +103,20 @@ export default function QuoteProposals({simulation,archive=false}:{simulation:Qu
     {proposal&&<div className="quote-proposal-detail">
       <h3 ref={detailHeading} tabIndex={-1}>{proposal.title}</h3>
       <p>{decisionLabel(proposal)} · {proposal.client_name}</p>
+      {!archived&&<button type="button" className="button button-secondary" disabled={!!busy} onClick={()=>{setError('');setConfirmDisposition(true)}}>{proposal.approved_at?'Arquivar orçamento':'Excluir orçamento'}</button>}
+      {confirmDisposition&&<Modal title={proposal.approved_at?'Arquivar orçamento':'Excluir orçamento'} onClose={()=>{if(!busy)setConfirmDisposition(false)}}>
+        <p><strong>{proposal.title}</strong> · {proposal.client_name}</p>
+        {error&&<p role="alert">{error}</p>}
+        <div className="quote-actions">
+          <button type="button" className="button button-secondary" disabled={!!busy} onClick={()=>setConfirmDisposition(false)}>Cancelar</button>
+          <button type="button" className="button button-primary" disabled={!!busy} onClick={()=>void run('disposition',async()=>{
+            if(proposal.approved_at)await api.post(endpoint+'/'+proposal.id+'/archive',{})
+            else await api.delete(endpoint+'/'+proposal.id)
+            setStatus(proposal.approved_at?'Orçamento arquivado.':'Orçamento excluído.')
+            setConfirmDisposition(false);setProposal(null);items.reload()
+          })}>{proposal.approved_at?'Arquivar':'Excluir'}</button>
+        </div>
+      </Modal>}
       <label className="login-field"><span>Texto pronto para enviar</span><textarea readOnly rows={8} value={proposal.proposal_text}/></label>
       <div className="quote-actions"><button className="button button-secondary" disabled={!!busy} onClick={()=>void copy(proposal.proposal_text,'Texto da proposta')}><Clipboard size={16} aria-hidden="true"/> Copiar proposta</button></div>
       {proposal.approved_at ? <>

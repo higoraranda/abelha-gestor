@@ -1,5 +1,9 @@
 # Abelha | Inventário de autorização por rota
 
+## Beta Privada
+
+Os novos convites do titular da plataforma concedem o perfil Beta Tester em organização individual. O acesso efetivo combina matriz, disponibilidade e exceções no Abelha Admin. A lista de métodos e caminhos autorizados aos Beta Testers está na [guarda do backend](../backend/src/middleware/beta-access.ts). Os testes do [inventário HTTP](../backend/src/services/access-matrix.test.ts) incluem as rotas Beta com Auth.js, revogação, isolamento e dados sintéticos. A classificação de rotas do inventário anterior continua descrevendo os convidados legados. [Matriz funcional e evidências](ABELHA-RELATORIO-10.1.md).
+
 ## Growth
 
 As rotas `/api/v1/prospecting/growth` exigem sessão de proprietário, CRM habilitado, plano premium e concessão efetiva de `growth.outreach`. Durante o rollout seletivo a sessão também precisa corresponder ao titular persistido da plataforma. O backend resolve organização e usuário pela sessão. Cadências e materiais exigem suas capacidades específicas.

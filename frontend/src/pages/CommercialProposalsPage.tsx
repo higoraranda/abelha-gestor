@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import Modal from '@/components/ui/Modal'
 import CommercialPresentation, { ContractDocument } from '@/components/commercial/CommercialPresentation'
 import { useRemote } from '@/hooks/useRemote'
+import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { CommercialPermissions } from '@/lib/saas'
 import {
@@ -50,7 +51,8 @@ function Status({ status }: { status: CommercialStatus }) {
 }
 
 function ProposalsIndex({ onOpen, onQuote, permissions }: { onOpen: (id: string) => void; onQuote: () => void; permissions: CommercialPermissions }) {
-  const list = useRemote<CommercialProposal[]>(proposalsEndpoint)
+  const [archived, setArchived] = useState(false)
+  const list = useRemote<CommercialProposal[]>(proposalsEndpoint + (archived ? '?archived=true' : ''))
   const [filter, setFilter] = useState<CommercialStatus | 'all'>('all')
   const [search, setSearch] = useState('')
   useActivityRefresh(list.reload)
@@ -65,6 +67,7 @@ function ProposalsIndex({ onOpen, onQuote, permissions }: { onOpen: (id: string)
     </header>
     {!permissions.proposals && <p className="personal-banner">Histórico de propostas disponível para consulta. Novas propostas e publicações exigem acesso ao recurso premium.</p>}
     <div className="commercial-filters">
+      <label><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} /> Ver arquivadas</label>
       <label className="login-field"><span>Buscar por cliente ou projeto</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <label className="login-field"><span>Situação</span><select value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
         <option value="all">Todas</option>
@@ -208,6 +211,7 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
   useActivityRefresh(detail.reload)
   const [busy, setBusy] = useState('')
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [disposition, setDisposition] = useState<'delete' | 'archive' | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [validDays, setValidDays] = useState(14)
   const [revoking, setRevoking] = useState<CommercialVersion | null>(null)
@@ -218,7 +222,7 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
   const unsaved = !!proposal && unsavedRevision === proposal.revision
   const accepted = proposal?.versions.find(version => (version.decision || version.status) === 'accepted')
   const acceptedDetail = useRemote<CommercialVersion>(proposal?.contract && accepted ? path + '/versions/' + accepted.id : null)
-  const locked = !!proposal?.contract || !!accepted
+  const locked = !!proposal?.contract || !!accepted || proposal?.stored_status === 'approved'
 
   const run: Action = async (label, action) => {
     if (busy) return
@@ -253,6 +257,9 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
       <div><p className="commercial-kicker">{acceptedSnapshot?.client_name || proposal.client_name}</p><h1>{acceptedSnapshot?.title || proposal.title}</h1>
         <Status status={proposal.status} /></div>
       <div className="commercial-actions">
+        {permissions.proposals && !proposal.archived_at && <button className={'button ' + (locked ? 'button-secondary' : 'button-danger-ghost')}
+          disabled={!!busy} onClick={() => { setFeedback(null); setDisposition(locked ? 'archive' : 'delete') }}>{locked ? 'Arquivar proposta' : 'Excluir proposta'}</button>}
+        {proposal.archived_at && <span className="status-pill">Arquivada</span>}
         {proposal.project_id && <button className="button button-primary" onClick={() => onProject(proposal.project_id!)}>Abrir planejamento</button>}
         {!locked && permissions.calculator && permissions.proposals && <button className="button button-secondary" onClick={onQuote} disabled={unsaved || !!busy}>Editar orçamento</button>}
         {!locked && permissions.proposals && (!proposal.versions.length || proposal.versions[0].draft_revision !== proposal.revision) && <button className="button button-primary" onClick={() => { setValidDays(proposal.commercial.validDays ?? 15); setPublishing(true) }} disabled={unsaved || !!busy}>
@@ -315,6 +322,23 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
         <time dateTime={event.at}>{commercialDate(event.at, true)}</time>
       </li>)}</ul>
     </section>}
+    {disposition && <Modal title={disposition === 'delete' ? 'Excluir proposta' : 'Arquivar proposta'} onClose={() => { if (!busy) setDisposition(null) }}>
+      <div className="commercial-stack">
+        <p><strong>{proposal.title}</strong> · {proposal.client_name}</p>
+        <p>{disposition === 'delete' ? 'A proposta sairá da lista e os links compartilhados perderão o acesso.' : 'A proposta sairá da lista ativa. Aceite, contrato e evidências permanecerão no histórico.'}</p>
+        {feedback?.error && <p role="alert">{feedback.text}</p>}
+        <div className="commercial-actions">
+          <button className="button button-secondary" disabled={!!busy} onClick={() => setDisposition(null)}>Cancelar</button>
+          <button className={'button ' + (disposition === 'delete' ? 'button-danger-ghost' : 'button-primary')} disabled={!!busy}
+            onClick={() => void run('Alteração salva', async () => {
+              if (disposition === 'delete') await api.delete(path)
+              else await api.post(path + '/archive', {})
+              toast.success(disposition === 'delete' ? 'Proposta excluída' : 'Proposta arquivada')
+              onBack()
+            })}>{disposition === 'delete' ? 'Excluir proposta' : 'Arquivar proposta'}</button>
+        </div>
+      </div>
+    </Modal>}
     {publishing && permissions.proposals && <Modal title="Publicar proposta" onClose={() => setPublishing(false)}>
       <form className="commercial-stack" onSubmit={event => { event.preventDefault(); void publish(proposal.revision) }}>
         <p>A publicação gera um link exclusivo com os valores, o escopo e a apresentação salvos.</p>

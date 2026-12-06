@@ -16,6 +16,10 @@ O cadastro global usa um vínculo singular entre usuário e organização. O ban
 
 `crm.basic`, `projects.basic`, `tasks.basic` e `personal.basic` formam o piso dos planos para os papéis correspondentes. `commercial.calculator` controla a interface avançada e protege no servidor a criação e edição do orçamento associado à proposta, junto com `commercial.proposals`. Uma concessão só de propostas permite editar a apresentação e publicar um orçamento já salvo. `commercial.contracts`, `commercial.project_conversion` e `commercial.prompt_generation` protegem as respectivas operações. O fluxo anterior de orçamento e proposta textual permanece disponível sob as permissões já existentes. Capacidades futuras de Growth e automação estão reservadas com disponibilidade desligada.
 
+## Beta Privada
+
+O convite emitido pelo titular da plataforma grava a classificação da conta. O Auth.js deriva a identidade e o perfil do usuário do banco. A política da beta concede acesso apenas aos métodos e rotas cadastrados, com escopo de organização individual e de usuário nas carteiras pessoais. A suspensão e as exceções reutilizam o Abelha Admin. O catálogo de planos continua atendendo às contas existentes. [Matriz funcional e recuperação](ABELHA-RELATORIO-10.1.md).
+
 ## Busca Lead
 
 `prospecting.advanced` protege registro manual, histórico, feedback, qualificação e importação. A migration inicial deixa as flags seletivas habilitadas para a organização do titular global já vinculado. Uma concessão posterior exige flag seletiva e entitlement. A calculadora também exige `commercial.calculator` e um cliente importado na organização da sessão.

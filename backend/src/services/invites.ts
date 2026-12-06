@@ -15,16 +15,19 @@ export async function issueInvite(db: Database, actor: {id:string;organization_i
   if (!email) throw new InputError('Informe um email válido.')
   if(typeof validity!=='number'||!Number.isInteger(validity)||validity<1||validity>168)throw new InputError('A validade precisa ser de 1 a 168 horas.')
   const managed=await managedInvitesInstalled(db)
+  const [profile]=await db.query("SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('account_invites') AND attname='beta_tester' AND NOT attisdropped) AS installed")
+  const betaColumn=profile.installed?',beta_tester':''
+  const betaValue=profile.installed?',EXISTS (SELECT 1 FROM saas_platform_owner p WHERE (p.organization_id,p.user_id)=(users.organization_id,users.id))':''
   const token = randomBytes(32).toString('base64url')
   const [row] = await db.query(`
-    INSERT INTO account_invites(email,token_hash,issued_by,expires_at)
-    SELECT $1,$2,id,now()+($5::int*interval '1 hour') FROM users
+    INSERT INTO account_invites(email,token_hash,issued_by,expires_at${betaColumn})
+    SELECT $1,$2,id,now()+($5::int*interval '1 hour')${betaValue} FROM users
     WHERE id=$3 AND organization_id=$4 AND account_role='owner'
       AND NOT EXISTS (SELECT 1 FROM users WHERE lower(btrim(email))=$1)
     ON CONFLICT (email) DO UPDATE SET token_hash=excluded.token_hash, issued_by=excluded.issued_by,
       expires_at=excluded.expires_at, redeemed_at=NULL, signup_challenge=NULL, signup_code_hash=NULL,
       signup_code_expires_at=NULL, signup_code_sent_at=NULL, signup_sends=0, signup_failures=0
-      ${managed?', revoked_at=NULL, redeemed_user_id=NULL':''}
+      ${managed?', revoked_at=NULL, redeemed_user_id=NULL':''}${profile.installed?', beta_tester=excluded.beta_tester':''}
     WHERE account_invites.issued_by=excluded.issued_by AND account_invites.redeemed_at IS NULL
     RETURNING expires_at
   `,[email,inviteHash(token),actor.id,actor.organization_id,validity])
@@ -74,7 +77,7 @@ export async function redeemInvite(db: Database, body: Record<string,unknown>, s
   }
   try {
     const verified=await db.transaction(async tx=>{
-      const [match]=await tx.query("SELECT signup_code_hash,to_jsonb(account_invites) ? 'redeemed_user_id' AS stable_link FROM account_invites WHERE "+activeInvite+' AND signup_challenge=$3 AND signup_code_expires_at>now() AND signup_failures<$4 FOR UPDATE',[email,tokenHash,challengeId,MAX_SIGNUP_FAILURES])
+      const [match]=await tx.query("SELECT signup_code_hash,COALESCE((to_jsonb(account_invites)->>'beta_tester')::boolean,false) AS beta_tester,to_jsonb(account_invites) ? 'redeemed_user_id' AS stable_link FROM account_invites WHERE "+activeInvite+' AND signup_challenge=$3 AND signup_code_expires_at>now() AND signup_failures<$4 FOR UPDATE',[email,tokenHash,challengeId,MAX_SIGNUP_FAILURES])
       if(!match?.signup_code_hash)return false
       const expected=Buffer.from(match.signup_code_hash,'hex')
       const received=Buffer.from(hashCode(secret,tokenHash,challengeId,code),'hex')
@@ -85,7 +88,9 @@ export async function redeemInvite(db: Database, body: Record<string,unknown>, s
       const passwordHash=await bcrypt.hash(password,12)
       await tx.query('UPDATE account_invites SET redeemed_at=now(),signup_code_hash=NULL,signup_code_expires_at=NULL,signup_challenge=NULL WHERE email=$1 AND token_hash=$2',[email,tokenHash])
       const [org]=await tx.query('INSERT INTO organizations(name) VALUES($1) RETURNING id',[name])
-      const [member]=await tx.query("INSERT INTO users(organization_id,name,email,password_hash,account_role,email_verified_at) VALUES($1,$2,$3,$4,'member',now()) RETURNING id",[org.id,name,email,passwordHash])
+      const betaColumn=match.beta_tester?',beta_tester':''
+      const betaValue=match.beta_tester?',true':''
+      const [member]=await tx.query(`INSERT INTO users(organization_id,name,email,password_hash,account_role,email_verified_at${betaColumn}) VALUES($1,$2,$3,$4,'member',now()${betaValue}) RETURNING id`,[org.id,name,email,passwordHash])
       if(match.stable_link)await tx.query('UPDATE account_invites SET redeemed_user_id=$3 WHERE email=$1 AND token_hash=$2',[email,tokenHash,member.id])
       return true
     })

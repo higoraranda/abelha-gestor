@@ -1,12 +1,13 @@
 import { Router } from "express"
-import { ownerAuthMiddleware } from "../middleware/auth"
+import { ownerOrBeta } from "../middleware/beta-access"
 import { tenantMiddleware } from "../middleware/tenant"
 import { mutationGuard } from '../middleware/mutation-guard'
 import { db } from "../db/index"
 import { insertContract, mapContract } from "../services/contract-store"
+import { InputError } from "../services/personal"
 
 const router = Router()
-router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
+router.use(ownerOrBeta('clients'), tenantMiddleware, mutationGuard)
 
 function mapClient(row: Record<string, any>) {
   return {
@@ -196,16 +197,30 @@ router.patch("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   const orgId = req.organizationId!
+  const {id} = req.params
 
   try {
-    const [client] = await db`
+    const client = await db.begin(async tx => {
+      if (req.user?.betaTester) {
+        const [locked] = await tx`SELECT id FROM clients WHERE organization_id=${orgId} AND id=${id} FOR UPDATE`
+        if (!locked) return null
+        const [links] = await tx`SELECT
+          EXISTS(SELECT 1 FROM client_contracts WHERE organization_id=${orgId} AND client_id=${id}) OR
+          EXISTS(SELECT 1 FROM opportunities WHERE organization_id=${orgId} AND client_id=${id}) OR
+          EXISTS(SELECT 1 FROM quote_proposals WHERE organization_id=${orgId} AND client_id=${id}) AS linked`
+        if (links.linked) throw new InputError('O cliente possui vínculos comerciais e deve ser preservado.',409)
+      }
+      const [removed] = await tx`
       DELETE FROM clients
-      WHERE id = ${req.params.id} AND organization_id = ${orgId}
+      WHERE id = ${id} AND organization_id = ${orgId}
       RETURNING id
-    `
+      `
+      return removed
+    })
     if (!client) return res.status(404).json({ error: "Cliente não encontrado" })
     res.status(204).send()
   } catch (error) {
+    if (error instanceof InputError) return res.status(error.status).json({error:error.message})
     console.error("[clients] DELETE /:id", error)
     res.status(500).json({ error: "Erro ao excluir cliente" })
   }

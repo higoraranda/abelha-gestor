@@ -36,7 +36,7 @@ function Summary({quote}:{quote:Quote}){
   </dl></div>
 }
 
-function QuoteModelLibrary({legacy=true,onCalculator,planName}:{legacy?:boolean;onCalculator?:()=>void;planName?:string}){
+function QuoteModelLibrary({legacy=true,onCalculator,planName,hidePrompt=false}:{legacy?:boolean;onCalculator?:()=>void;planName?:string;hidePrompt?:boolean}){
   const userId=useAuthStore(state=>state.user?.id)
   const isOwner=useAuthStore(state=>state.user?.role==='owner')
   const remote=useRemote<SavedModel[]>(userId?endpoint:null)
@@ -117,9 +117,9 @@ function QuoteModelLibrary({legacy=true,onCalculator,planName}:{legacy?:boolean;
         <h2>Meus modelos</h2>
         {remote.loading&&!remote.data?<LoadingState/>:remote.error?<ErrorState message={remote.error} retry={remote.reload}/>:!remote.data?.length?<EmptyState title="Nenhum modelo salvo" text="Crie do zero ou importe um exemplo. Seus modelos ficam só nesta conta."/>:
           <ul aria-label="Modelos salvos">{remote.data.map(item=><li key={item.id}><button className="button button-secondary" aria-pressed={selected?.id===item.id} disabled={!!busy} onClick={()=>open(item.model,{id:item.id,revision:item.revision})}>{item.model.name}</button></li>)}</ul>}
-        <details className="quote-transfer"><summary>Importar modelo ou usar IA</summary>
-          <p>Use o agente que preferir. Não inclua dados de clientes nem senhas. Nada é enviado automaticamente.</p>
-          <div className="quote-actions"><button className="button button-secondary" onClick={()=>download(example,'abelha-modelo-exemplo.json')}>Baixar exemplo</button><button className="button button-secondary" onClick={()=>void copyPrompt()}>Copiar prompt</button></div>
+        <details className="quote-transfer"><summary>{hidePrompt?'Importar modelo':'Importar modelo ou usar IA'}</summary>
+          {!hidePrompt&&<p>Use o agente que preferir. Não inclua dados de clientes nem senhas. Nada é enviado automaticamente.</p>}
+          <div className="quote-actions"><button className="button button-secondary" onClick={()=>download(example,'abelha-modelo-exemplo.json')}>Baixar exemplo</button>{!hidePrompt&&<button className="button button-secondary" onClick={()=>void copyPrompt()}>Copiar prompt</button>}</div>
           {copyFallback&&<label className="login-field"><span>Prompt para copiar</span><textarea readOnly value={modelingPrompt} rows={6}/></label>}
           <label className="login-field"><span>Carregar arquivo JSON (até 32 KB)</span><input type="file" accept=".json,application/json" disabled={!!busy} onChange={event=>{readFile(event.currentTarget.files?.[0]);event.currentTarget.value=''}}/></label>
           <label className="login-field"><span>Ou cole o JSON</span><textarea rows={5} value={importText} onChange={event=>setImportText(event.target.value)} maxLength={32768}/></label>
@@ -165,14 +165,14 @@ function QuoteModelLibrary({legacy=true,onCalculator,planName}:{legacy?:boolean;
   </div>
 }
 
-export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;leadId?:string;opportunityId?:string;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string}
+export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;leadId?:string;opportunityId?:string;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string;hideLegacy?:boolean}
 
-export default function QuoteModelsPage({capability=false,draftId,leadId,opportunityId,onProposal,proposalsEnabled=false,planName}:QuoteCalculatorProps){
+export default function QuoteModelsPage({capability=false,draftId,leadId,opportunityId,onProposal,proposalsEnabled=false,planName,hideLegacy=false}:QuoteCalculatorProps){
   const [library,setLibrary]=useState(false)
   const [archive,setArchive]=useState(false)
   if(!capability)return <QuoteModelLibrary planName={planName}/>
   return <>
-  {library&&<QuoteModelLibrary legacy={false} onCalculator={()=>setLibrary(false)}/>}
+  {library&&<QuoteModelLibrary legacy={false} hidePrompt={hideLegacy} onCalculator={()=>setLibrary(false)}/>}
   {archive&&<div className="module-page quote-page quote-workspace">
     <div><button type="button" className="button button-secondary" onClick={()=>setArchive(false)}>Voltar à calculadora</button></div>
     <QuoteProposals simulation={null} archive/>
@@ -181,7 +181,7 @@ export default function QuoteModelsPage({capability=false,draftId,leadId,opportu
     <header className="page-heading">
       <h1>Calculadora de valores</h1>
       <div className="quote-actions">
-        <button type="button" className="button button-secondary" onClick={()=>setArchive(true)}>Orçamentos anteriores</button>
+        {!hideLegacy&&<button type="button" className="button button-secondary" onClick={()=>setArchive(true)}>Orçamentos anteriores</button>}
         <button type="button" className="button button-secondary" onClick={()=>setLibrary(true)}><Layers size={17} aria-hidden="true"/> Modelos de preço</button>
       </div>
     </header>

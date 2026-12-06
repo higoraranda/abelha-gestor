@@ -5,6 +5,7 @@ export type SaasIdentity = { organizationId: string; userId: string; role: strin
 export type FeatureAccess = { allowed: boolean; source: string; limit: number | null; available: boolean }
 export type SaasAccess = {
   platformAdmin: boolean
+  betaTester: boolean
   plan: { code: string; name: string; source: string; billingExempt: boolean }
   features: Record<string, FeatureAccess>
 }
@@ -16,6 +17,8 @@ type AccessRow = {
   rollout_mode: string | null
   explicit_decision: 'grant' | 'deny' | null; explicit_limit: number | null
   member_projects: boolean
+  beta_tester: boolean
+  individual: boolean
 }
 
 export async function isPlatformOwner(db: Database, actor: Pick<SaasIdentity, 'organizationId'|'userId'>) {
@@ -29,6 +32,14 @@ export async function isPlatformOwner(db: Database, actor: Pick<SaasIdentity, 'o
   return Boolean(owner)
 }
 
+const betaFeatures = new Set([
+  'beta.dashboard','crm.basic','commercial.calculator','commercial.proposals','commercial.contracts',
+  'commercial.project_conversion','projects.basic','tasks.basic','beta.agenda','beta.finance',
+  'beta.personal_finance','beta.subscriptions',
+])
+const betaOptional = new Set(['beta.pipeline'])
+export const betaEntitlementManaged = (key:string) => betaFeatures.has(key) || betaOptional.has(key)
+
 export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legacyIds: ReadonlySet<string> = new Set()): Promise<SaasAccess> {
   const rows = await db.query<AccessRow>(`
     SELECT f.key,f.premium,f.implemented,ff.mode AS rollout_mode,
@@ -36,6 +47,8 @@ export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legac
         AND to_jsonb(u)->>'account_disabled_at' IS NULL AND o.platform_suspended_at IS NULL) AS account_active,
       (p.user_id IS NOT NULL) AS platform_owner, u.account_role,
       COALESCE((to_jsonb(u)->>'member_projects_enabled')::boolean,true) AS member_projects,
+      COALESCE((to_jsonb(u)->>'beta_tester')::boolean,false) AS beta_tester,
+      NOT EXISTS (SELECT 1 FROM users peer WHERE peer.organization_id=o.id AND peer.id<>u.id) AS individual,
       plan.code AS plan_code,plan.name AS plan_name,op.source AS plan_source,
       (pf.feature_key IS NOT NULL) AS plan_grant,pf.limit_quantity AS plan_limit,
       e.decision AS explicit_decision,e.limit_quantity AS explicit_limit,
@@ -55,6 +68,7 @@ export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legac
     WHERE o.id=$1`, [actor.organizationId,actor.userId,actor.role])
   const first = rows[0]
   const platformAdmin = Boolean(first?.account_active && first.platform_owner && first.account_role === 'owner')
+  const betaTester = Boolean(first?.beta_tester && first.account_role === 'member')
   const legacy = !first?.plan_source && legacyIds.has(actor.organizationId.toLowerCase())
   const features: Record<string, FeatureAccess> = {}
   for (const row of rows) {
@@ -62,6 +76,13 @@ export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legac
     const available = row.account_active && row.implemented && row.operational && rolloutAllowed
     const decision = (allowed: boolean, source: string, limit: number | null = null) => ({ allowed,source,limit,available })
     if (!available) features[row.key] = decision(false, row.account_active ? 'unavailable' : 'account')
+    else if (betaTester) {
+      if (!row.individual) features[row.key] = decision(false,'account')
+      else if (!betaEntitlementManaged(row.key)) features[row.key] = decision(false,'role')
+      else if (row.explicit_decision === 'deny') features[row.key] = decision(false,'revoked')
+      else if (row.explicit_decision === 'grant') features[row.key] = decision(true,'manual',row.explicit_limit)
+      else features[row.key] = decision(betaFeatures.has(row.key),'beta')
+    }
     else if (row.premium && row.account_role !== 'owner') features[row.key] = decision(false,'role')
     else if (row.account_role !== 'owner' && ['crm.basic','tasks.basic'].includes(row.key)) features[row.key] = decision(false,'role')
     else if (row.account_role === 'member' && row.key === 'projects.basic' && !row.member_projects) features[row.key] = decision(false,'role')
@@ -74,8 +95,8 @@ export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legac
     else features[row.key] = decision(false,'plan')
   }
   return {
-    platformAdmin,
-    plan: { code: first?.plan_code ?? 'free',name: first?.plan_name ?? 'Free',source: first?.plan_source ?? (legacy ? 'legacy' : 'default'),billingExempt:platformAdmin },
+    platformAdmin, betaTester,
+    plan: { code: first?.plan_code ?? 'free',name: first?.plan_name ?? 'Free',source: first?.plan_source ?? (legacy ? 'legacy' : 'default'),billingExempt:platformAdmin || betaTester },
     features,
   }
 }

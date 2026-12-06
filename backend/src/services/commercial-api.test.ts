@@ -26,7 +26,7 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
       'migrations/20261127_quote_proposal_decisions.sql', 'migrations/20261128_auth_rate_buckets.sql',
       'migrations/20261125_account_invites.sql', 'migrations/20261127_managed_accounts.sql',
       'migrations/20261129_quote_proposal_workflow.sql', 'migrations/20261130_commercial_flow.sql',
-      'migrations/20261130_saas_foundation.sql',
+      'migrations/20261130_saas_foundation.sql', 'migrations/20261206_private_beta.sql',
     ]) {
       if (file.includes('account_invites')) await pg.exec("WITH o AS (INSERT INTO organizations(name) VALUES('Legacy') RETURNING id) INSERT INTO users(organization_id,email) SELECT id,'legacy@example.invalid' FROM o")
       await pg.exec(readFileSync('src/db/' + file, 'utf8'))
@@ -211,6 +211,30 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
     await db.query("DELETE FROM saas_entitlement_overrides WHERE organization_id=$1 AND feature_key='commercial.proposals'",[org])
     assert.equal((await request(removablePath+'/versions/'+removable.data.version.id+'/revoke','POST',{})).status,200)
     assert.equal((await request('/public/read','POST',{token:removable.data.token},'')).status,404)
+    await db.query("UPDATE saas_organization_plans SET plan_code='pro' WHERE organization_id=$1",[org])
+    assert.equal((await request(refusedPath, 'DELETE', undefined, 'other')).status, 404)
+    assert.equal((await request(refusedPath, 'DELETE')).status, 200)
+    assert.equal((await request(refusedPath)).status, 404)
+    assert.equal((await request(path, 'DELETE')).status, 409)
+    assert.equal((await request(path + '/archive', 'POST', {})).status, 200)
+    assert.equal((await request('/proposals')).data.some((row: any) => row.id === initial.data.id), false)
+    assert.equal((await request('/proposals?archived=true')).data[0].contract.has_evidence, true)
+    const raceDraft = await request('/proposals','POST',draft)
+    const racePath = '/proposals/'+raceDraft.data.id
+    const race = await request(racePath+'/publish','POST',{revision:1,validDays:7})
+    const acceptInput = {token:race.data.token,versionId:race.data.version.id,decision:'accept',confirmed:true,representativeName:'Pessoa sintética'}
+    const [removal, acceptance] = await Promise.all([
+      request(racePath,'DELETE'), request('/public/decision','POST',acceptInput,''),
+    ])
+    assert.ok(
+      (removal.status===200 && acceptance.status===404) ||
+      (removal.status===409 && acceptance.status===200),
+      'Só a remoção ou o aceite podem vencer',
+    )
+    if (removal.status===200) {
+      assert.equal((await request('/public/read','POST',{token:race.data.token},'')).status,404)
+      assert.equal((await request('/public/decision','POST',acceptInput,'')).status,404)
+    } else assert.ok((await request(racePath)).data.contract)
   } finally {
     await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve())
     await sql?.end({ timeout: 1 })

@@ -84,8 +84,8 @@ function PromptEditor({ project, path, canEdit }: { project: ContractedProject; 
   </section>
 }
 
-export default function CommercialProjectPage({ id, onProposal, onProject, onTasks, canEditPrompts }: {
-  id: string; onProposal: (id?: string) => void; onProject: () => void; onTasks: () => void; canEditPrompts: boolean
+export default function CommercialProjectPage({ id, onProposal, onProject, onTasks, canEditPrompts, hidePrompts = false }: {
+  id: string; onProposal: (id?: string) => void; onProject?: () => void; onTasks?: () => void; canEditPrompts: boolean; hidePrompts?: boolean
 }) {
   const path = commercialPath + '/projects/' + id
   const detail = useRemote<ContractedProject>(path)
@@ -97,8 +97,8 @@ export default function CommercialProjectPage({ id, onProposal, onProject, onTas
     <header className="commercial-admin-header">
       <div><p className="commercial-kicker">{project.snapshot.client_name}</p><h1>{project.name}</h1><p>Planejamento inicial da contratação</p></div>
       <div className="commercial-actions">
-        <button type="button" className="button button-secondary" onClick={onTasks}>Abrir quadro de tarefas</button>
-        <button type="button" className="button button-secondary" onClick={onProject}>Abrir projeto <ArrowUpRight size={16} aria-hidden="true" /></button>
+        {onTasks&&<button type="button" className="button button-secondary" onClick={onTasks}>Abrir quadro de tarefas</button>}
+        {onProject&&<button type="button" className="button button-secondary" onClick={onProject}>Abrir projeto <ArrowUpRight size={16} aria-hidden="true" /></button>}
       </div>
     </header>
     <section className="commercial-panel commercial-next">
@@ -114,6 +114,6 @@ export default function CommercialProjectPage({ id, onProposal, onProject, onTas
         {task.blocked && task.blocker && <span>Aguarda: {task.blocker}</span>}
       </li>)}</ul>
     </section>
-    <PromptEditor project={project} path={path + '/prompts'} canEdit={canEditPrompts} />
+    {!hidePrompts&&<PromptEditor project={project} path={path + '/prompts'} canEdit={canEditPrompts} />}
   </section>
 }

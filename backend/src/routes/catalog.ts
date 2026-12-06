@@ -1,11 +1,11 @@
 import { Router } from "express"
-import { ownerAuthMiddleware } from "../middleware/auth"
+import { ownerOrBeta } from "../middleware/beta-access"
 import { tenantMiddleware } from "../middleware/tenant"
 import { mutationGuard } from '../middleware/mutation-guard'
 import { db } from "../db/index"
 
 const router = Router()
-router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
+router.use(ownerOrBeta('catalog'), tenantMiddleware, mutationGuard)
 
 const ITEM_TYPES = new Set(["service", "package", "plan", "addon", "option"])
 

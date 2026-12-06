@@ -1,5 +1,9 @@
 # Abelha | Roadmap multiusuário: entrega e gates
 
+## Prompt 10.1 — Beta Privada, 06/12/2026
+
+**NO-GO para o Prompt 10.2.** Checkout local com exclusão e arquivamento de propostas, conclusão diária da fatura e matriz por convite do titular. Pendente identificar o SHA, aplicar a migration 10.1 em HML autorizado e validar o Preview integrado, OTP real e PWA protegida. [Relatório e checklist](ABELHA-RELATORIO-10.1.md).
+
 ## Atualização Prompt 07 — 28/11/2026
 
 O fluxo comercial integrado está implementado no checkout e foi exercitado com dados sintéticos. A opção Propostas depende da autorização da organização e do proprietário no backend. A decisão externa referencia uma versão publicada. A formalização administrativa com evidência gera o projeto canônico e seu planejamento. Quadros horizontais, calculadora e carregamento integram o mesmo candidato local.

@@ -6,16 +6,18 @@ import { InputError, uuid } from '../services/personal'
 import { parseQuoteModel, calculateQuote } from '../services/quote-model'
 import { endpoint, mutationGuard } from './personal'
 import { parseProposal, proposalText, proposalPrompt } from '../services/quote-proposal'
+import { betaRouteAccess } from '../middleware/beta-access'
+import { changeProposalDisposition } from '../services/commercial-store'
 import { memberModuleAllowed } from '../services/member-modules'
 
 const proposalRow='id,client_id,client_name,title,briefing,model,quantities,quote,proposal_text,created_at,approved_at,refused_at,terms,status,status_history'
-const legacyProposal=" AND to_jsonb(quote_proposals)->>'commercial' IS NULL"
+const legacyProposal=" AND to_jsonb(quote_proposals)->>'commercial' IS NULL AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL"
 
 export function createQuoteModelsRouter(database:Database=postgresDatabase(db),authenticate:RequestHandler=authMiddleware) {
   const router=Router()
-  router.use(authenticate,mutationGuard,(req,res,next)=>{
+  router.use(authenticate,mutationGuard,betaRouteAccess('calculator',database),(req,res,next)=>{
     if(!req.user?.userId||!req.user.organizationId){res.status(401).json({error:'Entre na sua conta para usar suas calculadoras.'});return}
-    if(req.user.role!=='member')return next()
+    if(req.user.role!=='member'||req.user.betaTester)return next()
     void memberModuleAllowed(database,req.user,'calculator').then(allowed=>{
       if(allowed)next()
       else res.status(403).json({error:'A calculadora não está habilitada nesta conta.'})
@@ -45,7 +47,7 @@ export function createQuoteModelsRouter(database:Database=postgresDatabase(db),a
   }))
   router.get('/proposals',requireOwner,endpoint(async(req,res)=>{
     const {organizationId,userId}=req.user!
-    const proposals=await database.query('SELECT id,client_id,client_name,title,created_at,approved_at,refused_at,status FROM quote_proposals WHERE organization_id=$1 AND user_id=$2'+legacyProposal+' ORDER BY created_at DESC,id LIMIT 100',[organizationId,userId])
+    const proposals=await database.query('SELECT id,client_id,client_name,title,created_at,approved_at,refused_at,status FROM quote_proposals WHERE organization_id=$1 AND user_id=$2'+legacyProposal+" AND (to_jsonb(quote_proposals)->>'archived_at' IS NOT NULL)=$3 ORDER BY created_at DESC,id LIMIT 100",[organizationId,userId,req.query.archived==='true'])
     res.json(proposals)
   }))
   router.post('/proposals',requireOwner,endpoint(async(req,res)=>{
@@ -66,6 +68,15 @@ export function createQuoteModelsRouter(database:Database=postgresDatabase(db),a
     const [entry]=await database.query('SELECT '+proposalRow+' FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3'+legacyProposal,[organizationId,userId,id])
     if(!entry)throw new InputError('Orçamento não encontrado na sua conta.',404)
     return entry
+  }
+  for (const action of ['delete','archive'] as const) {
+    const handler = endpoint(async (req,res) => {
+      const {organizationId:org,userId:user}=req.user!
+      await database.transaction(tx=>changeProposalDisposition(tx,{org,user},uuid(req.params.id),action,true))
+      res.json({ok:true})
+    })
+    if (action==='delete') router.delete('/proposals/:id',requireOwner,handler)
+    else router.post('/proposals/:id/archive',requireOwner,handler)
   }
   router.get('/proposals/:id',requireOwner,endpoint(async(req,res)=>{
     res.json(await getProposal(req.user!.organizationId,req.user!.userId,uuid(req.params.id)))

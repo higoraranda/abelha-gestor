@@ -12,6 +12,7 @@ export type CommercialPermissions = Record<keyof typeof commercialFeatures, bool
 
 export type SaasAccess = {
   platformAdmin: boolean
+  betaTester?: boolean
   plan: { code: string; name: string; source: string; billingExempt: boolean }
   features: Record<string, { allowed: boolean; available: boolean; source: string; limit: number | null }>
   commercialHistory: boolean

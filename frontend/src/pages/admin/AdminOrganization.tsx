@@ -16,8 +16,8 @@ const decisionNames = { allow: 'Concessão manual', deny: 'Bloqueio manual' }
 function EntitlementFields({ rule, feature, defaultExpiry }: { rule: AdminEntitlement; feature: AdminFeature; defaultExpiry: string }) {
   const [decision, setDecision] = useState(rule.decision ?? 'inherit')
   return <>
-    <label><span>Autorização comercial</span><select name="decision" value={decision} onChange={event => setDecision(event.target.value as typeof decision)}>
-      <option value="inherit">Herdar acesso do plano</option><option value="allow">Conceder acesso</option><option value="deny">Bloquear acesso</option>
+    <label><span>Autorização</span><select name="decision" value={decision} onChange={event => setDecision(event.target.value as typeof decision)}>
+      <option value="inherit">Herdar acesso padrão</option><option value="allow">Conceder acesso</option><option value="deny">Bloquear acesso</option>
     </select></label>
     {decision !== 'inherit' && <label><span>Vencimento (horário de Brasília)</span>
       <input type="datetime-local" name="expiresAt" defaultValue={defaultExpiry}/><small className="admin-muted">Deixe em branco para manter a exceção sem vencimento.</small>
@@ -31,7 +31,7 @@ function EntitlementFields({ rule, feature, defaultExpiry }: { rule: AdminEntitl
 function editEntitlement(path: string, rule: AdminEntitlement, feature: AdminFeature): AdminMutation {
   const defaultExpiry = rule.expiresAt && Date.parse(rule.expiresAt) > Date.now() ? dateInputFormat.format(new Date(rule.expiresAt)).replace(' ', 'T') : ''
   return {
-    title: `Acesso a ${feature.label}`, description: 'Escolha se esta organização segue o plano ou recebe uma exceção comercial.',
+    title: `Acesso a ${feature.label}`, description: 'Escolha se esta organização segue a regra padrão ou recebe uma exceção.',
     submitLabel: 'Salvar acesso', path: `${path}/features/${encodeURIComponent(rule.key)}`, fields: <EntitlementFields rule={rule} feature={feature} defaultExpiry={defaultExpiry}/>,
     payload: fields => ({
       decision: fields.get('decision'), limit: quantityField(fields, 'limit'),
@@ -79,15 +79,15 @@ export default function OrganizationDetail({ id, plans, catalog, edit }: { id: s
         <p className="admin-muted">Criada em {dateLabel(organization.createdAt)} · Última atividade {dateLabel(organization.lastActivityAt)}</p>
       </div><StateLabel active={organization.active}>{organization.active ? 'Ativa' : 'Suspensa'}</StateLabel></div>
       <div className="admin-org-actions">
-        <div><strong>Plano {plan?.name ?? organization.planCode}</strong><p className="admin-muted">{sourceLabel(organization.planSource)}{organization.platformOwnerOrganization && ' · Organização do administrador'}</p></div>
+        <div><strong>{organization.betaTester?'Beta Tester':'Plano '+(plan?.name ?? organization.planCode)}</strong><p className="admin-muted">{organization.betaTester?'Beta Privada':sourceLabel(organization.planSource)}{organization.platformOwnerOrganization && ' · Organização do administrador'}</p></div>
         <div className="admin-actions">
           <Link className="button button-secondary" to={`/admin?section=users&org=${encodeURIComponent(organization.id)}`}><UserRound size={16} aria-hidden="true"/> Usuários ({count.format(organization.userCount)})</Link>
-          <button className="button button-primary" type="button" onClick={() => edit({
+          {!organization.betaTester&&<button className="button button-primary" type="button" onClick={() => edit({
             title: 'Atribuir plano', description: `Altere o plano comercial de ${organization.name}. A origem será registrada como atribuição manual.`,
             submitLabel: 'Atribuir plano', path: `${path}/plan`, fields: <label><span>Plano da organização</span><select name="planCode" required defaultValue={organization.planCode}>
               {plans.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
             </select></label>, payload: fields => ({ planCode: fields.get('planCode') }),
-          })}>Atribuir plano</button>
+          })}>Atribuir plano</button>}
           {!organization.platformOwnerOrganization && <button className={`button ${organization.active ? 'button-danger-ghost' : 'button-secondary'}`} type="button" onClick={() => edit({
             title: `${statusVerb} organização`, description: organization.active ? `As contas de ${organization.name} perderão acesso até a reativação.` : `As contas ativas de ${organization.name} poderão acessar novamente.`,
             submitLabel: `${statusVerb} organização`, path: `${path}/status`, dangerous: organization.active, payload: () => ({ active: !organization.active }),
@@ -108,7 +108,7 @@ export default function OrganizationDetail({ id, plans, catalog, edit }: { id: s
             </div>
             <StateLabel active={rule.allowed}>{rule.allowed ? 'Liberado' : 'Indisponível'}</StateLabel>
             <div className="admin-actions">
-              {feature.premium && <button type="button" className="button button-secondary" aria-label={`Gerenciar acesso a ${feature.label}`}
+              {(rule.managed ?? feature.premium) && <button type="button" className="button button-secondary" aria-label={`Gerenciar acesso a ${feature.label}`}
                 onClick={() => edit(editEntitlement(path, rule, feature))}>Acesso</button>}
               {!feature.key.endsWith('.basic') && <button type="button" className="button button-secondary" aria-label={`Configurar disponibilidade de ${feature.label}`}
                 onClick={() => edit(editFlag(path, rule, feature))}><SlidersHorizontal size={15} aria-hidden="true"/> Disponibilidade</button>}

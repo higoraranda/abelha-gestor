@@ -69,7 +69,7 @@ export function Users({ organizationId, plans, edit }: { organizationId?: string
       {remote.data.items.length ? <ul className="admin-directory" aria-label="Resultados de usuários">{remote.data.items.map(user => <li className="admin-directory-row" key={user.id}>
         <div><strong>{user.name || 'Sem nome cadastrado'}</strong><small>{user.email}</small></div>
         <div><Link className="admin-inline-link" to={`/admin?section=organizations&org=${encodeURIComponent(user.organizationId)}`}>{user.organizationName}</Link>
-          <small>{roleLabels[user.role] ?? user.role} · {planNames.get(user.planCode) ?? user.planCode}</small></div>
+          <small>{user.betaTester ? 'Beta Tester' : (roleLabels[user.role] ?? user.role)+' · '+(planNames.get(user.planCode) ?? user.planCode)}</small></div>
         <div><span><StateLabel active={user.active}/></span><small>Criado em {dateLabel(user.createdAt)}</small></div>
         <div><small>Última atividade</small><span>{dateLabel(user.lastActivityAt)}</span></div>
         {user.platformOwner ? <small>Administrador da plataforma</small> : <button type="button" className={`button ${user.platformActive ? 'button-danger-ghost' : 'button-secondary'}`}

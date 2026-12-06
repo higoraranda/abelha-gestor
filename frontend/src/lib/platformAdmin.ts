@@ -6,10 +6,10 @@ export type AdminPlan = { code: string; name: string; description: string; featu
 export type AdminFeature = { key: string; label: string; description: string; premium: boolean; metered: boolean; implemented: boolean; enabled: boolean; mode: 'global' | 'selective' }
 export type AdminOrganization = {
   id: string; name: string; createdAt: string; active: boolean; planCode: string; planSource: string;
-  userCount: number; lastActivityAt: string | null; platformOwnerOrganization: boolean;
+  userCount: number; lastActivityAt: string | null; platformOwnerOrganization: boolean; betaTester?: boolean;
 }
 export type AdminUser = {
-  id: string; name: string | null; email: string; role: string; active: boolean; platformActive: boolean;
+  id: string; name: string | null; email: string; role: string; betaTester?: boolean; active: boolean; platformActive: boolean;
   organizationActive: boolean; createdAt: string; lastActivityAt: string | null; organizationId: string;
   organizationName: string; planCode: string; platformOwner: boolean;
 }
@@ -20,7 +20,7 @@ export type AdminAudit = {
   reason: string; correlationId: string; createdAt: string;
 }
 export type AdminEntitlement = {
-  key: string; allowed: boolean; source: string; limit: number | null; decision: 'allow' | 'deny' | null;
+  key: string; allowed: boolean; managed?: boolean; source: string; limit: number | null; decision: 'allow' | 'deny' | null;
   expiresAt: string | null; flagEnabled: boolean | null; overrideLimit: number | null;
 }
 export type AdminOrganizationDetail = { organization: AdminOrganization; entitlements: AdminEntitlement[]; usage: AdminUsage[]; audit: AdminAudit[] }
@@ -59,7 +59,7 @@ export function sourceLabel(source: string) {
     platform_owner: 'Proprietário da plataforma', manual: 'Atribuição manual', default: 'Plano padrão',
     legacy: 'Acesso comercial migrado', plan: 'Plano da organização', granted: 'Liberação manual',
     revoked: 'Bloqueio manual', operational: 'Disponibilidade operacional', suspended: 'Conta suspensa',
-    unavailable: 'Indisponível', role: 'Papel da conta', none: 'Sem liberação', account: 'Estado da conta',
+    beta: 'Matriz da Beta Privada', unavailable: 'Indisponível', role: 'Papel da conta', none: 'Sem liberação', account: 'Estado da conta',
     subscription: 'Assinatura',
   }
   return labels[source] ?? source

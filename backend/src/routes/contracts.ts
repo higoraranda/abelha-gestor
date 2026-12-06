@@ -1,5 +1,5 @@
 import { Router } from "express"
-import { ownerAuthMiddleware } from "../middleware/auth"
+import { ownerOrBeta } from "../middleware/beta-access"
 import { tenantMiddleware } from "../middleware/tenant"
 import { mutationGuard } from '../middleware/mutation-guard'
 import { db } from "../db/index"
@@ -7,7 +7,7 @@ import { buildContractSchedule } from "../services/contracts"
 import { mapContract, resolveContractInput } from "../services/contract-store"
 
 const router = Router()
-router.use(ownerAuthMiddleware, tenantMiddleware, mutationGuard)
+router.use(ownerOrBeta('contracts'), tenantMiddleware, mutationGuard)
 
 const STRUCTURE_FIELDS = new Set([
   "catalogItemId", "serviceName", "grossAmount", "paymentMethod", "monthlyFee", "monthlyDueDay",

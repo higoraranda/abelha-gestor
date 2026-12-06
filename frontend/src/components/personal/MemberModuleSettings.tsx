@@ -4,7 +4,7 @@ import { memberModuleList, type MemberModule } from '@/lib/memberModules'
 import { useRemote } from '@/hooks/useRemote'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 
-type Member=Record<MemberModule,boolean>&{id:string;email:string;active:boolean;created_at:string|null;last_sign_in_at:string|null;status_changed_at:string|null}
+type Member=Record<MemberModule,boolean>&{id:string;beta_tester?:boolean;email:string;active:boolean;created_at:string|null;last_sign_in_at:string|null;status_changed_at:string|null}
 const path='/api/v1/member-modules/members'
 const timestamp=(value:string|null)=>value?new Date(value).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'Não registrado'
 
@@ -34,14 +34,15 @@ export default function MemberModuleSettings(){
       <EmptyState title="Nenhum convite utilizado" text="Os controles aparecem quando um convidado seu termina o cadastro."/>:
       <ul className="quote-proposal-list">{list.data.map(member=><li key={member.id}>
         <div><strong>{member.email}</strong><span className="status-pill">{member.active?'Ativa':'Desativada'}</span>
+          {member.beta_tester&&<small>Beta Tester · Permissões gerenciadas no Abelha Admin</small>}
           <small>Cadastro: {timestamp(member.created_at)} · Último login: {timestamp(member.last_sign_in_at)}{member.status_changed_at&&<> · Acesso alterado: {timestamp(member.status_changed_at)}</>}</small>
-          <fieldset className="quote-approval quote-module-flags" disabled={!!saving||list.loading}>
+          {!member.beta_tester&&<fieldset className="quote-approval quote-module-flags" disabled={!!saving||list.loading}>
             <legend>Módulos liberados</legend>
             {memberModuleList.map(module=><label key={module.id}><input type="checkbox" checked={member[module.id]} onChange={event=>{
               const enabled=event.target.checked
               void update(member,'',{[module.id]:enabled},module.label+(enabled?' liberado':' bloqueado')+' para '+member.email+'.')
             }}/> {module.label}</label>)}
-          </fieldset>
+          </fieldset>}
           {confirm===member.id?<div className="quote-actions">
             <span>{member.active?'A pessoa será desconectada; os dados continuam salvos.':'A pessoa poderá entrar com uma nova sessão.'}</span>
             <button type="button" className="button button-primary" disabled={!!saving} onClick={()=>void update(member,'/status',{active:!member.active},member.active?'Conta desativada e sessões antigas revogadas.':'Conta reativada. É necessário entrar novamente.')}>Confirmar {member.active?'desativação':'reativação'}</button>

@@ -71,6 +71,8 @@ export type CommercialProposal = {
   project_id: string | null
 }
 export type CommercialDetail = CommercialProposal & CommercialSnapshot & {
+  archived_at?: string | null
+  stored_status?: string
   revision: number
   events: { type: string; at: string; version_id: string | null; details?: { representativeName?: string; reason?: string } }[]
 }

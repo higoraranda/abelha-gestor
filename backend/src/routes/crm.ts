@@ -1,7 +1,7 @@
 import { mutationGuard } from '../middleware/mutation-guard'
 import { Router, Request, Response, RequestHandler } from 'express'
 import { db } from '../db/index'
-import { ownerAuthMiddleware } from '../middleware/auth'
+import { ownerOrBeta } from '../middleware/beta-access'
 import { tenantMiddleware } from '../middleware/tenant'
 import { insertContract } from '../services/contract-store'
 import { transitionTask, probability, weightedValue, businessDay, notificationItems, EXPORT_FIELDS, exportBusinessRows, csvCell } from '../services/crm'
@@ -17,13 +17,14 @@ function text(value:unknown,max=240):string { const result=String(value ?? '').t
 function date(value:unknown,optional=false):string|null { if (!value && optional) return null; const result=String(value || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || !Number.isFinite(Date.parse(result+'T00:00:00Z')) || new Date(result+'T00:00:00Z').toISOString().slice(0,10)!==result) throw new HttpError(400,'Data inválida'); return result }
 function amount(value:unknown):number { const result=Number(value); if (!Number.isFinite(result) || result<=0 || result>9999999999.99) throw new HttpError(400,'Informe um valor positivo válido'); return Math.round(result*100)/100 }
 function pagination(req:Request) { return {limit:Math.min(100,Math.max(1,Number(req.query.limit)||50)),offset:(Math.max(1,Number(req.query.page)||1)-1)*Math.min(100,Math.max(1,Number(req.query.limit)||50))} }
-export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAuthMiddleware,tenantMiddleware],settings=commercialSettings()) {
+const betaExportTables=['clients','client_contracts','receivables','expenses','reminders','client_notes','delivery_tasks','catalog_items','companies','company_contacts']
+export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerOrBeta('crm',postgresDatabase(sql)),tenantMiddleware],settings=commercialSettings()) {
   const router=Router(); router.use(...middleware,mutationGuard)
   const projectUser = async (req: Request, write = false) => {
-    if (req.user?.role !== 'owner' || req.user.organizationId !== req.organizationId) return null
+    if (!req.user || (req.user.role !== 'owner' && !req.user.betaTester) || req.user.organizationId !== req.organizationId) return null
     const access = await resolveSaasAccess(postgresDatabase(sql), req.user, settings.organizationIds)
     const conversion = access.features['commercial.project_conversion']
-    if (conversion && (conversion.allowed || (!write && conversion.source !== 'account'))) return req.user.userId
+    if (conversion && (conversion.allowed || (!req.user.betaTester && !write && conversion.source !== 'account'))) return req.user.userId
     return null
   }
   const taskAccess = (tx: any, user: string | null) => user
@@ -190,7 +191,10 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
   router.get('/search',endpoint(async(req,res)=>{
     const org=req.organizationId!; const query=String(req.query.q||'').trim().slice(0,120); if (query.length<2) {res.json([]);return}; const term='%'+query+'%'
     const user=await projectUser(req)
-    const rows=await sql`SELECT id,name AS title,'Cliente' AS kind,'clients' AS target,id AS target_id FROM clients WHERE organization_id=${org} AND (name ILIKE ${term} OR email ILIKE ${term} OR whatsapp ILIKE ${term}) UNION ALL SELECT id,title,'Oportunidade','pipeline',id FROM opportunities WHERE organization_id=${org} AND title ILIKE ${term} UNION ALL SELECT id,title,'Tarefa','deliveries',id FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,user)} AND title ILIKE ${term} LIMIT 30`; res.json(rows)
+    const pipeline=!req.user?.betaTester || res.locals.betaPipeline===true
+    const rows=await sql`SELECT id,name AS title,'Cliente' AS kind,'clients' AS target,id AS target_id FROM clients WHERE organization_id=${org} AND (name ILIKE ${term} OR email ILIKE ${term} OR whatsapp ILIKE ${term})
+      ${pipeline?sql`UNION ALL SELECT id,title,'Oportunidade','pipeline',id FROM opportunities WHERE organization_id=${org} AND title ILIKE ${term}`:sql``}
+      UNION ALL SELECT id,title,'Tarefa','deliveries',id FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,user)} AND title ILIKE ${term} LIMIT 30`; res.json(rows)
   }))
   async function notices(req:Request) {
     const org=req.organizationId!
@@ -217,10 +221,14 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerAut
   }))
   router.get('/export',endpoint(async(req,res)=>{
     const org=req.organizationId!; const format=String(req.query.format||'json'); const table=String(req.query.table||'clients'); if (!['json','csv'].includes(format) || !EXPORT_FIELDS[table]) throw new HttpError(400,'Formato de exportação inválido')
+    const available=req.user?.betaTester
+      ? [...betaExportTables,...(res.locals.betaPipeline===true?['opportunities']:[])]
+      : Object.keys(EXPORT_FIELDS)
+    if(format==='csv'&&!available.includes(table)) throw new HttpError(403,'Esta exportação não está disponível para sua conta.')
     const user=await projectUser(req)
     const collections=await sql.begin('isolation level repeatable read read only',async(tx:any)=>{
       const data:Record<string,unknown>={}
-      const names=format==='csv'?[table]:Object.keys(EXPORT_FIELDS)
+      const names=format==='csv'?[table]:available
       const growthUser=names.some(name=>['reminders','notification_states'].includes(name))
         ? await growthAgendaUser(postgresDatabase(tx),req.user) : null
       for (const name of names) {

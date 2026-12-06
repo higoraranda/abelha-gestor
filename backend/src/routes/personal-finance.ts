@@ -3,8 +3,12 @@ import type { Database } from '../services/platform-db'
 import { endpoint, scope, notice } from './personal'
 import { InputError, date, uuid, text, money, integer, invoiceSummary, nextRecurringDate } from '../services/personal'
 import { businessDay, civilKey } from '../services/crm'
+import { invoiceReminderDue } from '../services/invoice-reminder'
 
 export function registerPersonalFinance(router:Router,sql:Database) {
+  router.get('/finance/reminder',endpoint(async(_req,res)=>{
+    res.json({due:await invoiceReminderDue(sql,scope(res))})
+  }))
   router.get('/finance',endpoint(async(req,res)=>{
     const {org,user}=scope(res);const cycles=await sql.query('SELECT * FROM personal_invoice_cycles WHERE organization_id=$1 AND user_id=$2 ORDER BY closes_on DESC,id LIMIT 100',[org,user])
     const selected=req.query.cycle?cycles.find(c=>c.id===uuid(req.query.cycle)):cycles[0]
@@ -22,6 +26,7 @@ export function registerPersonalFinance(router:Router,sql:Database) {
     const owner=scope(res);const {org,user}=owner;const cycle=uuid(req.body.cycle_id),day=date(req.body.recorded_on),amount=money(req.body.amount)
     if(day>businessDay())throw new InputError('Não registre uma fatura futura.')
     const row=await sql.transaction(async tx=>{
+      await tx.query('SELECT id FROM users WHERE organization_id=$1 AND id=$2 FOR UPDATE',[org,user])
       const [parent]=await tx.query('SELECT * FROM personal_invoice_cycles WHERE organization_id=$1 AND user_id=$2 AND id=$3 FOR UPDATE',[org,user,cycle]);if(!parent)throw new InputError('Ciclo não encontrado.',404)
       const start=civilKey(parent.starts_on),end=civilKey(parent.closes_on)
       if(day<start||day>end)throw new InputError('A data precisa estar dentro deste ciclo.')

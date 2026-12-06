@@ -173,7 +173,7 @@ test('parametric route authorization in production routers over real synthetic A
       assert.equal(callback.status,200)
       assert.equal(new URL((await callback.json() as {url:string}).url,origin).searchParams.has('error'),false)
       const response=await request('/api/auth/session')
-      assert.equal(response.status,200);const session=await response.json() as {user:{id:string;organizationId:string;role:string}}
+      assert.equal(response.status,200);const session=await response.json() as {user:{id:string;organizationId:string;role:string;betaTester?:boolean}}
       assert.ok(session.user?.id)
       auth.push({case:'GET /api/auth/csrf · '+label,status:csrf.status,verdict:'positive'},{case:'POST /api/auth/callback/credentials · '+label,status:callback.status,verdict:'positive'},{case:'GET /api/auth/session · '+label,status:response.status,verdict:'positive'})
       return session.user
@@ -586,6 +586,108 @@ test('parametric route authorization in production routers over real synthetic A
     assert.equal(signOut.status,200)
     auth.push({case:'POST /api/auth/signout · limpeza do cookie',status:signOut.status,verdict:'positive'})
     await (await exercise(guestA,'GET /api/v1/quote-models','cliente após logout',401,'negative')).body?.cancel()
+
+    await pg.exec(readFileSync('src/db/migrations/20261206_private_beta.sql','utf8'))
+    const betaA = browser(), betaB = browser()
+    const testerA = await invite(betaA,'beta-a@example.invalid','Beta A')
+    const testerB = await invite(betaB,'beta-b@example.invalid','Beta B')
+    assert.equal(testerA.betaTester,true)
+    assert.equal(testerB.betaTester,true)
+    assert.equal(new Set([testerA.organizationId,testerB.organizationId,ownerIds.organization_id]).size,3)
+    assert.equal((await signIn(guestA,'guest-a@example.invalid',memberPassword,'convite legado preservado')).betaTester,undefined)
+    const betaAccess = await (await exercise(betaA,'GET /api/v1/saas/access','matriz efetiva da beta',200,'positive')).json() as {
+      platformAdmin:boolean; betaTester:boolean; plan:{billingExempt:boolean}; features:Record<string,{allowed:boolean}>
+    }
+    assert.equal(betaAccess.platformAdmin,false)
+    assert.equal(betaAccess.betaTester,true)
+    assert.equal(betaAccess.plan.billingExempt,true)
+    assert.deepEqual(Object.keys(betaAccess.features).filter(key=>betaAccess.features[key].allowed).sort(),[
+      'beta.agenda','beta.dashboard','beta.finance','beta.personal_finance','beta.subscriptions','commercial.calculator',
+      'commercial.contracts','commercial.project_conversion','commercial.proposals','crm.basic','projects.basic','tasks.basic',
+    ])
+    for (const endpoint of [
+      'GET /api/v1/crm/overview','GET /api/v1/clients','GET /api/v1/quote-models',
+      'GET /api/v1/commercial/proposals','GET /api/v1/crm/contracts','GET /api/v1/personal/projects',
+      'GET /api/v1/crm/tasks','GET /api/v1/reminders','GET /api/v1/finance/summary',
+      'GET /api/v1/personal/finance','GET /api/v1/personal/finance/reminder','GET /api/v1/personal/subscriptions',
+    ]) {
+      await (await exercise(betaA,endpoint,'módulo habilitado para Beta A',200,'positive')).body?.cancel()
+      await (await exercise(betaB,endpoint,'módulo habilitado para Beta B',200,'positive')).body?.cancel()
+    }
+    for (const row of all.filter(r=>r.route.startsWith('/api/v1/prospecting') || r.kind==='platformAdmin')) {
+      await (await exercise(betaA,row.endpoint,'rota restrita ao Beta',403,'negative')).body?.cancel()
+    }
+    for (const endpoint of [
+      'GET /api/v1/crm/opportunities','GET /api/v1/crm/reports',
+      'GET /api/v1/personal/prices','GET /api/v1/personal/reviews','POST /api/v1/personal/projects/:id/reports',
+      'POST /api/v1/account/invites','PATCH /api/v1/member-modules/members/:id',
+      'POST /api/v1/commercial/projects/:id/prompts','GET /api/v1/quote-models/proposals/:id/prompt',
+    ]) await (await exercise(betaA,endpoint,'rota ou concessão restrita ao Beta',403,'negative',{params:{id:testerA.id}})).body?.cancel()
+
+    const aClient = await (await exercise(betaA,'POST /api/v1/clients','cliente na carteira Beta A',201,'positive',{
+      data:{name:'Cliente teste Beta A',organization_id:ownerIds.organization_id,user_id:testerB.id},
+    })).json() as {id:string;organizationId:string}
+    assert.equal(aClient.organizationId,testerA.organizationId)
+    const aSearch=await (await exercise(betaA,'GET /api/v1/crm/search','busca na carteira Beta A',200,'positive',{
+      query:'?q=Cliente%20teste%20Beta%20A',
+    })).json() as {id:string}[]
+    assert.deepEqual(aSearch.map(item=>item.id),[aClient.id])
+    const bSearch=await (await exercise(betaB,'GET /api/v1/crm/search','busca ignora a carteira Beta A',200,'negative',{
+      query:'?q=Cliente%20teste%20Beta%20A',
+    })).json()
+    assert.deepEqual(bSearch,[])
+    await (await exercise(betaA,'GET /api/v1/crm/export','CSV de oportunidades depende do Pipeline',403,'negative',{
+      query:'?format=csv&table=opportunities',
+    })).body?.cancel()
+    const snapshot=await (await exercise(betaB,'GET /api/v1/crm/export','exportação da carteira Beta B',200,'positive')).json() as {
+      organization_id:string;data:Record<string,unknown>
+    }
+    assert.equal(snapshot.organization_id,testerB.organizationId)
+    assert.deepEqual(snapshot.data.clients,[])
+    for(const table of ['opportunities','messages','conversations'])assert.equal(Object.hasOwn(snapshot.data,table),false)
+    for (const [actor, id] of [[betaB,aClient.id],[owner,aClient.id],[betaA,contact.id]] as const) {
+      await (await exercise(actor,'GET /api/v1/clients/:id','carteira alheia',404,'negative',{params:{id}})).body?.cancel()
+      await (await exercise(actor,'PATCH /api/v1/clients/:id','alteração em carteira alheia',404,'negative',{params:{id},data:{name:'Nome sintético'}})).body?.cancel()
+    }
+    const aProject = await (await exercise(betaA,'POST /api/v1/personal/projects','projeto na carteira Beta A',201,'positive',{
+      data:{name:'Projeto Beta A',organizationId:testerB.organizationId},
+    })).json() as {id:string}
+    await (await exercise(betaB,'GET /api/v1/personal/projects/:id','projeto de outro Beta',404,'negative',{params:{id:aProject.id}})).body?.cancel()
+    await (await exercise(betaA,'GET /api/v1/personal/projects/:id','projeto do Owner',404,'negative',{params:{id:project.id}})).body?.cancel()
+    const betaDraft = await (await exercise(betaA,'POST /api/v1/commercial/proposals','proposta da Beta A',201,'positive',{
+      data:{clientId:aClient.id,title:'Proposta Beta',briefing:'Escopo sintético',model:defaultModel,quantities:{},
+        commercial:{serviceTypes:['site'],optionalItems:[],payment:{downPaymentCents:0,installments:1}}},
+    })).json() as {id:string}
+    await (await exercise(betaB,'DELETE /api/v1/commercial/proposals/:id','proposta de outro Beta',404,'negative',{params:{id:betaDraft.id}})).body?.cancel()
+    await (await exercise(betaB,'POST /api/v1/commercial/proposals/:id/archive','arquivamento de outro Beta',404,'negative',{params:{id:betaDraft.id}})).body?.cancel()
+    await (await exercise(betaA,'DELETE /api/v1/commercial/proposals/:id','exclui rascunho próprio',200,'positive',{params:{id:betaDraft.id}})).body?.cancel()
+    await (await exercise(betaA,'DELETE /api/v1/clients/:id','preserva cliente com histórico vinculado',409,'negative',{params:{id:aClient.id}})).body?.cancel()
+    await (await exercise(betaB,'POST /api/v1/reminders','compromisso não vincula cliente de outra carteira',404,'negative',{
+      data:{linked_type:'client',linked_id:aClient.id,title:'Compromisso Beta',due_at:'2026-12-06T12:00:00Z'},
+    })).body?.cancel()
+
+    const entitlement = 'PATCH /api/v1/platform-admin/organizations/:id/features/:key'
+    const permission = async (key:string, decision:string) =>
+      (await exercise(owner,entitlement,'Admin atualiza matriz da carteira Beta',200,'positive',{
+        params:{id:testerA.organizationId,key},data:{...confirmation,decision,expiresAt:null,limit:null,reason:'Validação sintética do acesso Beta'},
+      })).body?.cancel()
+    await permission('beta.pipeline','allow')
+    await (await exercise(betaA,'GET /api/v1/crm/opportunities','Pipeline concedido pelo Admin',200,'positive')).body?.cancel()
+    await (await exercise(betaB,'GET /api/v1/crm/opportunities','concessão individual não chega à Beta B',403,'negative')).body?.cancel()
+    await permission('beta.pipeline','inherit')
+    await (await exercise(betaA,'GET /api/v1/crm/opportunities','Pipeline revogado na mesma sessão',403,'negative')).body?.cancel()
+    await permission('beta.personal_finance','deny')
+    await (await exercise(betaA,'GET /api/v1/personal/finance','finanças pessoais revogadas na mesma sessão',403,'negative')).body?.cancel()
+    const [subscriptionNotice]=await sql`INSERT INTO personal_notifications(organization_id,user_id,event_key,title,detail,url)
+      VALUES(${testerA.organizationId},${testerA.id},'subscription:synthetic','Aviso de assinatura','','/') RETURNING id`
+    const [financeNotice]=await sql`INSERT INTO personal_notifications(organization_id,user_id,event_key,title,detail,url)
+      VALUES(${testerA.organizationId},${testerA.id},'budget:synthetic','Aviso de fatura','','/') RETURNING id`
+    const notices=await (await exercise(betaA,'GET /api/v1/personal/notifications','conserva avisos da assinatura',200,'positive')).json() as {id:string}[]
+    assert.deepEqual(notices.map(notice=>notice.id),[subscriptionNotice.id])
+    await (await exercise(betaA,'PATCH /api/v1/personal/notifications/:id','aviso financeiro revogado',404,'negative',{
+      params:{id:financeNotice.id},data:{read:true},
+    })).body?.cancel()
+
     assert.equal(checks.size,all.length)
     assert.equal(sourceFingerprint(),sourceDigest,'O código de autorização mudou durante a execução; gere um novo recibo.')
     const routes=all.map(row=>({endpoint:row.endpoint,checks:checks.get(row.endpoint)}))

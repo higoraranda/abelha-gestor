@@ -9,7 +9,7 @@ import { commercialSettings } from '../services/commercial-store'
 import { createCredentialBudget } from '../services/credential-budget'
 import { InputError, uuid } from '../services/personal'
 import { postgresDatabase, type Database } from '../services/platform-db'
-import { isPlatformOwner, resolveSaasAccess } from '../services/saas'
+import { betaEntitlementManaged, isPlatformOwner, resolveSaasAccess } from '../services/saas'
 import { configuredSharedBudget } from '../services/shared-credential-budget'
 
 type Actor = NonNullable<Request['user']>
@@ -126,7 +126,7 @@ async function plans(database: Database, selected: string | null = null, lock = 
 async function getOrganizationAccess(database: Database, organizationId: string, legacyIds: ReadonlySet<string>) {
   const [owner] = await database.query(`SELECT u.id AS "userId",u.organization_id AS "organizationId",u.account_role AS role
     FROM users u LEFT JOIN saas_platform_owner p ON p.user_id=u.id
-    WHERE u.organization_id=$1 AND u.account_role='owner' AND u.platform_suspended_at IS NULL
+    WHERE u.organization_id=$1 AND ((u.account_role='owner' AND u.platform_suspended_at IS NULL) OR to_jsonb(u)->>'beta_tester'='true')
     ORDER BY (p.user_id IS NOT NULL) DESC,u.created_at,u.id LIMIT 1`, [organizationId])
   return owner ? resolveSaasAccess(database, owner as Actor, legacyIds) : null
 }
@@ -266,7 +266,7 @@ export function createPlatformAdminRouter(database: Database = postgresDatabase(
       LEFT JOIN saas_organization_plans a ON a.organization_id=o.id LEFT JOIN saas_platform_owner p ON p.organization_id=o.id
       WHERE ($1::text='' OR strpos(lower(COALESCE(u.name,'')),lower($1))>0 OR strpos(lower(u.email),lower($1))>0 OR u.id::text=$1)
       AND ($2::bool IS NULL OR (${userActive})=$2) AND ($3::uuid IS NULL OR u.organization_id=$3)`
-    const columns = `u.id,u.name,u.email,u.account_role AS role,(${userActive}) AS active,
+    const columns = `u.id,u.name,u.email,u.account_role AS role,COALESCE((to_jsonb(u)->>'beta_tester')::boolean,false) AS "betaTester",(${userActive}) AS active,
       u.platform_suspended_at IS NULL AS "platformActive",(${organizationActive}) AS "organizationActive",
       u.created_at AS "createdAt",COALESCE(u.platform_last_sign_in_at,u.member_last_sign_in_at) AS "lastActivityAt",u.organization_id AS "organizationId",
       o.name AS "organizationName",${planCode} AS "planCode",COALESCE(p.user_id=u.id,false) AS "platformOwner"`
@@ -306,10 +306,11 @@ export function createPlatformAdminRouter(database: Database = postgresDatabase(
       LEFT JOIN saas_selective_flags selective ON selective.feature_key=f.key AND selective.organization_id=$1 ORDER BY f.key`, [organizationId]))
       .map(entry => ({ ...entry, decision: entry.decision === 'grant' ? 'allow' : entry.decision,
         overrideLimit: entry.overrideLimit === null ? null : Number(entry.overrideLimit),
+        managed: access?.betaTester === true ? betaEntitlementManaged(entry.key) : undefined,
         allowed: access?.features[entry.key]?.allowed ?? false, source: access?.features[entry.key]?.source ?? 'account',
         limit: access?.features[entry.key]?.limit ?? null }))
     const audit = await database.query(`SELECT ${auditColumns} FROM saas_audit WHERE organization_id=$1 ORDER BY created_at DESC,id DESC LIMIT 10`, [organizationId])
-    res.json({ organization, entitlements, usage: await usage(database, organizationId, access), audit })
+    res.json({ organization: {...organization,betaTester:access?.betaTester===true}, entitlements, usage: await usage(database, organizationId, access), audit })
   }))
 
   router.patch('/plans/:code', mutate(['description', 'features'], 'plan.updated', async (tx, req, body) => {
@@ -362,7 +363,10 @@ export function createPlatformAdminRouter(database: Database = postgresDatabase(
     }
     await requireOrganization(tx, organizationId)
     const feature = await requireFeature(tx, featureKey)
-    if (!feature.implemented || !feature.premium) throw new InputError('Esta funcionalidade não aceita concessões comerciais.')
+    const access = await getOrganizationAccess(tx,organizationId,legacyIds)
+    if (!feature.implemented || (access?.betaTester ? !betaEntitlementManaged(featureKey) : !feature.premium)) {
+      throw new InputError('Esta funcionalidade não aceita concessões para esta organização.')
+    }
     const fields = 'decision,expires_at AS "expiresAt",limit_quantity AS "limit"'
     const [before] = await tx.query(`SELECT ${fields} FROM saas_entitlement_overrides WHERE organization_id=$1 AND feature_key=$2`, [organizationId, featureKey])
     let after = null

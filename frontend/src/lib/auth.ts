@@ -5,7 +5,7 @@ export interface LoginResult {
     id: string
     name: string | null
     email: string
-    role: 'owner' | 'member'
+    role: 'owner' | 'member'; betaTester?: boolean
     organizationId: string
   }
 }

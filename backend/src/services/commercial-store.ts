@@ -27,8 +27,31 @@ const eventColumns = 'type, at, version_id, details'
 const taskColumns = 't.id, t.title, t.description, t.status, t.due_date, t.priority, t.position, t.parent_id, t.dependency_id'
 const scopeParams = ({ org, user }: CommercialScope) => [org, user]
 
+export async function changeProposalDisposition(db: Database, scope: CommercialScope, id: string, action: 'delete' | 'archive', legacy = false) {
+  const params = [...scopeParams(scope), id]
+  const [proposal] = await db.query(`SELECT approved_at,status,archived_at,deleted_at
+    FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3
+    AND (commercial IS NULL)=$4 FOR UPDATE`, [...params,legacy])
+  if (!proposal || proposal.deleted_at) throw new InputError('Proposta não encontrada nesta conta.',404)
+  const [linked] = await db.query(`
+    SELECT EXISTS (
+      SELECT 1 FROM commercial_proposal_versions v
+      WHERE v.organization_id=$1 AND v.user_id=$2 AND v.proposal_id=$3
+      AND (v.status='accepted' OR EXISTS (
+        SELECT 1 FROM commercial_contracts c WHERE (c.organization_id,c.user_id,c.proposal_version_id)=(v.organization_id,v.user_id,v.id)
+      ))
+    ) AS preserved`, params)
+  const protectedProposal = proposal.status === 'approved' || Boolean(proposal.approved_at) || linked.preserved
+  if (action === 'delete' && (protectedProposal || proposal.archived_at)) {
+    throw new InputError('Propostas aceitas ou vinculadas a contratos devem ser preservadas. Use Arquivar.',409)
+  }
+  if (action === 'archive' && !protectedProposal) throw new InputError('Somente propostas aceitas ou vinculadas a contratos podem ser arquivadas.',409)
+  const column = action === 'delete' ? 'deleted_at' : 'archived_at'
+  await db.query(`UPDATE quote_proposals SET ${column}=now() WHERE organization_id=$1 AND user_id=$2 AND id=$3 AND ${column} IS NULL`,params)
+}
+
 export async function quoteDraft(db: Database, scope: CommercialScope, id: string, lock = false) {
-  const [row] = await db.query('SELECT ' + quoteColumns + ", to_jsonb(quote_proposals)->>'opportunity_id' AS opportunity_id FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3 AND commercial IS NOT NULL" + (lock ? ' FOR UPDATE' : ''), [...scopeParams(scope), id])
+  const [row] = await db.query('SELECT ' + quoteColumns + ", to_jsonb(quote_proposals)->>'opportunity_id' AS opportunity_id, to_jsonb(quote_proposals)->>'archived_at' AS archived_at, status AS stored_status FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3 AND commercial IS NOT NULL AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL" + (lock ? ' FOR UPDATE' : ''), [...scopeParams(scope), id])
   if (!row) throw new InputError('Orçamento não encontrado nesta conta.', 404)
   return row
 }
@@ -40,11 +63,13 @@ function commercialState(proposal: Row, versions: Row[], contract: Row | undefin
   return latest.status
 }
 
-export async function listCommercialProposals(db: Database, scope: CommercialScope) {
+export async function listCommercialProposals(db: Database, scope: CommercialScope, archived = false) {
   const drafts = await db.query(`
     WITH drafts AS (
       SELECT id, organization_id, user_id, client_id, client_name, title, quote, revision, created_at, updated_at
       FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND commercial IS NOT NULL
+        AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL
+        AND (to_jsonb(quote_proposals)->>'archived_at' IS NOT NULL)=$3
       ORDER BY updated_at DESC, id LIMIT 100
     )
     SELECT d.id, d.client_id, coalesce(contract.accepted_client, d.client_name) AS client_name,
@@ -66,7 +91,7 @@ export async function listCommercialProposals(db: Database, scope: CommercialSco
       WHERE v.organization_id=d.organization_id AND v.user_id=d.user_id AND v.proposal_id=d.id AND v.status='accepted'
     ) contract ON true
     ORDER BY d.updated_at DESC, d.id
-  `, scopeParams(scope))
+  `, [...scopeParams(scope),archived])
   return drafts.map(({ latest, contract, ...draft }) => {
     const versions = latest ? [latest] : []
     return { ...draft, status: commercialState(draft, versions, contract), versions, contract, project_id: contract?.project_id ?? null }
@@ -118,7 +143,8 @@ export async function recordEvent(db: Database, scope: CommercialScope, versionI
 
 export async function quoteVersion(db: Database, scope: CommercialScope, proposalId: string, versionId: string) {
   const [row] = await db.query('SELECT ' + versionColumns + ', ' + versionStatus + ', ' + linkState + ', snapshot, token_hash, revoked_at, status AS decision' +
-    ' FROM commercial_proposal_versions WHERE organization_id=$1 AND user_id=$2 AND proposal_id=$3 AND id=$4',
+    " FROM commercial_proposal_versions WHERE organization_id=$1 AND user_id=$2 AND proposal_id=$3 AND id=$4" +
+    " AND EXISTS (SELECT 1 FROM quote_proposals q WHERE q.organization_id=$1 AND q.user_id=$2 AND q.id=$3 AND to_jsonb(q)->>'deleted_at' IS NULL)",
     [...scopeParams(scope), proposalId, versionId])
   if (!row) throw new InputError('Versão comercial não encontrada.', 404)
   return row
@@ -164,13 +190,14 @@ export async function publish(db: Database, scope: CommercialScope, proposal: Ro
 }
 
 export async function publicVersion(db: Database, token: string, settings: CommercialSettings, versionId?: string) {
-  const [found] = await db.query('SELECT id,organization_id,user_id,proposal_id FROM commercial_proposal_versions WHERE token_hash=$1', [sha(token)])
+  const [found] = await db.query('SELECT v.id,v.organization_id,v.user_id,v.proposal_id,u.account_role FROM commercial_proposal_versions v JOIN users u ON (u.organization_id,u.id)=(v.organization_id,v.user_id) WHERE v.token_hash=$1', [sha(token)])
   if (!found || (versionId && found.id !== versionId) || publicToken(settings.secret, found.id) !== token) throw unavailable()
   const scope = { org: found.organization_id, user: found.user_id }
-  await quoteDraft(db, scope, found.proposal_id, true)
+  const [active] = await db.query("SELECT id FROM quote_proposals q WHERE organization_id=$1 AND user_id=$2 AND id=$3 AND commercial IS NOT NULL AND to_jsonb(q)->>'deleted_at' IS NULL FOR UPDATE",[...scopeParams(scope),found.proposal_id])
+  if (!active) throw unavailable()
   const row = await quoteVersion(db, scope, found.proposal_id, found.id)
   if (row.link_state !== 'active') throw unavailable()
-  return { scope, proposalId: String(found.proposal_id), version: row }
+  return { scope, role: String(found.account_role), proposalId: String(found.proposal_id), version: row }
 }
 
 export async function contractForVersion(db: Database, scope: CommercialScope, versionId: string) {

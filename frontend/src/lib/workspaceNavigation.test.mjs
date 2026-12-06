@@ -53,6 +53,23 @@ test('Growth navigation requires the enabled capability and stays in CRM', () =>
   assert.doesNotMatch(render('personal', 'personal-projects', false, undefined, true), />Growth<\/span>/)
 })
 
+test('Beta workspace shows only allowed views and responds to revocation', () => {
+  const features = Object.fromEntries([
+    'beta.dashboard','crm.basic','beta.finance','beta.agenda','commercial.contracts',
+    'commercial.calculator','commercial.proposals','tasks.basic',
+  ].map(key=>[key,{allowed:true}]))
+  const visible=view=>navigation.betaViewAllowed(view,features)
+  const html=renderToStaticMarkup(createElement(AppSidebar,{
+    space:'crm',activeView:'overview',commercialEnabled:true,growthEnabled:true,viewAllowed:visible,
+    pendingReminders:0,onChange:noop,onSpace:noop,
+  }))
+  for(const title of ['Visão geral','Clientes','Calculadora','Propostas']) assert.ok(html.includes('>'+title+'</span>'))
+  assert.doesNotMatch(html, />Pipeline<|>Growth<|>Buscar leads<|>Relatórios<|Meu plano|Abelha Admin/)
+  features['commercial.proposals'].allowed=false
+  assert.equal(visible('proposals'),false)
+  assert.equal(visible('quote-models'),true)
+})
+
 test('the platform administration entry requires a server-authorized navigation callback', () => {
   assert.doesNotMatch(render('crm', 'overview', true), /Abelha Admin/)
   assert.match(render('crm', 'overview', false, noop), />Abelha Admin<\/span>/)

@@ -105,6 +105,7 @@ export function createAuthConfig(database:typeof db=db,isProduction=process.env.
       if (session.user && typeof token.userId === "string" && typeof token.organizationId === "string") {
         const [account] = await database`
           SELECT account_role, to_jsonb(users)->>'password_reset_version' AS password_reset_version,
+            (to_jsonb(users)->>'beta_tester')::boolean AS beta_tester,
             to_jsonb(users)->>'account_access_version' AS account_access_version,
             to_jsonb(users)->>'account_disabled_at' AS account_disabled_at,
             to_jsonb(users)->>'platform_suspended_at' AS platform_suspended_at,
@@ -116,7 +117,7 @@ export function createAuthConfig(database:typeof db=db,isProduction=process.env.
             (account.password_reset_version ?? null) === (token.passwordResetVersion ?? null) &&
             !account.account_disabled_at && !account.platform_suspended_at && !account.organization_suspended_at &&
             (account.account_access_version ?? null) === (token.accountAccessVersion ?? null)) {
-          Object.assign(session.user,{id:token.userId,organizationId:token.organizationId,role:account.account_role})
+          Object.assign(session.user,{id:token.userId,organizationId:token.organizationId,role:account.account_role,...(account.beta_tester===true ? {betaTester:true} : {})})
           return session
         }
       }

@@ -16,10 +16,11 @@ interface Props {
   pendingReminders: number
   onSpace: (space: AppSpace) => void
   onChange: (view: AppView) => void
-  onNotifications: () => void
-  onSearch: () => void
-  onCreate: () => void
-  onExport: () => void
+  onNotifications?: () => void
+  onSearch?: () => void
+  onCreate?: () => void
+  onExport?: () => void
+  viewAllowed?: (view: AppView) => boolean
   onLogout?: () => void
   onAdmin?: () => void
   onPlan?: () => void
@@ -51,10 +52,10 @@ function AccountControls({ pendingReminders, onNotifications, onLogout }: Pick<P
   return (
     <div className="workspace-account">
       <ThemeToggle />
-      <button type="button" className="icon-button" aria-label="Abrir notificações" title="Notificações" onClick={onNotifications}>
+      {onNotifications&&<button type="button" className="icon-button" aria-label="Abrir notificações" title="Notificações" onClick={onNotifications}>
         <Bell size={19} aria-hidden="true" />
         {pendingReminders > 0 && <span className="notification-dot" aria-hidden="true" />}
-      </button>
+      </button>}
       {onLogout && (
         <button type="button" className="icon-button" aria-label="Sair da conta" title="Sair da conta" onClick={onLogout}>
           <LogOut size={18} aria-hidden="true" />
@@ -70,7 +71,8 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
   compact?: boolean
 }) {
   const crm = props.space === 'crm'
-  const items = crm ? NAVIGATION.filter(item => (item.id !== 'proposals' || props.commercialEnabled) && (item.id !== 'growth' || props.growthEnabled)) : PERSONAL_NAVIGATION
+  const navigation = crm ? NAVIGATION.filter(item => (item.id !== 'proposals' || props.commercialEnabled) && (item.id !== 'growth' || props.growthEnabled)) : PERSONAL_NAVIGATION
+  const items = (crm && props.viewAllowed ? [...navigation,{id:'quote-models' as const,label:'Calculadora'}] : navigation).filter(item=>props.viewAllowed?.(item.id) ?? true)
   const firstGroup = crm ? crmMain : personalMain
   const groups = [
     { label: crm ? 'CRM' : 'Personal', items: items.filter(item => firstGroup.has(item.id)) },
@@ -100,7 +102,7 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
       </div>
 
       <nav className="sidebar-navigation" aria-label="Navegação principal">
-        {groups.map(group => (
+        {groups.filter(group=>group.items.length).map(group => (
           <div className="sidebar-nav-group" key={group.label}>
             <p className="sidebar-label">{group.label}</p>
             {group.items.map(({ id, label }) => {
@@ -125,12 +127,12 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
         {openAdmin && <button type="button" className="sidebar-nav-item" onClick={() => run(openAdmin)}>
           <ShieldCheck size={18} aria-hidden="true"/><span>Abelha Admin</span>
         </button>}
-        {crm && (
+        {crm && (props.onSearch || props.onCreate || props.onExport) && (
           <>
             <div className="sidebar-actions" role="group" aria-label="Ações rápidas">
-              <button type="button" className="icon-button" aria-label="Busca global" title="Buscar" onClick={() => run(props.onSearch)}><Search size={19} aria-hidden="true" /></button>
-              <button type="button" className="icon-button" aria-label="Novo contato" title="Novo contato" onClick={() => run(props.onCreate)}><Plus size={20} aria-hidden="true" /></button>
-              <button type="button" className="icon-button" aria-label="Exportar dados" title="Exportar dados" onClick={() => run(props.onExport)}><Download size={19} aria-hidden="true" /></button>
+              {props.onSearch&&<button type="button" className="icon-button" aria-label="Busca global" title="Buscar" onClick={() => run(props.onSearch!)}><Search size={19} aria-hidden="true" /></button>}
+              {props.onCreate&&<button type="button" className="icon-button" aria-label="Novo contato" title="Novo contato" onClick={() => run(props.onCreate!)}><Plus size={20} aria-hidden="true" /></button>}
+              {props.onExport&&<button type="button" className="icon-button" aria-label="Exportar dados" title="Exportar dados" onClick={() => run(props.onExport!)}><Download size={19} aria-hidden="true" /></button>}
             </div>
           </>
         )}
@@ -149,7 +151,8 @@ function MobileSidebar(props: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const nextAction = useRef<(() => void) | null>(null)
   const items = props.space === 'crm' ? NAVIGATION : PERSONAL_NAVIGATION
-  const activeLabel = props.activeView === 'quote-models' ? 'Orçamento' : items.find(item => item.id === props.activeView)?.label
+  const activeLabel = props.viewAllowed && !props.viewAllowed(props.activeView) ? 'Abelha' :
+    props.activeView === 'quote-models' ? 'Orçamento' : items.find(item => item.id === props.activeView)?.label
 
   function run(action: () => void) {
     nextAction.current = action
@@ -181,7 +184,7 @@ function MobileSidebar(props: Props) {
             }
           }}
           onKeyDown={event => {
-            if (props.space === 'crm' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.nativeEvent.isComposing) {
+            if (props.onSearch && props.space === 'crm' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.nativeEvent.isComposing) {
               event.preventDefault()
               event.stopPropagation()
               run(props.onSearch)
