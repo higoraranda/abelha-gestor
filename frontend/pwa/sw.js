@@ -1,7 +1,6 @@
-/* Public shell only. Build injects the complete static allowlist and content hash. */
-const CACHE = 'abelha-shell-__VERSION__'
-const STATIC = __PRECACHE__
+const RELEASE = '__VERSION__'
 const DEFAULT_URL = '/?space=personal&view=personal-overview'
+const OFFLINE_PAGE = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Abelha offline</title><main><h1>Você está offline</h1><p>Reconecte para consultar ou salvar dados.</p><a href="/">Tentar novamente</a></main></html>'
 
 function destination(value) {
   try {
@@ -10,27 +9,9 @@ function destination(value) {
       ? url.pathname + url.search : DEFAULT_URL
   } catch { return DEFAULT_URL }
 }
-async function fetchPublic(path) {
-  const response = await fetch(new Request(new URL(path, self.location.origin), { credentials: 'omit', cache: 'no-cache' }))
-  const mime = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase()
-  const allowed = path === '/' ? ['text/html'] : path.endsWith('.js') ? ['text/javascript','application/javascript'] : path.endsWith('.css') ? ['text/css'] : path.endsWith('.png') ? ['image/png'] : path.endsWith('.svg') ? ['image/svg+xml'] : path.endsWith('.woff2') ? ['font/woff2'] : path.endsWith('.woff') ? ['font/woff','application/font-woff'] : []
-  if (!response.ok || response.redirected || !allowed.includes(mime) || /private|no-store/i.test(response.headers.get('Cache-Control') || '')) throw new Error('Public precache failed')
-  return response
-}
-async function publicResource(path) {
-  const cache = await caches.open(CACHE)
-  const saved = await cache.match(path)
-  return saved || fetchPublic(path)
-}
-self.addEventListener('install', event => event.waitUntil((async () => {
-  // Validate every response before writing this version; an incomplete install never activates.
-  const responses = await Promise.all(STATIC.map(fetchPublic))
-  const cache = await caches.open(CACHE)
-  await Promise.all(STATIC.map((path, index) => cache.put(path, responses[index])))
-})()))
 self.addEventListener('activate', event => event.waitUntil((async () => {
   const keys = await caches.keys()
-  await Promise.all(keys.filter(key => key.startsWith('abelha-shell-') && key !== CACHE).map(key => caches.delete(key)))
+  await Promise.all(keys.filter(key => key.startsWith('abelha-shell-')).map(key => caches.delete(key)))
   await self.clients.claim()
 })()))
 self.addEventListener('message', event => { if (event.data?.type === 'ACTIVATE_UPDATE') void self.skipWaiting() })
@@ -38,8 +19,11 @@ self.addEventListener('fetch', event => {
   const request = event.request
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin || /^\/(api|webhooks|health)(\/|$)/.test(url.pathname)) return
-  if (request.mode === 'navigate' && url.pathname === '/') { event.respondWith(publicResource('/')); return }
-  if (!url.search && STATIC.includes(url.pathname) && url.pathname !== '/') event.respondWith(publicResource(url.pathname))
+  if (request.mode !== 'navigate') return
+  event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => new Response(OFFLINE_PAGE, {
+    status: 503,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Abelha-Worker-Version': RELEASE },
+  })))
 })
 self.addEventListener('push', event => {
   let payload = {}

@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 import type { LoginResult } from '@/lib/auth'
 type User=LoginResult['user']
 
@@ -9,13 +8,11 @@ interface AuthState {
   clearAuth: () => void
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      user: null,
-      setAuth: (user) => set({ user }),
-      clearAuth: () => set({ user: null }),
-    }),
-    { name: 'abelha-auth' }
-  )
-)
+// Remove the identity persisted by earlier versions. Auth.js owns the session.
+try { localStorage.removeItem('abelha-auth') } catch { /* Storage may be disabled. */ }
+
+export const useAuthStore = create<AuthState>()(set => ({
+  user: null,
+  setAuth: user => set({ user }),
+  clearAuth: () => set({ user: null }),
+}))

@@ -6,7 +6,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import ProtectedRoute from './components/ui/ProtectedRoute'
 import { personalAccess } from './lib/personalAccess'
 import BeeLoader from './components/ui/BeeLoader'
-import { lazy, useCallback, useEffect, useState } from 'react'
+import { lazy, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { getSession } from './lib/auth'
 import type { StartupSession } from './lib/auth'
 import { useAuthStore } from './store/auth'
@@ -54,7 +54,22 @@ function AppStartup() {
   )
 }
 
+function subscribeToConnection(refresh: () => void) {
+  window.addEventListener('online', refresh)
+  window.addEventListener('offline', refresh)
+  return () => {
+    window.removeEventListener('online', refresh)
+    window.removeEventListener('offline', refresh)
+  }
+}
+
 export default function App() {
+  const online = useSyncExternalStore(subscribeToConnection, () => navigator.onLine, () => true)
+  useEffect(() => {
+    if (!online) useAuthStore.getState().clearAuth()
+  }, [online])
+  if (!online) return <main className="module-page"><h1>Você está offline</h1><p>Reconecte para consultar ou salvar dados.</p></main>
+
   return <BrowserRouter><Routes>
     <Route path="/proposta" element={<AreaContent fullscreen><PublicProposalPage /></AreaContent>} />
     <Route path="/*" element={<AppStartup />} />
