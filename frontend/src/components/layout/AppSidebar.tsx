@@ -1,8 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Bell, CalendarDays, Calculator, ChartColumn, CircleDollarSign, ClipboardList, ContactRound,
-  Download, FileText, FolderKanban, House, LayoutDashboard, ListChecks, LogOut, Menu,
-  MessageSquareText, Plus, Radar, Receipt, Search, Settings, ShieldCheck, Tags, Waypoints, X, type LucideIcon,
+  Download, FileText, FolderKanban, House, LayoutDashboard, LogOut, Menu,
+  Plus, Radar, Receipt, Search, Settings, ShieldCheck, Tags, Waypoints, X, type LucideIcon,
 } from 'lucide-react'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { NAVIGATION, PERSONAL_NAVIGATION, type AppView, type AppSpace } from '@/lib/navigation'
@@ -29,16 +29,16 @@ interface Props {
 }
 
 const icons: Record<AppView, LucideIcon> = {
-  overview: LayoutDashboard, clients: ContactRound, inbox: MessageSquareText, leads: Radar, growth: Waypoints,
+  overview: LayoutDashboard, clients: ContactRound, leads: Radar, growth: Waypoints,
   deliveries: ClipboardList, pipeline: Waypoints, finance: CircleDollarSign, agenda: CalendarDays,
   reports: ChartColumn, 'quote-models': Calculator, proposals: FileText,
-  'personal-overview': House, 'personal-projects': FolderKanban, 'personal-review': ListChecks,
-  'personal-finance': CircleDollarSign, 'personal-subscriptions': Receipt, 'personal-prices': Tags,
+  'personal-overview': House, 'personal-projects': FolderKanban,
+  'personal-finance': CircleDollarSign, 'personal-subscriptions': Receipt,
   'personal-settings': Settings,
 }
 
-const crmMain = new Set<AppView>(['overview', 'clients', 'inbox', 'leads', 'growth'])
-const personalMain = new Set<AppView>(['personal-overview', 'personal-projects', 'personal-review'])
+const crmMain = new Set<AppView>(['overview', 'clients', 'pipeline', 'leads', 'growth'])
+const personalMain = new Set<AppView>(['personal-overview', 'personal-projects'])
 const compactQuery = '(width < 1024px)'
 const runImmediately = (action: () => void) => action()
 
@@ -72,10 +72,10 @@ function SidebarContents({ props, run = runImmediately, compact = false }: {
 }) {
   const crm = props.space === 'crm'
   const navigation = crm ? NAVIGATION.filter(item => (item.id !== 'proposals' || props.commercialEnabled) && (item.id !== 'growth' || props.growthEnabled)) : PERSONAL_NAVIGATION
-  const items = (crm && props.viewAllowed ? [...navigation,{id:'quote-models' as const,label:'Calculadora'}] : navigation).filter(item=>props.viewAllowed?.(item.id) ?? true)
+  const items = navigation.filter(item=>props.viewAllowed?.(item.id) ?? true)
   const firstGroup = crm ? crmMain : personalMain
   const groups = [
-    { label: crm ? 'CRM' : 'Personal', items: items.filter(item => firstGroup.has(item.id)) },
+    { label: crm ? 'Comercial' : 'Personal', items: items.filter(item => firstGroup.has(item.id)) },
     { label: 'Gestão', items: items.filter(item => !firstGroup.has(item.id)) },
   ]
   const signOut = props.onLogout
@@ -152,7 +152,7 @@ function MobileSidebar(props: Props) {
   const nextAction = useRef<(() => void) | null>(null)
   const items = props.space === 'crm' ? NAVIGATION : PERSONAL_NAVIGATION
   const activeLabel = props.viewAllowed && !props.viewAllowed(props.activeView) ? 'Abelha' :
-    props.activeView === 'quote-models' ? 'Orçamento' : items.find(item => item.id === props.activeView)?.label
+    items.find(item => item.id === props.activeView)?.label
 
   function run(action: () => void) {
     nextAction.current = action

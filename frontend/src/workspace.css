@@ -192,14 +192,9 @@ button:not(:disabled),a { cursor:pointer; } button:disabled { cursor:not-allowed
 .statement { color:var(--ink); background:transparent; padding:24px; }.statement h2 { font-size:25px; }.statement dl { display:flex; gap:24px; }.statement dt { font-size:12px; color:var(--ink-soft); }.statement dd { margin:7px 0; font-size:22px; font-weight:600; }
 .home-grid { display:grid; grid-template-columns:1.25fr 1fr; gap:20px; }.home-grid .crm-panel { margin:0; }.home-grid header { display:flex; justify-content:space-between; align-items:center; margin-bottom:25px; }.home-grid h2 { margin:5px 0; font-size:20px; letter-spacing:-.5px; }.home-amount { font-size:42px; letter-spacing:-1.6px; font-weight:600; }.home-next { background:var(--context-green); color:var(--ink); }.home-next .eyebrow,.home-next .page-subtitle,.home-next .data-state p { color:var(--context-ink); }.home-next .empty-orbit { color:var(--on-accent); }.home-next .data-state { min-height:200px; }.home-reminder { display:flex; align-items:center; gap:13px; width:100%; padding:17px 0; background:none; border:0; border-bottom:1px solid var(--line); color:var(--ink); text-align:left; }.home-reminder span:nth-child(2) { flex:1; }.home-reminder small { display:block; color:var(--context-ink); margin-top:6px; font-size:12px; }.home-reminder-dot { width:9px; height:9px; border-radius:50%; background:var(--accent-yellow); }.home-clients { grid-column:1/-1; }.home-client { display:flex; align-items:center; gap:13px; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--line); padding:15px 0; }.home-client span:nth-child(2) { flex:1; }.home-client small { display:block; color:var(--ink-soft); font-size:12px; margin-top:5px; }
 .client-directory-row { grid-template-columns:minmax(170px,1fr) 110px auto; }.client-record-panel .relationship-grid { grid-template-columns:1fr; }.client-record-panel { padding:24px; }.client-contracts-heading h3 { font-size:18px; }.finance-metrics article { border-radius:24px; }.finance-metrics p,.finance-metrics small { font-size:12px; }.finance-metrics strong { font-family:inherit; font-size:30px; }.finance-record-title h3 { font-size:18px; }.finance-record-contact,.finance-client-summary small,.finance-client-summary span,.finance-table-title span { font-size:12px; }.finance-record-receivable-head,.expense-list-head { font-size:11px; }.finance-record-receivable-row,.expense-row { font-size:13px; }.finance-record-receivable-row small,.expense-row small { font-size:11px; }
-.inbox-workspace { height:calc(100dvh - 48px); min-height:520px; padding:0; overflow:hidden; }.inbox-shell { display:flex; height:100%; overflow:hidden; min-width:0; }
-@media(width < 1024px) { .inbox-workspace { height:calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
-@media(max-width:800px) { .home-grid { grid-template-columns:1fr; }.home-clients { grid-column:auto; }.page-heading { flex-wrap:wrap; }.client-directory-row { grid-template-columns:minmax(150px,1fr) auto; }.client-directory-contract { display:none; }.client-record-panel { padding:18px; }.notice-row { flex-wrap:wrap; }.inbox-workspace { height:calc(100dvh - 220px); margin-top:15px; }.inbox-shell:not(.has-selection)>:last-child { display:none; }.inbox-shell.has-selection>div:first-of-type { display:none; }.inbox-shell>div:first-of-type { width:100% !important; }.inbox-back { display:block; }.statement { padding:8px; }.statement dl { flex-wrap:wrap; } }
+@media(max-width:800px) { .home-grid { grid-template-columns:1fr; }.home-clients { grid-column:auto; }.page-heading { flex-wrap:wrap; }.client-directory-row { grid-template-columns:minmax(150px,1fr) auto; }.client-directory-contract { display:none; }.client-record-panel { padding:18px; }.notice-row { flex-wrap:wrap; }.statement { padding:8px; }.statement dl { flex-wrap:wrap; } }
 @media(max-width:800px) { .module-page,.dashboard-page,.clients-directory-page,.finance-page-live { padding:16px 0 36px; }.page-heading { align-items:flex-start; }.page-heading h1 { font-size:32px; }.crm-board { grid-template-columns:repeat(3,minmax(265px,1fr)); overflow:auto; }.report-metrics { grid-template-columns:1fr; }.relationship-grid { grid-template-columns:1fr; }.crm-form-grid { grid-template-columns:1fr; }.metric-card { padding:18px; }.crm-modal { padding:21px; }.crm-toolbar { gap:8px; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
-
-.inbox-back { display:none; }
-@media(max-width:800px) { .inbox-shell { position:relative; }.inbox-shell.has-selection { padding-top:48px; }.inbox-back { display:block; position:absolute; top:0; left:0; z-index:2; } }
 
 .crm-form footer { flex-wrap:wrap; }.checklist-row>span { min-width:0; overflow-wrap:anywhere; }.report-bars { overflow-x:auto; }.report-bars>div { min-width:32px; }
 .finance-chart-live { border:1px solid var(--line); border-radius:26px; background:var(--surface); box-shadow:var(--shadow-panel); }
@@ -272,46 +267,9 @@ input:-webkit-autofill { -webkit-text-fill-color:var(--ink); -webkit-box-shadow:
 .skeleton { background:var(--card-surface); }
 .skeleton::after { background:linear-gradient(90deg,transparent,var(--skeleton-shine),transparent); }
 
-/* Conversas: superfícies e estados sem cores inline. */
-.conversation-list { width:300px; flex-shrink:0; display:flex; flex-direction:column; overflow:hidden; background:var(--surface); border-right:1px solid var(--line); }
-.conversation-list-heading { padding:18px 20px; border-bottom:1px solid var(--line); }
-.conversation-list-heading h2 { margin:0; font-size:16px; font-weight:600; }
-.conversation-list-scroll { flex:1; overflow-y:auto; }
-.conversation-empty { margin:0; padding:32px 20px; color:var(--ink-soft); font-size:14px; text-align:center; }
-.conv-item { display:flex; align-items:center; gap:12px; width:100%; padding:16px; border:0; border-left:3px solid transparent; border-bottom:1px solid var(--line); background:transparent; color:var(--ink); text-align:left; transition:background-color 140ms ease; }
-.conv-item:hover { background:var(--card-surface); }
-.conv-item.active { border-left-color:var(--accent-yellow); background:var(--accent-muted); }
-.conversation-avatar { display:grid; place-items:center; flex-shrink:0; width:40px; height:40px; border:1px solid var(--line); border-radius:50%; background:var(--card-surface); color:var(--accent-yellow); font-size:15px; font-weight:600; }
-.conversation-copy { flex:1; min-width:0; }
-.conversation-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:2px 0; }
-.conversation-row strong,.conversation-row small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.conversation-row strong { font-size:14px; font-weight:600; }
-.conversation-row small { color:var(--ink-soft); font-size:12px; }
-.conversation-row time { flex-shrink:0; color:var(--ink-soft); font-size:11px; }
-.conversation-unread { flex-shrink:0; padding:2px 8px; border-radius:var(--radius-pill); color:var(--on-accent); background:var(--accent-yellow); font-size:11px; font-weight:700; }
-.message-thread { min-width:0; flex:1; display:flex; flex-direction:column; overflow:hidden; background:var(--canvas); }
-.message-thread-empty { align-items:center; justify-content:center; padding:20px; color:var(--ink-soft); font-size:14px; text-align:center; }
-.message-thread-heading { display:flex; align-items:center; gap:12px; flex-shrink:0; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--surface); }
-.message-thread-heading>div { min-width:0; overflow-wrap:anywhere; }
-.message-thread-heading strong { font-size:15px; font-weight:600; }
-.message-thread-heading small { display:block; font-size:12px; color:var(--ink-soft); }
-.message-list { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:20px; }
-.message-row { display:flex; justify-content:flex-start; }
-.message-out { justify-content:flex-end; }
-.message-bubble { max-width:78%; padding:10px 14px; border:1px solid var(--line); border-radius:14px 14px 14px 3px; background:var(--card-surface); box-shadow:var(--shadow-sm); }
-.message-out .message-bubble { background:var(--accent-muted); border-color:var(--accent-border); border-radius:14px 14px 3px 14px; }
-.message-bubble p { margin:0; color:var(--ink); font-size:14px; line-height:1.5; overflow-wrap:anywhere; white-space:pre-wrap; }
-.message-bubble time { display:block; margin-top:4px; text-align:right; font-size:11px; color:var(--ink-soft); }
-.message-composer { display:flex; align-items:flex-end; gap:8px; padding:12px 20px; border-top:1px solid var(--line); background:var(--surface); }
-.message-composer textarea { min-width:0; flex:1; resize:none; min-height:44px; max-height:120px; overflow-y:auto; border:1px solid var(--line-strong); border-radius:var(--radius-control); padding:10px 14px; color:var(--ink); background:var(--field); font-size:14px; line-height:1.5; }
-.message-composer button { width:44px; min-height:44px; padding:0; flex-shrink:0; border-radius:var(--radius-control); }
 @media(max-width:800px) {
   .workspace-nav { padding-top:10px; }
   .workspace-brand span { font-size:11px; }
-  .message-bubble { max-width:90%; }
-  .message-list { padding:14px; }
-  .message-composer { padding:12px; }
-  .inbox-workspace { height:calc(100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height:340px; }
   .crm-form footer { gap:10px; }
   .crm-table-wrap,.personal-table-wrap { scrollbar-gutter:stable; }
   .pipeline-board { grid-template-columns:repeat(4,minmax(265px,1fr)); }

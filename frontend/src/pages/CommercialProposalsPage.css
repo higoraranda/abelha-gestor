@@ -44,7 +44,6 @@
 .commercial-next { border-inline-start: .25rem solid var(--accent-yellow); }
 .commercial-next strong { font-size: 1.2rem; }
 .offer-contract-controls { margin-block: 1rem; }
-.commercial-prompt textarea { width: 100%; resize: vertical; }
 @media (max-width: 760px) {
   .commercial-item { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr) auto; }
   .commercial-item-meta { grid-row: 2; grid-column: 1; }

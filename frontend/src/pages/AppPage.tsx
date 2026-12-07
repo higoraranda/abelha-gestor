@@ -15,7 +15,6 @@ import type { PersonalNotice } from '@/types/personal'
 import { PersonalNotifications, PersonalSettings } from '@/components/personal/PersonalSettings'
 import PersonalHome from './personal/PersonalHome'
 import AccountInvites from '@/components/personal/AccountInvites'
-import PersonalReview from './personal/PersonalReview'
 import QuoteModelsPage from './LazyQuoteModelsPage'
 import { api } from '@/lib/api'
 import { commercialPermissions } from '@/lib/saas'
@@ -32,12 +31,10 @@ import { growthTools, type GrowthTool } from './growthTypes'
 const PersonalProjects = lazy(() => import('./personal/PersonalProjects'))
 const PersonalFinance = lazy(() => import('./personal/PersonalFinance'))
 const PersonalSubscriptions = lazy(() => import('./personal/PersonalSubscriptions'))
-const PersonalPrices = lazy(() => import('./personal/PersonalPrices'))
 const GrowthPage = lazy(() => import('./GrowthPage'))
 const LeadsPage = lazy(() => import('./LeadsPage'))
 const ReportsPage = lazy(() => import('./ReportsPage'))
 const FinancePage = lazy(() => import('./FinancePage'))
-const InboxPage = lazy(() => import('./InboxPage'))
 const AgendaPage = lazy(() => import('./AgendaPage'))
 const CommercialProposalsPage = lazy(() => import('./CommercialProposalsPage'))
 const CommercialProjectPage = lazy(() => import('./CommercialProjectPage'))
@@ -85,12 +82,10 @@ export default function AppPage() {
   if(beta&&saas.loading&&!access)content=<LoadingState/>
   else if(beta&&saas.error&&!access)content=<ErrorState retry={saas.reload} message={saas.error}/>
   else if(!allowed(view)||beta&&((view==='quote-models'&&(quoteLead||opportunity)) || (view==='proposals'&&commercialProject&&!permissions.conversion)))content=<section className="module-page"><h1>Acesso restrito</h1><p>Este recurso não está disponível para sua conta.</p></section>
-  else if(view==='personal-overview')content=<PersonalHome onOpen={open} beta={beta} canProjects={allowed('personal-projects')} canFinance={allowed('personal-finance')} canSubscriptions={allowed('personal-subscriptions')}/>
+  else if(view==='personal-overview')content=<PersonalHome onOpen={open} onNotices={showNotices?()=>setPanel('notifications'):undefined} canProjects={allowed('personal-projects')} canFinance={allowed('personal-finance')} canSubscriptions={allowed('personal-subscriptions')}/>
   else if(view==='personal-projects')content=<PersonalProjects beta={beta} key={record} focusId={record} onOpen={id=>open('personal-projects',id)}/>
   else if(view==='personal-finance')content=<PersonalFinance/>
   else if(view==='personal-subscriptions')content=<PersonalSubscriptions/>
-  else if(view==='personal-prices')content=<PersonalPrices focusId={record} onClear={()=>open('personal-prices')}/>
-  else if(view==='personal-review')content=<PersonalReview onProject={id=>open('personal-projects',id)}/>
   else if(view==='personal-settings')content=<><PersonalSettings pwa={pwa} beta={beta}/>{isOwner&&<AccountInvites/>}</>
   else if(view==='growth')content=saas.loading&&!access?<LoadingState/>:saas.error?<ErrorState retry={saas.reload} message={saas.error}/>:
     !growthEnabled?<section className="module-page"><h1>Abelha Growth</h1><p>O Growth está indisponível para esta conta.</p></section>:
@@ -110,7 +105,7 @@ export default function AppPage() {
       <p className="personal-banner">Premium · Publique propostas interativas e acompanhe a decisão do cliente. Este recurso está indisponível para a sua conta.</p>
       {access && <button type="button" className="button button-secondary" onClick={()=>setPanel('plan')}>Ver meu plano</button>}
     </section>:
-    commercialProject?<CommercialProjectPage hidePrompts={beta} key={commercialProject} id={commercialProject} canEditPrompts={permissions.prompts}
+    commercialProject?<CommercialProjectPage key={commercialProject} id={commercialProject}
       onProposal={id=>open('proposals',id)} onProject={allowed('personal-projects')?()=>open('personal-projects',commercialProject):undefined}
       onTasks={allowed('deliveries')?()=>setParams({view:'deliveries',project:commercialProject}):undefined}/>:
     <CommercialProposalsPage proposalId={record} permissions={permissions} onOpen={id=>open('proposals',id)} onQuote={id=>open('quote-models',id)}
@@ -123,7 +118,6 @@ export default function AppPage() {
     onGrowth={growthEnabled?id=>openGrowth(id,undefined,quoteLead,growthProfile):undefined}/>
   else if(view==='reports')content=<ReportsPage/>
   else if(view==='finance')content=<FinancePage key={record} focusId={record}/>
-  else if(view==='inbox')content=<div className="inbox-workspace crm-panel"><InboxPage/></div>
   else content=(clients.loading&&!clients.data)||(reminders.loading&&!reminders.data)?<LoadingState/>:clients.error||reminders.error?<ErrorState message={clients.error||reminders.error||''} retry={()=>{clients.reload();reminders.reload()}}/>:<AgendaPage key={record} focusId={record} clients={clients.data||[]} reminders={reminders.data||[]} onRemindersChange={reminders.reload}
     onGrowth={growthEnabled?id=>openGrowth(id,'Acompanhamento'):undefined}/>
   return <div className="app-shell" data-pwa-worker={pwa.registration?.active?.state}><a className="skip-link" href="#main">Ir para o conteúdo</a><AppSidebar space={space} onSpace={changeSpace} activeView={view} onChange={next=>open(next)} commercialEnabled={commercialEnabled} growthEnabled={growthEnabled} pendingReminders={space==='crm'?notices.data?.filter(n=>!n.read).length||0:personalNotices.data?.filter(n=>!n.read_at).length||0} onLogout={personalAccess?undefined:signOut} viewAllowed={beta?allowed:undefined} onSearch={canUseCrmTools?()=>setPanel('search'):undefined} onNotifications={showNotices?()=>{setPanel('notifications');if(space==='crm')notices.reload();else personalNotices.reload()}:undefined} onExport={canUseCrmTools?()=>setPanel('export'):undefined} onCreate={allowed('clients')?()=>setShowClient(true):undefined} onAdmin={access?.platformAdmin===true?()=>navigate('/admin'):undefined} onPlan={!beta&&access?.plan?()=>setPanel('plan'):undefined}/><main className="app-main" id="main"><Toaster/><div className="app-view">{!pwa.online&&<p className="personal-banner" role="status">Você está offline. Reconecte para consultar ou salvar dados. Nenhuma gravação será enviada em segundo plano.</p>}{pwa.waiting&&<div className="personal-banner" role="status"><span>Uma atualização está disponível. Salve seu trabalho antes de recarregar.</span><button className="button button-secondary" onClick={pwa.update}>Atualizar e recarregar</button></div>}{pwa.failure&&<p className="personal-banner" role="status">{pwa.failure}</p>}<AreaContent key={view}>{content}</AreaContent></div></main>

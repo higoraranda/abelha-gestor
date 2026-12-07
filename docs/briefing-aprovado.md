@@ -1,5 +1,15 @@
 # Briefing aprovado — reformulação do CRM pessoal Abelha
 
+## Requisitos vigentes da Beta Privada — 07/12/2026
+
+O Abelha oferece duas áreas. **CRM** concentra relacionamento com clientes, Pipeline, Busca Lead, Growth, cálculo de valores, propostas e contratos, projetos comerciais, tarefas, agenda e financeiro comercial. **Personal** reúne Meu dia, projetos e tarefas pessoais, faturas, metas, Assinaturas e preferências. Faturas pessoais, metas pessoais e assinaturas ficam no Personal.
+
+O proprietário descontinuou Conversas, monitoramento de preços, Segundo Cérebro interno, integrações internas de desenvolvimento com Codex, GitHub, Vercel e Render, relatórios técnicos, validação de evidências de desenvolvimento, gerador de prompts de desenvolvimento e revisão semanal pessoal. A decisão vale para todos os perfis. Os dados históricos ficam preservados no banco, sem acesso operacional pelo produto.
+
+Projetos usam quadros, tarefas, prazos, status, marcos, bloqueios e próximos passos em linguagem comum. Os vínculos com clientes, propostas e contratos e a formalização comercial continuam válidos. CI/CD, GitHub, Render, Vercel, Neon, MCPs, Codex, Obsidian, monitoramento e auditoria de segurança continuam na operação de desenvolvimento. Convites, OTP, recuperação de senha, PWA, temas e permissões continuam conforme a [matriz de acesso](ABELHA-MATRIZ-DE-ACESSO.md).
+
+As decisões e referências de 05/11 abaixo registram o briefing original.
+
 Data: 05/11/2026.
 Projeto existente: C:/Users/higor aranda/Documents/Programações/SAAS/ABELHA.
 Base Git examinada: branch main, HEAD 68647ab.

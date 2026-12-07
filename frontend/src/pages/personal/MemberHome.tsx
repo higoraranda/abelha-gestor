@@ -2,7 +2,7 @@ import { lazy, useEffect, useState } from 'react'
 import AreaContent from '@/components/ui/AreaContent'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import QuoteModelsPage from '../LazyQuoteModelsPage'
-import { resolveMemberWorkspace, type MemberModule, type MemberWorkspace } from '@/lib/memberModules'
+import { memberModuleList, resolveMemberWorkspace, type MemberModule, type MemberWorkspace } from '@/lib/memberModules'
 import { LogOut } from 'lucide-react'
 import { api } from '@/lib/api'
 import { logout } from '@/lib/auth'
@@ -15,7 +15,6 @@ import AccountPlan from '@/components/commercial/AccountPlan'
 
 const PersonalFinance = lazy(() => import('./PersonalFinance'))
 const PersonalSubscriptions = lazy(() => import('./PersonalSubscriptions'))
-const PersonalPrices = lazy(() => import('./PersonalPrices'))
 
 const path='/api/v1/personal/projects'
 type Project={id:string;name:string;next_step:string|null}
@@ -44,7 +43,7 @@ export default function MemberHome() {
   const [preferenceError,setPreferenceError]=useState('')
   async function toggleVisibility(id:MemberModule,visible:boolean){
     if(!allowed||savingPrefs)return
-    const prior=allowed.hidden??[]
+    const prior=(allowed.hidden??[]).filter(key=>memberModuleList.some(module=>module.id===key))
     const hidden=visible?prior.filter(key=>key!==id):[...new Set([...prior,id])]
     setSavingPrefs(true);setPreferenceError('')
     try{await api.patch('/api/v1/member-modules/me/preferences',{hidden})}
@@ -82,7 +81,7 @@ export default function MemberHome() {
         {authorized.map(module=><label key={module.id}><input type="checkbox" checked={!allowed?.hidden?.includes(module.id)} onChange={event=>void toggleVisibility(module.id,event.target.checked)}/> {module.label}</label>)}
       </fieldset>{preferenceError&&<p className="form-error" role="alert">{preferenceError}</p>}
     </details>}
-    <AreaContent key={active}>{modules.error?<ErrorState message={modules.error} retry={reload}/>:!allowed?<LoadingState/>:active==='calculator'?<QuoteModelsPage/>:active==='finance'?<PersonalFinance/>:active==='subscriptions'?<PersonalSubscriptions/>:active==='prices'?<PersonalPrices onClear={()=>setParams({member:'precos'})}/>:active==='projects'?<section className="module-page">
+    <AreaContent key={active}>{modules.error?<ErrorState message={modules.error} retry={reload}/>:!allowed?<LoadingState/>:active==='calculator'?<QuoteModelsPage/>:active==='finance'?<PersonalFinance/>:active==='subscriptions'?<PersonalSubscriptions/>:active==='projects'?<section className="module-page">
       <section className="crm-panel personal-section"><h2>Novo projeto</h2>
         <form className="register-fields" onSubmit={create}>
           <label className="login-field"><span>Nome do projeto</span><input name="name" maxLength={160} required /></label>

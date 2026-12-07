@@ -11,8 +11,12 @@ test('access inventory covers legacy and current routes and browser writes use t
   assert.equal(preferences[3],'Membro titular')
   assert.equal(preferences[6],'Usuário da sessão')
   assert.ok((runtimeMounts() as {router:string;prefix:string}[]).some(mount=>mount.router==='member-modules'&&mount.prefix==='/api/v1/member-modules'))
-  for(const route of ['GET /api/v1/crm/export','POST /api/v1/integrations/codex/report','POST /webhooks/evolution'])
+  for(const route of ['GET /api/v1/crm/export','POST /api/v1/integrations/tick','POST /api/v1/integrations/leads/stage'])
     assert.ok(rows.some(row=>row[1]===route),route)
+  for(const route of ['GET /api/v1/conversations','POST /api/v1/messages','GET /api/events','POST /webhooks/evolution',
+    'GET /api/v1/personal/prices','POST /api/v1/personal/reviews','POST /api/v1/integrations/codex/report',
+    'POST /api/v1/integrations/github','POST /api/v1/commercial/projects/:id/prompts','POST /api/v1/quote-models/proposals/:id/prompts'])
+    assert.ok(rows.every(row=>row[1]!==route),route)
   const app=express()
   app.use(mutationGuard)
   app.all('/fixture',(_req,res)=>res.json({ok:true}))

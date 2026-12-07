@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHmac, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { Module } from 'node:module'
 import { resolve } from 'node:path'
@@ -22,7 +22,7 @@ const automationToken='synthetic-loopback-automation-token-not-live'
 const githubSecret='synthetic-loopback-github-not-remote'
 const evolutionSecret='synthetic-loopback-evolution-not-remote'
 const publicKinds=new Set(['public','invite','reset'])
-const services=new Set(['codex','automation','github','evolution'])
+const services=new Set(['automation'])
 const defaultModel={version:1,name:'Modelo sintético',baseCents:1000,monthlyCents:0,discountBps:0,lines:[]}
 
 test('parametric route authorization in production routers over real synthetic Auth.js sessions',async t=>{
@@ -208,8 +208,8 @@ test('parametric route authorization in production routers over real synthetic A
       await (await exercise(owner,'PATCH /api/v1/member-modules/members/:id/status','proprietário desativa convidado',200,'positive',{data:{active:false},params:{id:userId}})).body?.cancel()
     }
     await (await exercise(owner,'PATCH /api/v1/member-modules/members/:id/status','proprietário reativa sem restaurar JWT',200,'positive',{data:{active:true},params:{id:memberRevoked.id}})).body?.cancel()
-    await (await exercise(owner,'PATCH /api/v1/member-modules/members/:id','módulos permitidos para A',200,'positive',{data:{projects:true,calculator:true,finance:true,subscriptions:true,prices:true},params:{id:memberA.id}})).body?.cancel()
-    await (await exercise(owner,'PATCH /api/v1/member-modules/members/:id','módulos desabilitados para B',200,'positive',{data:{projects:false,calculator:false,finance:false,subscriptions:false,prices:false},params:{id:memberB.id}})).body?.cancel()
+    await (await exercise(owner,'PATCH /api/v1/member-modules/members/:id','módulos permitidos para A',200,'positive',{data:{projects:true,calculator:true,finance:true,subscriptions:true},params:{id:memberA.id}})).body?.cancel()
+    await (await exercise(owner,'PATCH /api/v1/member-modules/members/:id','módulos desabilitados para B',200,'positive',{data:{projects:false,calculator:false,finance:false,subscriptions:false},params:{id:memberB.id}})).body?.cancel()
     for(const row of all){
       if(publicKinds.has(row.kind))continue
       if(row.kind==='commercialLink'){
@@ -492,7 +492,7 @@ test('parametric route authorization in production routers over real synthetic A
     await (await exercise(guestA,'POST /api/v1/personal/projects','campo de propriedade recusado',403,'negative',{data:{name:'Projeto fictício',organization_id:ownerIds.organization_id}})).body?.cancel()
     await (await exercise(owner,'GET /api/v1/personal/projects/:id','consulta do projeto próprio',200,'positive',{params:{id:project.id}})).body?.cancel()
 
-    for(const endpoint of ['GET /api/v1/quote-models','GET /api/v1/personal/finance','GET /api/v1/personal/subscriptions','GET /api/v1/personal/prices'])
+    for(const endpoint of ['GET /api/v1/quote-models','GET /api/v1/personal/finance','GET /api/v1/personal/subscriptions'])
       await (await exercise(guestA,endpoint,'membro com módulo habilitado',200,'positive')).body?.cancel()
     await (await exercise(guestA,'POST /api/v1/quote-models/preview','cálculo de modelo próprio',200,'positive',{data:{model:defaultModel}})).body?.cancel()
     const model=await exercise(guestA,'POST /api/v1/quote-models','persistência do modelo próprio',201,'positive',{data:{model:defaultModel}})
@@ -522,23 +522,17 @@ test('parametric route authorization in production routers over real synthetic A
       {params:{id:subscriptionId},data:{amount:20}})).body?.cancel()
     await (await exercise(guestA,'POST /api/v1/personal/subscriptions/:id/payments','registro local de pagamento da própria assinatura',201,'positive',
       {params:{id:subscriptionId},data:{paid_on:'2020-02-01',due_on:'2020-02-03'}})).body?.cancel()
-    const watch=await exercise(guestA,'POST /api/v1/personal/prices','cadastro privado sem consulta externa',201,'positive',
-      {data:{name:'Produto sintético',product_url:'https://store.example.invalid/item'}})
-    const watchId=(await watch.json() as {id:string}).id
-    await (await exercise(guestA,'PATCH /api/v1/personal/prices/:id','pausa monitor privado',200,'positive',
-      {params:{id:watchId},data:{active:false}})).body?.cancel()
     for(const endpoint of [
-      'GET /api/v1/catalog','GET /api/v1/clients','GET /api/v1/conversations','GET /api/v1/conversations/whatsapp/status',
+      'GET /api/v1/catalog','GET /api/v1/clients',
       'GET /api/v1/crm/contracts','GET /api/v1/crm/tasks','GET /api/v1/crm/opportunities','GET /api/v1/crm/search',
       'GET /api/v1/crm/notifications','GET /api/v1/crm/reports','GET /api/v1/crm/export',
       'GET /api/v1/finance/summary','GET /api/v1/finance/clients','GET /api/v1/finance/expenses','GET /api/v1/finance/receivables',
       'GET /api/v1/prospecting/leads/niches','GET /api/v1/prospecting/leads/candidates','GET /api/v1/prospecting/templates',
       'GET /api/v1/prospecting/drafts','GET /api/v1/reminders','GET /api/v1/personal/preferences','GET /api/v1/personal/notifications',
-      'GET /api/v1/personal/reviews','GET /api/v1/quote-models/proposals','GET /api/events',
+      'GET /api/v1/quote-models/proposals',
     ]){
       await (await exercise(owner,endpoint,'consulta autenticada do proprietário',200,'positive',{query:endpoint==='GET /api/v1/crm/search'?'?q=sintetico':undefined})).body?.cancel()
     }
-    const token={Authorization:'Bearer '+codexToken}
     const appointment=await exercise(owner,'POST /api/v1/reminders','cria compromisso na agenda',201,'positive',{data:{title:'Compromisso sintético',due_at:'2026-12-01T12:00:00Z',linked_type:'project',linked_id:project.id}})
     const appointmentId=(await appointment.json() as {id:string}).id
     for(const completed of [true,false]){
@@ -549,38 +543,39 @@ test('parametric route authorization in production routers over real synthetic A
       assert.equal(reminders.find(item=>item.id===appointmentId)?.completed,completed)
     }
 
-    const scoped=await exercise(anonymous,'GET /api/v1/integrations/codex/projects','token dedicado no projeto permitido',200,'positive',{headers:token})
-    assert.deepEqual((await scoped.json() as {projects:{id:string}[]}).projects.map(row=>row.id),[project.id])
-    await (await exercise(anonymous,'POST /api/v1/integrations/codex/report','token válido para projeto incompatível',404,'negative',
-      {headers:token,data:{project:{id:ownCard},report:{}}})).body?.cancel()
-    const report={schema_version:1,event_id:'synthetic-authz-report',summary:'Evidência local sintética',commit:'a'.repeat(40),
-      tests:[{name:'Fixture',command:'node --test',result:'passed',evidence_url:'https://github.com/example/authorized/actions/runs/1'}],
-      acceptance:['Revisar evidência sintética'],next_step:'Revisar',blockers:[]}
-    const codexSubmission={headers:token,data:{project:{id:project.id},report}}
-    const reportEnd='POST /api/v1/integrations/codex/report'
-    const received=await exercise(anonymous,reportEnd,'relatório do Codex no escopo correto',201,'positive',codexSubmission)
-    const receipt=await received.json() as {report_id:string;status:string}
-    assert.equal(receipt.status,'pending_review')
-    const replay=await exercise(anonymous,reportEnd,'replay idempotente de relatório autorizado',201,'positive',codexSubmission)
-    assert.deepEqual(await replay.json(),receipt)
-    const legacyToken={Authorization:'Bearer '+automationToken}
-    await (await exercise(anonymous,'POST /api/v1/integrations/projects/:id/reports','automação válida não alcança projeto de outro titular',404,'negative',
-      {headers:legacyToken,params:{id:ownCard},data:report})).body?.cancel()
-    await (await exercise(anonymous,'POST /api/v1/integrations/projects/:id/reports','automação válida na sua carteira',201,'positive',
-      {headers:legacyToken,params:{id:project.id},data:{...report,event_id:'synthetic-authz-automation'}})).body?.cancel()
-    const signature='sha256='+createHmac('sha256',githubSecret).update('{}').digest('hex')
-    await (await exercise(anonymous,'POST /api/v1/integrations/github','ping sintético assinado',200,'positive',
-      {headers:{'X-Hub-Signature-256':signature,'X-GitHub-Event':'ping','X-GitHub-Delivery':'synthetic-ping'},data:{}})).body?.cancel()
-    await (await exercise(anonymous,'POST /webhooks/evolution','evento sintético autenticado e inerte',200,'positive',
-      {headers:{'X-Evolution-Secret':evolutionSecret},data:{event:'ping'}})).body?.cancel()
+    const retainedToken={Authorization:'Bearer '+automationToken}
+    await (await exercise(anonymous,'POST /api/v1/integrations/tick','automação financeira autorizada',200,'positive',{headers:retainedToken})).body?.cancel()
+    await (await exercise(anonymous,'POST /api/v1/integrations/tick','credencial de relatórios revogada',401,'negative',{headers:{Authorization:'Bearer '+codexToken}})).body?.cancel()
+    const retired: Array<[string,string,Record<string,string>?]> = [
+      ['GET','/api/v1/conversations'],['GET','/api/v1/conversations/whatsapp/status'],['POST','/api/v1/conversations/whatsapp/pair'],
+      ['GET','/api/v1/conversations/'+dummyId],['POST','/api/v1/conversations/'+dummyId+'/read'],['POST','/api/v1/messages'],['GET','/api/events'],
+      ['POST','/webhooks/evolution',{'X-Evolution-Secret':evolutionSecret}],
+      ['GET','/api/v1/integrations/codex/projects',{Authorization:'Bearer '+codexToken}],
+      ['POST','/api/v1/integrations/codex/report',{Authorization:'Bearer '+codexToken}],
+      ['POST','/api/v1/integrations/github',{'X-Hub-Signature-256':'sha256='+'a'.repeat(64)}],
+      ['POST','/api/v1/integrations/projects/'+project.id+'/reports',retainedToken],
+      ['POST','/api/v1/integrations/projects/'+ownCard+'/reports',retainedToken],
+      ['POST','/api/v1/integrations/weekly-review',retainedToken],
+      ['GET','/api/v1/integrations/prices/due',retainedToken],['POST','/api/v1/integrations/prices/'+dummyId+'/observations',retainedToken],
+      ['GET','/api/v1/personal/prices'],['POST','/api/v1/personal/prices'],['PATCH','/api/v1/personal/prices/'+dummyId],
+      ['GET','/api/v1/personal/reviews'],['POST','/api/v1/personal/reviews'],
+      ['POST','/api/v1/personal/projects/'+project.id+'/reports'],['PATCH','/api/v1/personal/projects/'+project.id+'/links'],
+    ]
+    for (const [method,url,headers] of retired) {
+      const response=await owner(url,{method,headers,...(method!=='GET'?{data:{}}:{})})
+      assert.equal(response.status,404,method+' '+url)
+      await response.body?.cancel()
+    }
 
     const [contact]=(await sql`INSERT INTO clients(organization_id,name) VALUES(${ownerIds.organization_id},'Cliente sintético da proposta') RETURNING id`)
     const proposalResponse=await exercise(owner,'POST /api/v1/quote-models/proposals','snapshot de proposta própria',201,'positive',{data:{clientId:contact.id,title:'Proposta sintética',briefing:'Escopo sintético',model:defaultModel,quantities:{}}})
     const proposal=(await proposalResponse.json() as {id:string}).id
     await (await exercise(owner,'POST /api/v1/quote-models/proposals/:id/status','proposta própria enviada',200,'positive',{params:{id:proposal},data:{status:'sent'}})).body?.cancel()
     await (await exercise(owner,'POST /api/v1/quote-models/proposals/:id/approve','aprovação explícita da proposta',200,'positive',{params:{id:proposal},data:{confirmed:true}})).body?.cancel()
-    await (await exercise(owner,'POST /api/v1/quote-models/proposals/:id/prompts','prompt versionado da proposta aprovada',201,'positive',{params:{id:proposal}})).body?.cancel()
-    await (await exercise(owner,'GET /api/v1/quote-models/proposals/:id/prompts','histórico próprio de prompts',200,'positive',{params:{id:proposal}})).body?.cancel()
+    for (const [method,suffix] of [['GET','prompt'],['GET','prompts'],['POST','prompts']]) {
+      const response=await owner('/api/v1/quote-models/proposals/'+proposal+'/'+suffix,{method,...(method==='POST'?{data:{}}:{})})
+      assert.equal(response.status,404);await response.body?.cancel()
+    }
     const csrf=await guestA('/api/auth/csrf');const {csrfToken}=await csrf.json() as {csrfToken:string}
     const signOut=await guestA('/api/auth/signout',{method:'POST',data:new URLSearchParams({csrfToken,redirect:'false'})})
     assert.equal(signOut.status,200)
@@ -619,11 +614,14 @@ test('parametric route authorization in production routers over real synthetic A
     }
     for (const endpoint of [
       'GET /api/v1/crm/opportunities','GET /api/v1/crm/reports',
-      'GET /api/v1/personal/prices','GET /api/v1/personal/reviews','POST /api/v1/personal/projects/:id/reports',
       'POST /api/v1/account/invites','PATCH /api/v1/member-modules/members/:id',
-      'POST /api/v1/commercial/projects/:id/prompts','GET /api/v1/quote-models/proposals/:id/prompt',
     ]) await (await exercise(betaA,endpoint,'rota ou concessão restrita ao Beta',403,'negative',{params:{id:testerA.id}})).body?.cancel()
 
+    for (const [method,url,headers] of retired) {
+      const response=await betaA(url,{method,headers,...(method!=='GET'?{data:{}}:{})})
+      assert.ok([403,404].includes(response.status),method+' '+url)
+      await response.body?.cancel()
+    }
     const aClient = await (await exercise(betaA,'POST /api/v1/clients','cliente na carteira Beta A',201,'positive',{
       data:{name:'Cliente teste Beta A',organization_id:ownerIds.organization_id,user_id:testerB.id},
     })).json() as {id:string;organizationId:string}

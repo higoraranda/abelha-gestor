@@ -7,7 +7,6 @@ const features = [
   ['proposals', 'Propostas interativas', 'Publique uma apresentação comercial com registro de decisões.'],
   ['contracts', 'Contratos', 'Registre ciência e formalize contratos após o aceite.'],
   ['conversion', 'Conversão em projeto', 'Gere projetos e tarefas a partir do escopo contratado.'],
-  ['prompts', 'Geração de prompts', 'Gere e revise prompts para executar o planejamento.'],
 ] as const
 
 export default function AccountPlan({ access, onClose }: { access: SaasAccess; onClose: () => void }) {

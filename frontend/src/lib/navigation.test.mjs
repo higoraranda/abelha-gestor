@@ -7,7 +7,14 @@ test('old CRM links resolve without a space and invalid Personal views stay Pers
   assert.deepEqual(resolveNavigation('personal','finance'),{space:'personal',view:'personal-overview'})
   assert.deepEqual(resolveNavigation(null,'personal-projects'),{space:'personal',view:'personal-projects'})
 })
-test('the calculator remains routable without being a main navigation item',()=>{
-  assert.equal(NAVIGATION.some(item=>item.id==='quote-models'),false)
+test('the calculator is routable and listed in the CRM workspace',()=>{
+  assert.equal(NAVIGATION.some(item=>item.id==='quote-models'),true)
   assert.deepEqual(resolveNavigation(null,'quote-models'),{space:'crm',view:'quote-models'})
+})
+
+test('old links to discontinued views resolve to the corresponding workspace overview',()=>{
+  assert.deepEqual(resolveNavigation(null,'inbox'),{space:'crm',view:'overview'})
+  for(const view of ['personal-prices','personal-review']) {
+    assert.deepEqual(resolveNavigation(null,view),{space:'personal',view:'personal-overview'})
+  }
 })

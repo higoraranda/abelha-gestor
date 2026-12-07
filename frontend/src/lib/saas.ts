@@ -5,7 +5,6 @@ export const commercialFeatures = {
   proposals: 'commercial.proposals',
   contracts: 'commercial.contracts',
   conversion: 'commercial.project_conversion',
-  prompts: 'commercial.prompt_generation',
 } as const
 
 export type CommercialPermissions = Record<keyof typeof commercialFeatures, boolean>
@@ -22,6 +21,6 @@ export function commercialPermissions(access?: SaasAccess | null): CommercialPer
   const allowed = (feature: keyof typeof commercialFeatures) => access?.features?.[commercialFeatures[feature]]?.allowed === true
   return {
     calculator: allowed('calculator'), proposals: allowed('proposals'), contracts: allowed('contracts'),
-    conversion: allowed('conversion'), prompts: allowed('prompts'),
+    conversion: allowed('conversion'),
   }
 }

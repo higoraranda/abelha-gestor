@@ -32,7 +32,6 @@ export type AdminOverview = {
   grants: { active: number };
   features: { enabled: number; total: number };
   usage: { periodStart: string; operations: number };
-  integrations: { key: string; label: string; state: 'configured' | 'unavailable'; configuredOrganizations?: number }[];
 }
 
 export const adminPageSize = 15

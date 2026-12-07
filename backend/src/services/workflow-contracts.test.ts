@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { createHmac } from 'node:crypto'
 
 const directory='../docs/integrations/n8n/'
 function flow(key:string){return JSON.parse(readFileSync(directory+'abelha-'+key+'.json','utf8'))}
@@ -28,57 +27,25 @@ test('search validates public query input and stages only identified OSM results
   assert.throws(()=>execute('leads-search','Separar resultados',{items:[{source_key:'../../tick'}]}),/OpenStreetMap/)
 })
 
-test('GitHub relay keeps original signed bytes and never creates an authentication token from input',()=>{
-  const raw=Buffer.from('{ "repository": {"html_url":"https://github.com/example/project"}, "ação":"revisar" }')
-  const signature='sha256='+createHmac('sha256','synthetic-github-secret').update(raw).digest('hex')
-  const binary={data:{data:raw.toString('base64'),mimeType:'application/json'}}
-  const headers={'x-hub-signature-256':signature,'x-github-event':'push','x-github-delivery':'delivery-123','authorization':'Bearer attacker'}
-  const output=execute('project-sync','Conservar assinatura GitHub',{headers},{$input:{item:{json:{headers},binary}}})
-  assert.equal(output.binary.data.data,binary.data.data);assert.equal(output.json.signature,signature);assert.equal(output.json.authorization,undefined)
-  assert.throws(()=>execute('project-sync','Conservar assinatura GitHub',{headers:{...headers,'x-hub-signature-256':'bad'}}),/assinatura/)
-})
-
-test('price polling blocks until configured and rejects fabricated, wrong-currency or redirected product evidence',()=>{
-  const prepare=flow('price-monitor').nodes.find((n:any)=>n.name==='Preparar consultas autorizadas');assert.ok(prepare)
-  const watch={id:'20000000-0000-4000-8000-000000000001',product_url:'https://shop.example/product'}
-  const runPrepare=(code:string,items:any[]=[watch])=>vm.runInNewContext('(function(){'+code+'})()',{$input:{all:()=>items.map(json=>({json}))}},{timeout:1000})
-  assert.throws(()=>runPrepare(prepare.parameters.jsCode),/CONFIGURAR/)
-  const configured=prepare.parameters.jsCode.replace('https://configure-authorized-price-api.invalid/quote','https://api.example/quote').replace('const PRODUCT_HOSTS = []','const PRODUCT_HOSTS = ["shop.example"]')
-  assert.equal(runPrepare(configured)[0].json.product_url,watch.product_url)
-  assert.equal(runPrepare(configured,[{...watch,product_url:null},watch]).length,1,'A wish without a product URL must remain awaiting setup without blocking configured monitors')
-  const quote={event_id:'observation-123',store:'Loja teste',product_url:watch.product_url,price:100,currency:'BRL',observed_at:new Date().toISOString()}
-  const context={$:()=>({item:{json:{watch_id:watch.id,product_url:watch.product_url}}})}
-  const provider=flow('price-monitor').nodes.find((n:any)=>n.name==='Consultar API autorizada')
-  assert.equal(provider.parameters.options.response.response.fullResponse,true,'HTTP array responses must not silently expand into zero successful items')
-  assert.equal(execute('price-monitor','Validar cotação real',{statusCode:200,body:quote},context).json.watch_id,watch.id)
-  for(const input of [{...quote,currency:'USD'},{...quote,price:0},{...quote,product_url:'https://evil.example/x'},{...quote,event_id:undefined},[],null])assert.throws(()=>execute('price-monitor','Validar cotação real',{statusCode:200,body:input},context))
-  assert.throws(()=>execute('price-monitor','Validar cotação real',{statusCode:503,body:quote},context))
-})
-
-test('seven workflows stay inactive with private retention and only one tick scheduler',()=>{
-  const keys=['leads-capture','leads-search','finance-reminder','subscriptions-alerts','price-monitor','project-sync','weekly-review']
+test('four workflows stay inactive with private retention and only one tick scheduler',()=>{
+  const keys=['leads-capture','leads-search','finance-reminder','subscriptions-alerts']
   const workflows=keys.map(flow)
-  for(const workflow of workflows){assert.equal(workflow.active,false);assert.equal(workflow.settings.timezone,'America/Sao_Paulo');assert.equal(workflow.settings.saveManualExecutions,false);assert.equal(workflow.settings.saveDataSuccessExecution,'none');assert.equal(workflow.settings.saveDataErrorExecution,'none')}
-  for(const key of ['subscriptions-alerts','weekly-review'])assert.equal(flow(key).nodes.some((n:any)=>n.type.endsWith('.scheduleTrigger')),false)
-  assert.equal(flow('finance-reminder').nodes.filter((n:any)=>n.type.endsWith('.scheduleTrigger')).length,1)
-  const github=flow('project-sync').nodes.find((n:any)=>n.name==='Encaminhar GitHub assinado');assert.equal(github.parameters.contentType,'binaryData');assert.equal(github.parameters.authentication,'none');assert.equal(github.parameters.inputDataFieldName,'data')
-  for(const workflow of workflows)for(const node of workflow.nodes.filter((n:any)=>n.type.endsWith('.webhook'))){if(node.parameters.path.endsWith('/github'))assert.equal(node.parameters.options.rawBody,true);else assert.equal(node.parameters.authentication,'headerAuth')}
-})
-
-test('dynamic backend paths are real n8n expressions with a fixed backend origin',()=>{
-  const id='20000000-0000-4000-8000-000000000001'
-  for(const [key,name,field,suffix]of [['project-sync','Registrar relatório pendente','project_id','/projects/'+id+'/reports'],['price-monitor','Registrar observação','watch_id','/prices/'+id+'/observations']]){
-    const node=flow(key).nodes.find((n:any)=>n.name===name),url=node.parameters.url
-    assert.match(url,/^=\{\{/,'URL must be evaluated by n8n instead of sending literal braces')
-    const resolved=vm.runInNewContext('('+url.slice(3,-2)+')',{$json:{[field]:id}},{timeout:1000})
-    assert.equal(resolved,'https://abelha-gestor-api.onrender.com/api/v1/integrations'+suffix)
+  const integrationPaths=['/leads/capture','/leads/search','/leads/stage','/tick']
+  for(const workflow of workflows){
+    assert.equal(workflow.active,false)
+    assert.equal(workflow.settings.timezone,'America/Sao_Paulo')
+    assert.equal(workflow.settings.saveManualExecutions,false)
+    assert.equal(workflow.settings.saveDataSuccessExecution,'none')
+    assert.equal(workflow.settings.saveDataErrorExecution,'none')
+    for(const node of workflow.nodes.filter((n:any)=>n.type.endsWith('.webhook')))
+      assert.equal(node.parameters.authentication,'headerAuth')
+    for(const node of workflow.nodes.filter((n:any)=>n.type.endsWith('.httpRequest'))){
+      const url=new URL(node.parameters.url)
+      assert.equal(url.origin,'https://abelha-gestor-api.onrender.com')
+      assert.ok(integrationPaths.includes(url.pathname.slice('/api/v1/integrations'.length)))
+      assert.equal(node.parameters.options.redirect.redirect.followRedirects,false)
+    }
   }
-})
-test('project-sync validates the path identifier before building an authenticated request',()=>{
-  const flow=JSON.parse(readFileSync('../docs/integrations/n8n/abelha-project-sync.json','utf8'))
-  const guard=flow.nodes.find((node:any)=>node.type==='n8n-nodes-base.code')
-  assert.ok(guard,'The exported workflow must validate untrusted project identifiers before HTTP')
-  const execute=(project_id:string)=>vm.runInNewContext('(function(){'+guard.parameters.jsCode+'})()',{$json:{project_id,report:{schema_version:1}}},{timeout:1000})
-  assert.equal(execute('20000000-0000-4000-8000-000000000001').json.project_id,'20000000-0000-4000-8000-000000000001')
-  for(const id of ['../../tick','id?other=1','https://evil.example',''])assert.throws(()=>execute(id),/UUID/)
+  assert.equal(workflows.flatMap(workflow=>workflow.nodes).filter(n=>n.type.endsWith('.scheduleTrigger')).length,1)
+  assert.equal(flow('finance-reminder').nodes.filter((n:any)=>n.type.endsWith('.scheduleTrigger')).length,1)
 })

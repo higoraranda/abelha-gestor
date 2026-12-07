@@ -2,8 +2,7 @@ export const memberModuleList=[
   {id:'projects',slug:'projetos',label:'Projetos',navigation:'Meus projetos'},
   {id:'calculator',slug:'calculadora',label:'Calculadora',navigation:'Calculadora de valores'},
   {id:'finance',slug:'faturas',label:'Financeiro pessoal',navigation:'Faturas e metas'},
-  {id:'subscriptions',slug:'contas',label:'Assinaturas',navigation:'Contas e assinaturas'},
-  {id:'prices',slug:'precos',label:'Monitor de preços',navigation:'Preços acompanhados'},
+  {id:'subscriptions',slug:'contas',label:'Assinaturas',navigation:'Assinaturas'},
 ] as const
 
 export type MemberModule=typeof memberModuleList[number]['id']

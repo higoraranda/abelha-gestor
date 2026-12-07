@@ -52,7 +52,6 @@ test('real sessions redeem invitations and remain isolated across three workspac
     app.use('/api/v1/quote-models',createQuoteModelsRouter(database,auth))
     app.use('/api/v1/member-modules',createMemberModulesRouter(database,auth))
     app.use('/api/v1/personal',createPersonalRouter(database,[auth,tenantMiddleware]))
-    app.get('/api/events',auth,requireOwner,(_req,res)=>res.status(200).end())
     server=app.listen(0,'127.0.0.1')
     await new Promise<void>(resolve=>server!.once('listening',resolve))
     const address=server.address();assert.ok(address&&typeof address==='object')
@@ -87,7 +86,7 @@ test('real sessions redeem invitations and remain isolated across three workspac
     assert.equal((await owner(invites,{email:'a@example.invalid'})).status,401)
     const ownerSession=await signIn(owner,'OWNER@example.invalid',ownerPassword)
     assert.equal(ownerSession.role,'owner')
-    assert.equal((await owner('/api/events')).status,200)
+    assert.equal((await owner('/api/events')).status,404)
     assert.equal((await owner(projects,{name:'Projeto do dono'})).status,201)
     const sessions=[]
     for(const [index,request] of [guestA,guestB].entries()){
@@ -109,7 +108,7 @@ test('real sessions redeem invitations and remain isolated across three workspac
       assert.equal((await request('/api/v1/account/register',attempt)).status,400)
       const session=await signIn(request,email.toUpperCase(),password)
       assert.equal(session.role,'member');sessions.push(session)
-      assert.equal((await request('/api/events')).status,403)
+      assert.equal((await request('/api/events')).status,404)
       assert.equal((await request(invites,{email:'third@example.invalid'})).status,403)
       assert.equal((await request('/api/v1/personal/preferences')).status,403)
       assert.deepEqual(await (await request(projects)).json(),[])
@@ -166,11 +165,11 @@ test('real sessions redeem invitations and remain isolated across three workspac
     assert.ok(refused.refused_at);assert.equal(refused.approved_at,null)
     assert.equal(refused.proposal_text,refusedProposal.proposal_text)
     assert.equal((await owner(refusedPath+'/approve',{confirmed:true})).status,409)
-    assert.equal((await owner(refusedPath+'/prompt')).status,409)
+    assert.equal((await owner(refusedPath+'/prompt')).status,404)
     const replayRefusal=await owner(refusedPath+'/refuse',{confirmed:true})
     assert.equal((await replayRefusal.json() as {refused_at:string}).refused_at,refused.refused_at)
     const one=proposals+'/'+savedQuote.id
-    assert.equal((await owner(one+'/prompt')).status,409)
+    assert.equal((await owner(one+'/prompt')).status,404)
     assert.equal((await guestA(one+'/approve',{})).status,403)
     assert.equal((await owner(one+'/approve',{})).status,400)
     assert.equal((await owner(one+'/status',{status:'sent'})).status,200)
@@ -187,18 +186,10 @@ test('real sessions redeem invitations and remain isolated across three workspac
     assert.equal(preserved.proposal_text,savedQuote.proposal_text)
     const again=await owner(one+'/approve',{confirmed:true})
     assert.equal((await again.json() as {approved_at:string}).approved_at,approvedRow.approved_at)
-    const prompt=await owner(one+'/prompt');assert.equal(prompt.status,200)
-    const promptText=(await prompt.json() as {prompt:string}).prompt
-    assert.match(promptText,/Critérios de aceitação/)
-    assert.match(promptText,/Criar catálogo acessível/)
-    assert.doesNotMatch(promptText,/private@example.invalid|5511999999999/)
-    const generated=await owner(one+'/prompts',{});assert.equal(generated.status,201)
-    const v1=await generated.json() as {id:string;content:string}
-    const edited=await owner(one+'/prompts',{content:v1.content+'\nRevisão sintética.'});assert.equal(edited.status,201)
-    assert.equal((await owner(one+'/prompts',{})).status,201)
-    const history=await (await owner(one+'/prompts')).json() as {id:string;content:string}[]
-    assert.equal(history.length,3);assert.ok(history.some(row=>row.content.endsWith('Revisão sintética.')))
-    assert.equal((await guestA(one+'/prompts')).status,403)
+    assert.equal((await owner(one+'/prompt')).status,404)
+    assert.equal((await owner(one+'/prompts')).status,404)
+    assert.equal((await owner(one+'/prompts',{})).status,404)
+    assert.equal((await guestA(one+'/prompts')).status,404)
     assert.equal((await owner(one+'/status',{status:'draft'})).status,409)
     const cancel=await owner(proposals,brief);const cancelRow=await cancel.json() as {id:string}
     assert.equal((await owner(proposals+'/'+cancelRow.id+'/status',{status:'cancelled'})).status,200)
@@ -209,7 +200,7 @@ test('real sessions redeem invitations and remain isolated across three workspac
     const access='/api/v1/member-modules'
     const ownModules=async (request:ReturnType<typeof client>)=>(await request(access+'/me')).json()
     assert.equal((await client()(access+'/me')).status,401)
-    const defaults={projects:true,calculator:true,finance:false,subscriptions:false,prices:false,hidden:[]}
+    const defaults={projects:true,calculator:true,finance:false,subscriptions:false,hidden:[]}
     assert.deepEqual(await ownModules(guestA),defaults,'Existing members retain the legacy defaults before migration')
     await pg.exec(load('migrations/20261126_member_modules.sql'))
     await pg.exec(load('migrations/20261127_managed_accounts.sql'))
@@ -265,14 +256,11 @@ test('real sessions redeem invitations and remain isolated across three workspac
     assert.equal((await owner(memberPath,{finance:false,subscriptions:true},'PATCH')).status,200)
     assert.equal((await guestA(finance)).status,403)
     assert.equal((await guestA(subscriptions)).status,200)
-    assert.equal((await guestA('/api/events')).status,403)
-    const prices='/api/v1/personal/prices'
-    assert.equal((await guestA(prices)).status,403)
-    assert.equal((await owner(memberPath,{prices:true},'PATCH')).status,200)
-    const monitor=await guestA(prices);assert.equal(monitor.status,200)
-    assert.equal((await monitor.json() as {provider_configured:boolean}).provider_configured,false)
-    assert.equal((await guestA(prices,{name:'Produto sintético',product_url:'https://store.example.invalid/item'})).status,201)
-    assert.equal((await guestB(prices)).status,403)
+    assert.equal((await guestA('/api/events')).status,404)
+    assert.equal((await owner('/api/v1/personal/prices')).status,404)
+    assert.equal((await owner(memberPath,{prices:true},'PATCH')).status,400)
+    assert.equal((await guestA('/api/v1/personal/prices')).status,403)
+    assert.equal((await guestB('/api/v1/personal/prices')).status,403)
     const record=await (await guestA(projects)).json() as unknown[]
     assert.equal((await owner(memberPath+'/status',{active:false},'PATCH')).status,200)
     assert.equal((await guestA(projects)).status,401,'Previously established session is revoked')

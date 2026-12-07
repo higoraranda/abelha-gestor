@@ -5,7 +5,7 @@ import { postgresDatabase, type Database } from '../services/platform-db'
 import { InputError, uuid } from '../services/personal'
 import { parseQuoteModel, calculateQuote } from '../services/quote-model'
 import { endpoint, mutationGuard } from './personal'
-import { parseProposal, proposalText, proposalPrompt } from '../services/quote-proposal'
+import { parseProposal, proposalText } from '../services/quote-proposal'
 import { betaRouteAccess } from '../middleware/beta-access'
 import { changeProposalDisposition } from '../services/commercial-store'
 import { memberModuleAllowed } from '../services/member-modules'
@@ -99,11 +99,6 @@ export function createQuoteModelsRouter(database:Database=postgresDatabase(db),a
       res.json(saved)
     }))
   }
-  router.get('/proposals/:id/prompt',requireOwner,endpoint(async(req,res)=>{
-    const {organizationId,userId}=req.user!
-    const entry=await getProposal(organizationId,userId,uuid(req.params.id))
-    res.set('Cache-Control','no-store').json({prompt:proposalPrompt({title:entry.title,briefing:entry.briefing,client_name:entry.client_name,quote:entry.quote,quantities:entry.quantities,approved_at:entry.approved_at,refused_at:entry.refused_at})})
-  }))
   router.post('/proposals/:id/status',requireOwner,endpoint(async(req,res)=>{
     const target=req.body?.status
     if(!['draft','sent','awaiting_approval','cancelled'].includes(target)||Object.keys(req.body).length!==1)throw new InputError('Estado comercial inválido.')
@@ -118,23 +113,6 @@ export function createQuoteModelsRouter(database:Database=postgresDatabase(db),a
       const [row]=await tx.query("UPDATE quote_proposals SET status=$4,status_history=status_history||jsonb_build_array(jsonb_build_object('status',$4::text,'at',now())) WHERE organization_id=$1 AND user_id=$2 AND id=$3 RETURNING "+proposalRow,[organizationId,userId,id,target])
       return row
     });res.json(saved)
-  }))
-  router.get('/proposals/:id/prompts',requireOwner,endpoint(async(req,res)=>{
-    const {organizationId,userId}=req.user!,id=uuid(req.params.id)
-    await getProposal(organizationId,userId,id)
-    res.set('Cache-Control','no-store').json(await database.query('SELECT id,content,source,created_at FROM quote_proposal_prompts WHERE organization_id=$1 AND user_id=$2 AND proposal_id=$3 ORDER BY created_at DESC,id LIMIT 100',[organizationId,userId,id]))
-  }))
-  router.post('/proposals/:id/prompts',requireOwner,endpoint(async(req,res)=>{
-    const {organizationId,userId}=req.user!,id=uuid(req.params.id)
-    const edited=req.body?.content
-    if(!req.body||Object.keys(req.body).some(key=>key!=='content')||(edited!==undefined&&(typeof edited!=='string'||!edited.trim()||edited.length>30000||edited.includes(String.fromCharCode(0)))))throw new InputError('O prompt deve ter de 1 a 30.000 caracteres.')
-    const saved=await database.transaction(async tx=>{
-      const [entry]=await tx.query('SELECT '+proposalRow+' FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3'+legacyProposal+' FOR UPDATE',[organizationId,userId,id])
-      if(!entry)throw new InputError('Orçamento não encontrado na sua conta.',404)
-      const generated=proposalPrompt({title:entry.title,briefing:entry.briefing,client_name:entry.client_name,quote:entry.quote,quantities:entry.quantities,approved_at:entry.approved_at,refused_at:entry.refused_at})
-      const [row]=await tx.query('INSERT INTO quote_proposal_prompts(organization_id,user_id,proposal_id,content,source) VALUES($1,$2,$3,$4,$5) RETURNING id,content,source,created_at',[organizationId,userId,id,edited===undefined?generated:edited.trim(),edited===undefined?'generated':'edited'])
-      return row
-    });res.set('Cache-Control','no-store').status(201).json(saved)
   }))
   router.patch('/:id',endpoint(async(req,res)=>{
     const {organizationId,userId}=req.user!

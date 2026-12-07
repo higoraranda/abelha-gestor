@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),{createHmac}=require('node:crypto');
+const assert=require('node:assert/strict');
 module.exports=async c=>{
  const {h,owner,A,B,actor,call,signIn,project,model,scenarios}=c,sql=h.sql;
  const owner2=actor('other-owner'),otherEmail=h.email('other-owner');
@@ -35,33 +35,20 @@ module.exports=async c=>{
  await call(owner,'PATCH /api/v1/reminders/:id',{completed:true},{id:reminder.id});
  for(const ep of ['PATCH /api/v1/reminders/:id','DELETE /api/v1/reminders/:id'])await isolate(ep,{completed:true},{id:reminder.id});
  const crmNotices=await call(owner,'GET /api/v1/crm/notifications');assert.ok(crmNotices.length);await call(owner,'PATCH /api/v1/crm/notifications',{key:crmNotices[0].key,read:true});
- const [conversation]=await sql`insert into conversations(organization_id,client_id,whatsapp_chat_id) values(${h.owner.organization_id},${client.id},${h.tag+'@invalid'}) returning id`;
- await call(owner,'GET /api/v1/conversations/:id',undefined,{id:conversation.id});await call(owner,'POST /api/v1/conversations/:id/read',{}, {id:conversation.id},204);
- for(const ep of ['GET /api/v1/conversations/:id','POST /api/v1/conversations/:id/read'])await isolate(ep,{}, {id:conversation.id});
- await isolate('POST /api/v1/messages',{conversation_id:conversation.id,content:'alheio'},{});
- // Sending and pairing remain deliberately blocked: no real number/provider is authorized.
- await call(owner,'POST /api/v1/messages',{conversation_id:conversation.id,content:'Mensagem sintética sem envio'}, {},503,'provedor não configurado: falha segura','negative');
- await call(owner,'POST /api/v1/conversations/whatsapp/pair',{}, {},503,'nenhuma instância vinculada','negative');
- scenarios.push({name:'WhatsApp envio e pareamento positivos',status:'BLOCKED',reason:'Sem número/instância de teste autorizados; falhas seguras 503 verificadas, nenhum envio.'});
- await call(owner,'PATCH /api/v1/personal/preferences',{morning_time:'07:40',weekly_time:'08:00'});
+ await call(owner,'PATCH /api/v1/personal/preferences',{morning_time:'07:40'});
  await call(owner,'GET /api/v1/personal/projects/:id',undefined,{id:project.id});
  await call(owner,'PATCH /api/v1/personal/projects/:id',{status:'active',next_step:'Conferir HML'},{id:project.id});
  await call(owner,'PATCH /api/v1/personal/projects/:id/pipeline',{stage:'development',expected_stage:null},{id:project.id});
- await call(owner,'PATCH /api/v1/personal/projects/:id/links',{development:'https://example.invalid/dev',staging:'',production:''},{id:project.id});
- const milestone=await call(owner,'POST /api/v1/personal/projects/:id/milestones',{title:h.tag,acceptance:'Evidência sintética'},{id:project.id},201);
+ const milestone=await call(owner,'POST /api/v1/personal/projects/:id/milestones',{title:h.tag,acceptance:'Critério sintético'},{id:project.id},201);
  await call(owner,'POST /api/v1/personal/projects/:id/decisions',{summary:'Decisão sintética'},{id:project.id},201);
- const report={schema_version:1,event_id:h.tag,summary:'Relatório sintético HML; pendente de revisão',commit:'a'.repeat(40),tests:[{name:'Contrato sintético',command:'fixture',result:'passed',evidence_url:'https://github.com/example/hml031/actions/runs/1'}],acceptance:['Revisar'],next_step:'Revisar',blockers:[]};
- const received=await call(owner,'POST /api/v1/personal/projects/:id/reports',report,{id:project.id},201);
- await call(owner,'POST /api/v1/personal/projects/:id/milestones/:milestone/complete',{reviewed:true,report_id:received.id},{id:project.id,milestone:milestone.id});
- await call(owner,'POST /api/v1/personal/reviews',{}, {},201);
+ await call(owner,'POST /api/v1/personal/projects/:id/milestones/:milestone/complete',{reviewed:true},{id:project.id,milestone:milestone.id});
+ await sql`insert into personal_notifications(organization_id,user_id,event_key,title,url) values(${h.owner.organization_id},${h.owner.id},${'budget:'+h.tag},'Aviso sintético','/?space=personal&view=personal-finance')`;
  const notices=await call(owner,'GET /api/v1/personal/notifications');assert.ok(notices.length);await call(owner,'PATCH /api/v1/personal/notifications/:id',{read:true},{id:notices[0].id});
  const proposals=[];for(let i=0;i<2;i++)proposals.push(await call(owner,'POST /api/v1/quote-models/proposals',{clientId:client.id,title:h.tag,briefing:'Escopo sintético',model,quantities:{}},{},201));
  await call(owner,'GET /api/v1/quote-models/proposals/:id',undefined,{id:proposals[0].id});
- await call(owner,'GET /api/v1/quote-models/proposals/:id/prompt',undefined,{id:proposals[0].id},409,'prompt exige aprovação','negative');
  await call(owner,'POST /api/v1/quote-models/proposals/:id/approve',{confirmed:true},{id:proposals[0].id});
  await call(owner,'POST /api/v1/quote-models/proposals/:id/refuse',{confirmed:true},{id:proposals[1].id});
- assert.ok((await call(owner,'GET /api/v1/quote-models/proposals/:id/prompt',undefined,{id:proposals[0].id})).prompt);
- for(const ep of ['GET /api/v1/quote-models/proposals/:id','GET /api/v1/quote-models/proposals/:id/prompt','POST /api/v1/quote-models/proposals/:id/approve','POST /api/v1/quote-models/proposals/:id/refuse'])await isolate(ep,{confirmed:true},{id:proposals[0].id});
+ for(const ep of ['GET /api/v1/quote-models/proposals/:id','POST /api/v1/quote-models/proposals/:id/approve','POST /api/v1/quote-models/proposals/:id/refuse'])await isolate(ep,{confirmed:true},{id:proposals[0].id});
  const lead={source_key:'node/999999991',name:h.tag,niche:'Fictício',queried_at:new Date().toISOString()};
  const headers={Authorization:'Bearer '+process.env.ABELHA_INTEGRATION_TOKEN};
  const staged=await call(c.anonymous,'POST /api/v1/integrations/leads/stage',lead,{},201,'contrato de entrada sintético','positive',headers);
@@ -73,28 +60,17 @@ module.exports=async c=>{
  await call(owner,'PATCH /api/v1/prospecting/drafts/:id',draftBody,{id:draft.id});await isolate('PATCH /api/v1/prospecting/drafts/:id',draftBody,{id:draft.id});
  await call(c.anonymous,'POST /api/v1/integrations/leads/capture',{event_id:h.tag,source:'form',name:h.tag,summary:'Fixture sintética',evidence_reference:'fixture:'+h.tag},{},201,'captura sintética sem produtor externo','positive',headers);
  await call(c.anonymous,'POST /api/v1/integrations/tick',{}, {},200,'tick HTTP local sem automação externa','positive',headers);
- await call(c.anonymous,'POST /api/v1/integrations/weekly-review',{}, {},201,'revisão sintética','positive',headers);
- const price=await call(owner,'POST /api/v1/personal/prices',{name:h.tag,product_url:'https://store.example.invalid/item',target:10},{},201);
- await call(c.anonymous,'GET /api/v1/integrations/prices/due',undefined,{},200,'feed HML sintético','positive',headers);
- await call(c.anonymous,'POST /api/v1/integrations/prices/:id/observations',{event_id:h.tag,store:'Loja fictícia',product_url:'https://store.example.invalid/item',price:9,observed_at:new Date().toISOString()},{id:price.id},201,'observação sintética','positive',headers);
- process.env.ABELHA_CODEX_PROJECTS_JSON=JSON.stringify([{id:project.id,repository:'https://github.com/example/hml031'}]);
- const codexHeaders={Authorization:'Bearer '+process.env.ABELHA_CODEX_REPORT_TOKEN};
- await call(c.anonymous,'GET /api/v1/integrations/codex/projects',undefined,{},200,'credencial exclusiva HML','positive',codexHeaders);
- await call(c.anonymous,'POST /api/v1/integrations/codex/report',{project:{id:project.id},report:{...report,event_id:h.tag+'-codex'}},{},201,'relatório sintético pendente; sem CI externo certificado','positive',codexHeaders);
- await call(c.anonymous,'POST /api/v1/integrations/projects/:id/reports',{...report,event_id:h.tag+'-auto'},{id:project.id},201,'automação sintética','positive',headers);
- await call(c.anonymous,'POST /api/v1/integrations/github',{}, {},200,'ping HMAC inerte','positive',{'X-Hub-Signature-256':'sha256='+createHmac('sha256',process.env.GITHUB_WEBHOOK_SECRET).update('{}').digest('hex'),'X-GitHub-Event':'ping','X-GitHub-Delivery':h.tag});
- await call(c.anonymous,'POST /webhooks/evolution',{event:'ping'},{},200,'evento sintético inerte','positive',{'X-Evolution-Secret':process.env.EVOLUTION_WEBHOOK_SECRET});
  const {inventory}=require('./map-access.cjs');
  for(const row of inventory().filter(r=>r.method==='GET'&&!r.route.includes(':')&&['owner','personalOwner'].includes(r.kind)))await call(owner,row.endpoint);
  // Actual resources of another owner, with the same role, must remain inaccessible.
- for(const ep of ['GET /api/v1/personal/projects/:id','PATCH /api/v1/personal/projects/:id','DELETE /api/v1/personal/projects/:id','PATCH /api/v1/personal/projects/:id/pipeline','PATCH /api/v1/personal/projects/:id/links','POST /api/v1/personal/projects/:id/milestones','POST /api/v1/personal/projects/:id/decisions','POST /api/v1/personal/projects/:id/reports']){
-   const body=ep.includes('/pipeline')?{stage:'development',expected_stage:null}:ep.includes('/links')?{development:'https://example.invalid/dev',staging:'',production:''}:ep.includes('/milestones')?{title:h.tag,acceptance:'Fixture'}:ep.includes('/decisions')?{summary:'alheio'}:ep.includes('/reports')?report:ep.startsWith('PATCH')?{status:'active'}:{confirmation_name:project.name};
+ for(const ep of ['GET /api/v1/personal/projects/:id','PATCH /api/v1/personal/projects/:id','DELETE /api/v1/personal/projects/:id','PATCH /api/v1/personal/projects/:id/pipeline','POST /api/v1/personal/projects/:id/milestones','POST /api/v1/personal/projects/:id/decisions']){
+   const body=ep.includes('/pipeline')?{stage:'development',expected_stage:null}:ep.includes('/milestones')?{title:h.tag,acceptance:'Fixture'}:ep.includes('/decisions')?{summary:'alheio'}:ep.startsWith('PATCH')?{status:'active'}:{confirmation_name:project.name};
    await isolate(ep,body,{id:project.id});
  }
  await call(owner,'DELETE /api/v1/crm/tasks/:id',{}, {id:task.id},204);await call(owner,'DELETE /api/v1/reminders/:id',{}, {id:reminder.id},204);await call(owner,'DELETE /api/v1/catalog/:id',{}, {id:item.id},204);
  const disposable=await call(owner,'POST /api/v1/clients',{name:h.tag+' descartável'},{},201);await call(owner,'DELETE /api/v1/clients/:id',{}, {id:disposable.id},204);
  const disposableProject=await call(owner,'POST /api/v1/personal/projects',{name:h.tag+' descartável'},{},201);await call(owner,'DELETE /api/v1/personal/projects/:id',{confirmation_name:disposableProject.name},{id:disposableProject.id},204);
- scenarios.push({name:'CRUD legado, propostas/aprovação/prompt, relatório/marco, pipeline e contratos de integrações com dados sintéticos',status:'PASS'});
+ scenarios.push({name:'CRUD legado, propostas/aprovação, marcos, pipeline e contratos de integrações com dados sintéticos',status:'PASS'});
  scenarios.push({name:'Busca Overpass positiva nas duas entradas',status:'BLOCKED',reason:'Saída externa bloqueada; nenhuma consulta ou importação de dados reais nesta rodada.'});
  // Push persistence with freshly generated test-only keys; no delivery is attempted.
  const keys=require('web-push').generateVAPIDKeys();Object.assign(process.env,{VAPID_PUBLIC_KEY:keys.publicKey,VAPID_PRIVATE_KEY:keys.privateKey,VAPID_SUBJECT:'mailto:test@example.invalid'});
@@ -102,5 +78,5 @@ module.exports=async c=>{
  const push={endpoint:'https://fcm.googleapis.com/fcm/send/'+h.tag,keys:{p256dh:device.getPublicKey().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url')}};
  await call(owner,'POST /api/v1/personal/push-subscriptions',push,{},201);await call(owner,'DELETE /api/v1/personal/push-subscriptions',{endpoint:push.endpoint},{},204);
  Object.assign(process.env,{VAPID_PUBLIC_KEY:'',VAPID_PRIVATE_KEY:'',VAPID_SUBJECT:''});
- c.owner2=owner2;c.report=report;c.legacyClient=client;c.project=project;
+ c.owner2=owner2;c.legacyClient=client;c.project=project;
 };

@@ -21,27 +21,6 @@ export interface Client {
   financialStatus?: ReceivableStatus | null
 }
 
-export interface Conversation {
-  id: string
-  organizationId: string
-  clientId: string | null
-  whatsappChatId: string
-  lastMessageAt: string | null
-  unreadCount: number
-  createdAt: string
-  client: Pick<Client, 'id' | 'name' | 'whatsapp'> | null
-}
-
-export interface Message {
-  id: string
-  conversationId: string
-  organizationId: string
-  whatsappMessageId: string | null
-  content: string
-  direction: 'in' | 'out'
-  createdAt: string
-}
-
 export type PaymentMethod = 'cash' | 'two_installments' | 'three_installments'
 export type ContractStatus = 'active' | 'completed' | 'cancelled'
 export type ReceivableStatus = 'open' | 'paid' | 'overdue' | 'cancelled'

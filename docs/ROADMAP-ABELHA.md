@@ -2,7 +2,11 @@
 
 Pedido de referência: evolução solicitada em 11/11/2026. Este roteiro amplia o CRM existente; não substitui o briefing da reformulação nem autoriza publicação ou mudanças na carteira de produção.
 
-## Fases e critérios
+## Escopo atual da Beta Privada — 07/12/2026
+
+O escopo vigente está nos [requisitos de produto](briefing-aprovado.md). O CRM reúne o trabalho comercial. O Personal reúne a rotina pessoal, faturas, metas e assinaturas. Projetos usam linguagem comum e marcos genéricos. Preços, revisão semanal e desenvolvimento assistido dentro do produto foram encerrados. As fases e os marcos abaixo ficam como histórico.
+
+## Histórico de fases e critérios
 
 1. **Base:** ambientes CRM/Personal na URL, navegação mobile, instalação PWA, offline sem dados privados, atualização voluntária e inscrições push por organização/usuário/dispositivo.
 2. **Projetos:** cadastro real, marcos, bloqueios, decisões e relatórios versionados. Alegações de conclusão ficam pendentes até evidência verificável e confirmação humana. Integração GitHub autenticada, idempotente, sem acesso arbitrário ao banco.

@@ -11,22 +11,14 @@ export function projectStageLabel(status: string): string {
 }
 
 export const pipelineLabels = {
-  backlog:'Backlog',
+  backlog:'Fila',
   planning:'Planejamento',
-  development:'Desenvolvimento',
-  testing:'Testes',
-  staging:'Homologação',
+  development:'Execução',
+  testing:'Revisão',
+  staging:'Preparação da entrega',
   awaiting_approval:'Aguardando aprovação',
-  production:'Produção',
+  production:'Entregue',
   completed:'Concluído',
 } as const
 export type ProjectStage = keyof typeof pipelineLabels
 export const pipelineStages = Object.keys(pipelineLabels) as ProjectStage[]
-export const pipelineLinkLabels = {development:'Desenvolvimento',staging:'Homologação',production:'Produção'} as const
-export type PipelineLink = keyof typeof pipelineLinkLabels
-export function projectUpdateSource(kind:string|null|undefined) {
-  if(kind==='github')return 'Automática · GitHub'
-  if(kind==='decision'||kind==='milestone')return 'Manual'
-  if(kind==='report')return 'Relatório · origem não registrada'
-  return 'Origem não registrada'
-}

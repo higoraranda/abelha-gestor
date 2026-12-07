@@ -65,7 +65,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
 
   return <div className="module-page">
     <header className="page-heading">
-      <div><h1>{projectId ? 'Entregas do projeto' : 'Entregas'}</h1><p className="page-subtitle">{projectId ? items[0]?.service_name : 'Tarefas de clientes e projetos.'}</p></div>
+      <div><h1>{projectId ? 'Entregas do projeto' : 'Projetos e tarefas'}</h1><p className="page-subtitle">{projectId ? items[0]?.service_name : 'Tarefas de clientes e projetos.'}</p></div>
       <button className="button button-primary" onClick={() => setEditing('new')}><Plus size={17} aria-hidden="true"/> Nova tarefa</button>
     </header>
     <div className="crm-toolbar tasks-toolbar">

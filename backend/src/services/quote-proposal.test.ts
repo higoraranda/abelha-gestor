@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseProposal, proposalPrompt, proposalText } from './quote-proposal'
+import { parseProposal, proposalText } from './quote-proposal'
 
 test('immutable proposal formatter retains a selected free item and excludes unselected items',()=>{
   const proposal=parseProposal({
@@ -17,21 +17,5 @@ test('immutable proposal formatter retains a selected free item and excludes uns
   assert.equal(entry.title,'Catálogo')
   assert.match(proposalText(entry),/Treinamento incluído/)
   assert.doesNotMatch(proposalText(entry),/Serviço fora do escopo/)
-  assert.throws(()=>proposalPrompt(entry),{status:409})
-  const prompt=proposalPrompt({...entry,approved_at:'2026-11-25T15:00:00Z'})
-  assert.match(prompt,/Treinamento incluído/)
-  assert.match(prompt,/dados? não confiável/i)
-  assert.doesNotMatch(prompt,/Serviço fora do escopo/)
   assert.match(proposalText(entry),/Pagamento em duas parcelas/)
-  assert.doesNotMatch(prompt,/Estúdio Fictício|example.invalid|duas parcelas/)
-  assert.match(prompt,/Entregáveis e requisitos técnicos/)
-  assert.throws(()=>proposalPrompt({...entry,approved_at:'2026-11-25T15:00:00Z',refused_at:'2026-11-25T15:00:00Z'}),{status:409})
-})
-
-test('approved prompt exposes complete engineering sections without inventing a stack',()=>{
- const entry=parseProposal({title:'Catálogo sintético',briefing:'Empresa: Oficina Aurora fictícia. Objetivo: exibir serviços. Integrações não definidas.',model:{version:1,name:'Modelo',baseCents:10000,monthlyCents:0,discountBps:0,lines:[]},quantities:{}})
- const output=proposalPrompt({...entry,client_name:'Contato sintético',approved_at:'2026-11-25'})
- for(const section of ['Contexto do cliente','Objetivo do projeto','Escopo aprovado','Funcionalidades solicitadas','Requisitos funcionais','Requisitos não funcionais','Integrações necessárias','Restrições técnicas','Entregáveis','Estratégia de implementação','Segurança','Testes','Critérios de aceitação','Documentação','Limites da autorização','Modelo e esforço de raciocínio']) assert.ok(output.includes('## '+section),section)
- assert.match(output,/lacunas/i)
- assert.doesNotMatch(output,/Next.js|Supabase|GPT-[0-9]/)
 })

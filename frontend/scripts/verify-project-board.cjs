@@ -67,7 +67,7 @@ async function main() {
     browser = await chromium.launch({headless:true,...(process.env.ABELHA_BROWSER_EXECUTABLE ? {executablePath: process.env.ABELHA_BROWSER_EXECUTABLE} : {})})
     for (const width of [320,390,768,1024,1440,1920]) {
       const page = await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390})
-      const testProject={id:'30000000-0000-4000-8000-000000000001',name:'Site do Estúdio Aurora',status:'paused',pipeline_stage:null,pipeline_links:{},latest_update_kind:'github',next_step:'Revisar a identidade visual',description:'Nova presença digital',blockers:'Aguardando materiais',updated_at:'2026-11-25T00:00:00Z',milestone_count:2,completed_count:1,current_milestone:'Entrega'}
+      const testProject={id:'30000000-0000-4000-8000-000000000001',name:'Site do Estúdio Aurora',status:'paused',pipeline_stage:null,next_step:'Revisar a identidade visual',description:'Nova presença digital',blockers:'Aguardando materiais',updated_at:'2026-11-25T00:00:00Z',milestone_count:2,completed_count:1,current_milestone:'Entrega'}
       const projectSamples = [
         ['1', 'Organizar catálogo', 'backlog'], ['2', 'Portal institucional', 'planning'],
         ['3', 'Automação de atendimento', 'development'], ['4', 'Landing de lançamento', 'testing'],
@@ -82,6 +82,8 @@ async function main() {
         ...Array.from({ length: 8 }, (_, index) => ({ ...taskFixture, id: 'task-dense-' + index, title: 'Etapa de conteúdo ' + (index + 1), status: 'done' })),
       ]
       const patches=[]
+      const milestone={id:'m1',title:'Concluir catálogo',acceptance:'Conferir listagem',completed_at:null}
+      const milestoneCompletions=[]
       const taskPatches = []
       const taskCreates = []
       try {
@@ -100,7 +102,12 @@ async function main() {
               return route.fulfill({json:testProject})
             }
           }
-          if(url.pathname==='/api/v1/personal/projects/'+testProject.id) return route.fulfill({json:{project:testProject,updates:[],milestones:[{id:'m1',title:'Concluir catálogo',acceptance:'Conferir listagem',completed_at:null}]}})
+          if(url.pathname==='/api/v1/personal/projects/'+testProject.id) return route.fulfill({json:{project:testProject,updates:[{id:'historical',kind:'report',summary:'Relatório técnico arquivado',created_at:testProject.updated_at}],milestones:[milestone]}})
+          if(req.method()==='POST'&&url.pathname==='/api/v1/personal/projects/'+testProject.id+'/milestones/'+milestone.id+'/complete'){
+            milestoneCompletions.push(req.postDataJSON())
+            milestone.completed_at=new Date().toISOString()
+            return route.fulfill({json:milestone})
+          }
           if(url.pathname==='/api/v1/crm/contracts') return route.fulfill({json:[contract]})
           if(url.pathname==='/api/v1/crm/tasks') {
             if(req.method()==='POST'){
@@ -163,9 +170,14 @@ async function main() {
         assert.deepEqual(patches,[{stage:'completed',expected_stage:null},{stage:'development',expected_stage:null}])
         await card.getByRole('button',{name:testProject.name,exact:true}).click()
         await page.getByRole('heading',{name:testProject.name,exact:true}).waitFor()
-        await page.getByRole('heading',{name:'Roadmap'}).waitFor()
+        await page.getByRole('heading',{name:'Etapas do projeto'}).waitFor()
         assert.equal(await page.getByRole('link',{name:'Abrir produção'}).count(),0)
-        assert.equal(await page.getByText('Checklist de atividades dos marcos').count(),1)
+        assert.equal(await page.getByText('Relatório técnico arquivado').count(),0)
+        assert.equal(await page.getByRole('heading',{name:'Marcos do projeto'}).count(),1)
+        await page.getByRole('button',{name:'Concluir marco',exact:true}).click()
+        await page.getByRole('dialog',{name:'Concluir marco'}).getByRole('button',{name:'Confirmar conclusão'}).click()
+        await page.locator('.personal-milestone').getByText('Concluído',{exact:true}).waitFor()
+        assert.deepEqual(milestoneCompletions,[{reviewed:true}])
         await page.goto(origin+'/?space=crm&view=deliveries')
         const taskBoard = page.getByRole('region',{name:'Quadro de tarefas'})
         const task = taskBoard.getByRole('article').filter({hasText:taskSamples[0].title})

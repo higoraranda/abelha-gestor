@@ -10,8 +10,6 @@ const summary = { receivedMonth:5200, openAmount:7400, overdueAmount:1200, proje
 const financeClient = { clientId:client.id, clientName:client.name, email:client.email, whatsapp:client.whatsapp, serviceNames:contract.serviceName, totalAmount:4800, paidAmount:2400, remainingAmount:2400, overdueAmount:0, activeMrr:250, nextDueDate:day }
 const tasks = ['Revisar conteúdo e estrutura','Desenvolver páginas responsivas','Conferir a entrega'].map((title,i)=>({id:'visual-task-'+i,title,description:'Etapa sintética de apresentação.',status:['todo','in_progress','done'][i],contract_id:contract.id,client_id:client.id,service_name:contract.serviceName,client_name:client.name,due_date:day}))
 const opportunities = ['qualification','proposal','negotiation','closing'].map((stage,i)=>({id:'visual-deal-'+i,client_id:client.id,client_name:client.name,title:['Website para o estúdio','Identidade digital','Manutenção mensal','Nova experiência mobile'][i],description:'Próximo passo: revisar o escopo com o cliente.',amount:2400+i*800,expected_close:day,stage,probability:[20,40,70,90][i],weighted_value:1200}))
-const conversation = {id:'visual-conversation',clientId:client.id,client:{id:client.id,name:client.name,whatsapp:client.whatsapp},whatsappChatId:'synthetic',lastMessageAt:timestamp,unreadCount:2}
-const messages = [{id:'visual-message-1',content:'Olá! Podemos revisar a proposta do novo site?',direction:'in',createdAt:timestamp},{id:'visual-message-2',content:'Claro. Separei os próximos passos e o escopo para conversarmos.',direction:'out',createdAt:timestamp}]
 
 function response(path, query) {
   if(path==='/api/v1/clients') return query.get('search') ? [] : [client]
@@ -30,8 +28,6 @@ function response(path, query) {
   if(path==='/api/v1/crm/notifications') return [{key:'visual-notice',title:'Seu próximo compromisso',detail:'Revisar a proposta · hoje',target:'agenda',targetId:reminder.id,read:false}]
   if(path==='/api/v1/crm/search') return [{id:client.id,title:client.name,kind:'Cliente',target:'clients',target_id:client.id}]
   if(path==='/api/v1/catalog') return [{id:'visual-catalog',name:contract.serviceName,description:contract.serviceDescription,itemType:'service',basePrice:4800,monthlyPrice:250,active:true}]
-  if(path==='/api/v1/conversations') return [conversation]
-  if(path==='/api/v1/conversations/'+conversation.id) return {...conversation,messages}
   return undefined
 }
 module.exports = { response, client, day }

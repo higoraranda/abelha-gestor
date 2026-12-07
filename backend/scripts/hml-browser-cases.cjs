@@ -17,7 +17,7 @@ module.exports=async c=>{
      const ctx=await context(width),page=await pageFor(ctx);
      try{
        await login(page,h.ownerEmail);await layout(page);await capture(page,'owner-dashboard-'+width);
-       const paths=['/?view=clients','/?view=deliveries','/?view=pipeline','/?view=finance','/?view=agenda','/?view=inbox','/?view=reports','/?view=leads','/?view=quote-models','/?space=personal&view=personal-overview','/?space=personal&view=personal-finance','/?space=personal&view=personal-subscriptions','/?space=personal&view=personal-prices','/?space=personal&view=personal-settings','/?space=personal&view=personal-projects'];
+       const paths=['/?view=clients','/?view=deliveries','/?view=pipeline','/?view=finance','/?view=agenda','/?view=reports','/?view=leads','/?view=quote-models','/?space=personal&view=personal-overview','/?space=personal&view=personal-finance','/?space=personal&view=personal-subscriptions','/?space=personal&view=personal-settings','/?space=personal&view=personal-projects'];
        for(const route of paths){await page.goto(h.origin+route);await page.locator('.workspace-header').waitFor();await page.locator('[aria-busy=true]').first().waitFor({state:'hidden',timeout:10000}).catch(()=>{});await layout(page);}
        await page.getByRole('heading',{name:'Retome de onde parou.'}).waitFor();
        await page.locator('.project-board-move').filter({has:page.getByRole('button',{name:'Mover '+c.project.name,exact:true})}).locator('select').selectOption('testing');
@@ -35,7 +35,7 @@ module.exports=async c=>{
        await page.getByText('Código validado. Conta criada com sucesso.',{exact:true}).waitFor();await capture(page,'verified-'+width);await page.getByRole('button',{name:'Entrar no Abelha'}).click();await page.locator('.member-shell').waitFor();
        await page.getByLabel('Nome do projeto',{exact:true}).fill('Projeto UI '+width);await page.getByRole('button',{name:'Criar projeto',exact:true}).click();await page.getByRole('heading',{name:'Projeto UI '+width}).waitFor();await page.reload();await page.getByRole('heading',{name:'Projeto UI '+width}).waitFor();await layout(page);
        const [member]=await h.sql`select id,organization_id from users where email=${address}`;assert.ok(member);
-       await call(owner,'PATCH /api/v1/member-modules/members/:id',{projects:true,calculator:true,finance:true,subscriptions:true,prices:true},{id:member.id});
+       await call(owner,'PATCH /api/v1/member-modules/members/:id',{projects:true,calculator:true,finance:true,subscriptions:true},{id:member.id});
        for(const slug of ['projetos','calculadora','faturas','contas','precos']){await page.goto(h.origin+'/?member='+slug);await page.locator('.member-shell').waitFor();await page.locator('[aria-busy=true]').first().waitFor({state:'hidden',timeout:10000}).catch(()=>{});await layout(page);}
        await page.getByText('Personalizar meu espaço',{exact:true}).click();const [preferenceSaved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/member-modules/me/preferences')&&r.request().method()==='PATCH'),page.getByRole('checkbox',{name:'Monitor de preços',exact:true}).click()]);assert.equal(preferenceSaved.status(),200);
        await page.reload();await page.getByText('Personalizar meu espaço',{exact:true}).click();assert.equal(await page.getByRole('checkbox',{name:'Monitor de preços',exact:true}).isChecked(),false);

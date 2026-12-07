@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { ArrowRight, ArrowUpRight, GitBranch, ListTodo, TriangleAlert, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, ListChecks, ListTodo, TriangleAlert, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { pipelineLabels, pipelineStages, projectStageLabel, type ProjectStage } from '@/lib/personalProjectStatus'
 import type { PersonalProject } from '@/types/personal'
@@ -56,7 +56,7 @@ export default function ProjectBoard({ projects, onOpen }: {
 
   return <section className="project-board" aria-labelledby="project-board-title">
     <div className="project-board-heading">
-      <div><h2 id="project-board-title">Quadro de projetos</h2><p className="page-subtitle">Cada cartão representa um projeto. Arraste ou use «Mover para» para mudar a etapa. A finalização exige que todos os marcos sejam revisados.</p></div>
+      <div><h2 id="project-board-title">Quadro de projetos</h2><p className="page-subtitle">Arraste um cartão ou use «Mover para» para mudar a etapa. Conclua os marcos pendentes antes de finalizar.</p></div>
       <span className="status-pill">{shown.length} {shown.length === 1 ? 'projeto' : 'projetos'}</span>
     </div>
     <div className="project-board-filters">
@@ -74,7 +74,7 @@ export default function ProjectBoard({ projects, onOpen }: {
       {stages.map(({ id, label }) => {
         const cards = shown.filter(project => (project.pipeline_stage ?? null) === id)
         const sectionId = id ?? 'unassigned'
-        const Icon = id ? GitBranch : ListTodo
+        const Icon = id ? ListChecks : ListTodo
         return <section key={sectionId} className="project-board-column" data-stage={sectionId} aria-labelledby={'project-stage-'+sectionId}
           data-drop-target={id !== null && dropTarget === id || undefined}
           onDragOver={event => {

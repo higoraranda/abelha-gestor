@@ -12,7 +12,7 @@
         -420
       ],
       "parameters": {
-        "content": "# Lembretes Financeiros\nÚNICO tick agendado do Abelha: fatura, contas, revisão de domingo e fila push. Configurar horários no Personal; VAPID no backend. Janela de 30 minutos após a virada. Repetições têm chaves estáveis no banco. Não ativar agendadores auxiliares duplicados.\n\nDESATIVADO: configurar credenciais e testar com dados sintéticos antes de ativar. URL canônica do backend preparada; se usar homologação, alterar todos os nós HTTP de backend. Não testar gravações em produção. Retenção de payloads desligada; erros interrompem o fluxo, sem continueOnFail. Não duplicar a instância ou o banco.",
+        "content": "# Lembretes Financeiros\nÚNICO tick agendado do Abelha: faturas, assinaturas e fila push. Configurar horários no Personal; VAPID no backend. Janela de 30 minutos após a virada. Repetições têm chaves estáveis no banco. Não ativar agendadores auxiliares duplicados.\n\nDESATIVADO: configurar credenciais e testar com dados sintéticos antes de ativar. URL canônica do backend preparada; se usar homologação, alterar todos os nós HTTP de backend. Não testar gravações em produção. Retenção de payloads desligada; erros interrompem o fluxo, sem continueOnFail. Não duplicar a instância ou o banco.",
         "height": 330,
         "width": 900
       }

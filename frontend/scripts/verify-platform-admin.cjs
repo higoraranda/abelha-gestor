@@ -21,8 +21,6 @@ const catalog = [
   [key, 'Propostas interativas', 'Prepare e publique apresentações comerciais.', true, true, true],
   ['commercial.contracts', 'Contratos comerciais', 'Formalize o aceite de propostas.', true, false, true],
   ['commercial.project_conversion', 'Conversão em projetos', 'Planeje as entregas do contrato.', true, false, true],
-  ['commercial.prompt_generation', 'Geração de prompts', 'Elabore prompts para o projeto.', true, true, true],
-  ['integrations.evolution', 'WhatsApp Evolution', 'Conectividade com o WhatsApp.', false, false, true],
   ['growth.outreach', 'Abelha Growth', 'Recurso reservado.', true, false, false],
 ].map(([key, label, description, premium, metered, implemented]) => ({ key, label, description, premium, metered, implemented, enabled: implemented, mode: 'global' }))
 const plans = ['free', 'pro'].map(code => ({ code, name: code === 'free' ? 'Free' : 'Pro', description: code === 'free' ? 'CRM, projetos, tarefas e organização pessoal.' : 'Fluxo comercial completo e planejamento automático.', features: catalog.filter(feature => feature.implemented && (!feature.premium || code === 'pro')).map(feature => ({ key: feature.key, limit: feature.metered ? 20 : null })) }))
@@ -35,9 +33,7 @@ const admin = { ...user, id: adminId, name: 'Operador de avaliação', email: 'o
 const overview = {
   users: { total: 2, active: 2, activityWindowDays: 30 }, organizations: { total: 2, active: 2, premium: 1 },
   plans: plans.map(plan => ({ code: plan.code, name: plan.name, count: 1 })), grants: { active: 0 }, features: { enabled: 7, total: 7 },
-  usage: { operations: 3, periodStart: '2026-11-01' }, integrations: [
-    { key: 'evolution', label: 'WhatsApp', state: 'unavailable', configuredOrganizations: 0 }, { key: 'delivery', label: 'Entregas', state: 'configured' },
-  ],
+  usage: { operations: 3, periodStart: '2026-11-01' },
 }
 const archived = {
   id: 'archived-fixture', title: 'Proposta arquivada', client_name: 'Empresa sintética', briefing: '', terms: '',

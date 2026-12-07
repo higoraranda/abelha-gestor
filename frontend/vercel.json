@@ -16,10 +16,6 @@
       "destination": "/api/proxy?target=v1/:path*"
     },
     {
-      "source": "/api/events",
-      "destination": "/api/proxy?target=events"
-    },
-    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

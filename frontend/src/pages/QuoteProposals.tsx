@@ -13,14 +13,12 @@ const endpoint='/api/v1/quote-models/proposals'
 const clientsEndpoint='/api/v1/clients?limit=100'
 const statusLabels:Record<string,string>={draft:'Rascunho',sent:'Enviado',awaiting_approval:'Aguardando aprovação',approved:'Aprovado',refused:'Recusado',cancelled:'Cancelado'}
 const decisionLabel=(entry:QuoteIndex)=>statusLabels[entry.status]??(entry.approved_at?'Aprovado':entry.refused_at?'Recusado':'Rascunho')
-type PromptVersion={id:string;content:string;source:string;created_at:string}
 
 export default function QuoteProposals({simulation,archive=false}:{simulation:QuoteSimulation|null;archive?:boolean}){
   const [archived,setArchived]=useState(false)
   const [confirmDisposition,setConfirmDisposition]=useState(false)
   const items=useRemote<QuoteIndex[]>(endpoint+(archived?'?archived=true':''))
   const clientLabel=useId()
-  const promptLabel=useId()
   const [clientQuery,setClientQuery]=useState('')
   const [clientFilter,setClientFilter]=useState('')
   const clients=useRemote<{id:string;name:string|null}[]>(archive?null:clientsEndpoint + (clientFilter?'&search='+encodeURIComponent(clientFilter):''))
@@ -30,8 +28,6 @@ export default function QuoteProposals({simulation,archive=false}:{simulation:Qu
   const [proposal,setProposal]=useState<SavedQuote|null>(null)
   const [terms,setTerms]=useState('')
   const [decision,setDecision]=useState<'approve'|'refuse'|''>('')
-  const [prompt,setPrompt]=useState('')
-  const history=useRemote<PromptVersion[]>(proposal?.approved_at?endpoint+'/'+proposal.id+'/prompts':null)
   const [busy,setBusy]=useState('')
   const [error,setError]=useState('')
   const [status,setStatus]=useState('')
@@ -39,7 +35,7 @@ export default function QuoteProposals({simulation,archive=false}:{simulation:Qu
   const detailHeading=useRef<HTMLHeadingElement>(null)
 
   function open(entry:SavedQuote){
-    setProposal(entry);setPrompt('');setDecision('')
+    setProposal(entry);setDecision('')
     window.requestAnimationFrame(()=>detailHeading.current?.focus())
   }
   async function run(action:string,task:()=>Promise<void>){
@@ -66,7 +62,7 @@ export default function QuoteProposals({simulation,archive=false}:{simulation:Qu
 
   return <section className="crm-panel personal-section quote-proposals">
     <h2>{archive?'Orçamentos anteriores':'Orçamentos e propostas'}</h2>
-    {!archive&&<p className="page-subtitle">Salve o briefing e os valores calculados, registre a aprovação do cliente e gere o prompt técnico. Nenhuma etapa envia mensagens ou cria contratos e cobranças.</p>}
+    {!archive&&<p className="page-subtitle">Salve o briefing e os valores calculados e registre a decisão do cliente.</p>}
     {status&&<p className="personal-banner" role="status">{status}</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {!archive&&<div className="quote-proposal-compose">
@@ -119,25 +115,12 @@ export default function QuoteProposals({simulation,archive=false}:{simulation:Qu
       </Modal>}
       <label className="login-field"><span>Texto pronto para enviar</span><textarea readOnly rows={8} value={proposal.proposal_text}/></label>
       <div className="quote-actions"><button className="button button-secondary" disabled={!!busy} onClick={()=>void copy(proposal.proposal_text,'Texto da proposta')}><Clipboard size={16} aria-hidden="true"/> Copiar proposta</button></div>
-      {proposal.approved_at ? <>
-        <div className="quote-actions"><button className="button button-primary" disabled={!!busy} onClick={()=>void run('generate',async()=>{
-          const result=await api.post<PromptVersion>(endpoint+'/'+proposal.id+'/prompts',{});setPrompt(result.content)
-        })}>{busy==='generate'?'Gerando…':'Gerar Prompt'}</button></div>
-        {prompt&&<div><p>Revise e remova dados pessoais ou sensíveis antes de compartilhar com qualquer agente. O Abelha não envia nem executa o texto.</p>
-          <label className="login-field"><span id={promptLabel}>Prompt técnico</span><textarea aria-labelledby={promptLabel} rows={18} maxLength={30000} value={prompt} onChange={event=>setPrompt(event.target.value)}/></label>
-          <button className="button button-primary" disabled={!!busy||!prompt.trim()} onClick={()=>void run('edit-prompt',async()=>{
-            const saved=await api.post<PromptVersion>(endpoint+'/'+proposal.id+'/prompts',{content:prompt});setPrompt(saved.content);setStatus('Nova versão do prompt salva. O histórico foi preservado.')
-          })}>Salvar nova versão do prompt</button>
-          <button className="button button-secondary" disabled={!!busy} onClick={()=>void copy(prompt,'Prompt técnico')}>Copiar prompt técnico</button>
-        </div>}
-        <h4>Histórico de prompts</h4>
-        {history.error?<ErrorState message={history.error} retry={history.reload}/>:history.loading?<LoadingState/>:!history.data?.length?<p>Nenhuma versão salva. Gere o primeiro prompt.</p>:<ul className="quote-proposal-list">{history.data.map((version,index)=><li key={version.id}><span>{index===0?'Mais recente · ':''}{version.source==='edited'?'Editado':'Gerado'} · {new Date(version.created_at).toLocaleString('pt-BR')}</span><button className="button button-secondary" disabled={!!busy} onClick={()=>setPrompt(version.content)}>Visualizar versão</button></li>)}</ul>}
-      </> : proposal.status==='cancelled'?<p>Proposta cancelada. Salve uma nova versão para retomar a negociação.</p>: proposal.refused_at ? <p>Proposta recusada. Para negociar novamente, salve uma nova versão sem alterar este orçamento.</p> : <form className="quote-approval" onSubmit={event=>{
+      {proposal.approved_at ? null : proposal.status==='cancelled'?<p>Proposta cancelada. Salve uma nova versão para retomar a negociação.</p>: proposal.refused_at ? <p>Proposta recusada. Para negociar novamente, salve uma nova versão sem alterar este orçamento.</p> : <form className="quote-approval" onSubmit={event=>{
         event.preventDefault();if(!decision)return
         const action=decision
         void run(action,async()=>{
           open(await api.post<SavedQuote>(endpoint+'/'+proposal.id+'/'+action,{confirmed:true}))
-          setStatus(action==='approve'?'Aprovação registrada. Nenhum contrato foi criado.':'Recusa registrada. Este orçamento não libera geração de prompt.')
+          setStatus(action==='approve'?'Aprovação registrada. Nenhum contrato foi criado.':'Recusa registrada.')
         })
       }}>
         <label className="login-field"><span>Decisão informada pelo cliente</span><select value={decision} onChange={e=>setDecision(e.target.value as typeof decision)} disabled={!!busy}>

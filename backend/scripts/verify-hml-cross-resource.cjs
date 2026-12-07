@@ -17,23 +17,23 @@ async function main(){
   await call(peer,'PATCH','/api/v1/member-modules/members/'+invited.id,{finance:true},404,'mesma organização: proprietário não emissor não concede módulos');
   await call(peer,'PATCH','/api/v1/member-modules/members/'+invited.id+'/status',{active:false},404,'mesma organização: proprietário não emissor não desativa membro');
   const managed=await call(peer,'GET','/api/v1/member-modules/members',undefined,200,'lista restrita ao emissor');assert.equal(managed.length,0);
-  const project=await call(owner,'POST','/api/v1/personal/projects',{name:h.tag,repository:'https://github.com/example/hml031'},201,'projeto privado');
+  const project=await call(owner,'POST','/api/v1/personal/projects',{name:h.tag},201,'projeto privado');
   const milestone=await call(owner,'POST','/api/v1/personal/projects/'+project.id+'/milestones',{title:'Fixture',acceptance:'Fixture'},201,'marco privado');
-  const report={schema_version:1,event_id:h.tag,summary:'Fixture sintética',commit:'a'.repeat(40),tests:[{name:'Fixture',command:'fixture',result:'passed',evidence_url:'https://github.com/example/hml031/actions/runs/1'}],acceptance:['Revisar'],next_step:'Revisar',blockers:[]};
-  const received=await call(owner,'POST','/api/v1/personal/projects/'+project.id+'/reports',report,201,'relatório pendente');
-  await call(peer,'POST','/api/v1/personal/projects/'+project.id+'/milestones/'+milestone.id+'/complete',{reviewed:true,report_id:received.id},404,'mesma organização: outro proprietário não conclui marco');
+  await call(peer,'POST','/api/v1/personal/projects/'+project.id+'/milestones/'+milestone.id+'/complete',{reviewed:true},404,'mesma organização: outro proprietário não conclui marco');
+  await h.sql`insert into personal_notifications(organization_id,user_id,event_key,title,url) values(${h.owner.organization_id},${h.owner.id},${'budget:'+h.tag},'Aviso sintético','/?space=personal&view=personal-finance')`;
   const notices=await call(owner,'GET','/api/v1/personal/notifications',undefined,200,'avisos privados');assert.ok(notices.length);
   assert.equal((await call(peer,'GET','/api/v1/personal/notifications',undefined,200,'outro titular não lista avisos')).length,0);
   await call(peer,'PATCH','/api/v1/personal/notifications/'+notices[0].id,{read:true,dismissed:true},404,'mesma organização: aviso de outro titular');
   const client=await call(owner,'POST','/api/v1/clients',{name:h.tag},201,'cliente sintético');
   const model={version:1,name:h.tag,baseCents:1000,monthlyCents:0,discountBps:0,lines:[]};
   const proposal=await call(owner,'POST','/api/v1/quote-models/proposals',{clientId:client.id,title:h.tag,briefing:'Fixture',model,quantities:{}},201,'proposta privada');
-  for(const [method,p,data] of [['GET','',undefined],['GET','/prompt',undefined],['POST','/approve',{confirmed:true}],['POST','/refuse',{confirmed:true}]])await call(peer,method,'/api/v1/quote-models/proposals/'+proposal.id+p,data,404,'mesma organização: proposta de outro proprietário');
+  for(const [method,p,data] of [['GET','',undefined],['POST','/approve',{confirmed:true}],['POST','/refuse',{confirmed:true}]])await call(peer,method,'/api/v1/quote-models/proposals/'+proposal.id+p,data,404,'mesma organização: proposta de outro proprietário');
   assert.equal((await call(peer,'GET','/api/v1/quote-models/proposals',undefined,200,'lista de propostas privada')).length,0);
-  const privatePeer=await call(peer,'POST','/api/v1/personal/projects',{name:h.tag+' peer',repository:'https://github.com/example/hml031'},201,'projeto privado do par');
-  process.env.ABELHA_CODEX_PROJECTS_JSON=JSON.stringify([{id:project.id,repository:'https://github.com/example/hml031'}]);
-  for(const [p,body,token] of [['/api/v1/integrations/codex/report',{project:{id:privatePeer.id},report},process.env.ABELHA_CODEX_REPORT_TOKEN],['/api/v1/integrations/projects/'+privatePeer.id+'/reports',report,process.env.ABELHA_INTEGRATION_TOKEN]]){
-    const r=await anon.post(p,{data:body,headers:{Authorization:'Bearer '+token}});checks.push({method:'POST',path:p.includes('/projects/')?'/api/v1/integrations/projects/:id/reports':p,status:r.status(),wanted:404,case:'token correto não alcança projeto de outro titular na mesma organização',pass:r.status()===404});assert.equal(r.status(),404);
+  const privatePeer=await call(peer,'POST','/api/v1/personal/projects',{name:h.tag+' peer'},201,'projeto privado do par');
+  for(const p of ['/api/v1/integrations/codex/report','/api/v1/integrations/projects/'+privatePeer.id+'/reports']){
+    const response=await anon.post(p,{data:{},headers:{Authorization:'Bearer '+process.env.ABELHA_INTEGRATION_TOKEN}});
+    checks.push({method:'POST',path:p.includes('/projects/')?'/api/v1/integrations/projects/:id/reports':p,status:response.status(),wanted:404,case:'rota de relatórios descontinuada',pass:response.status()===404});
+    assert.equal(response.status(),404);
   }
   const [unchanged]=await h.sql`select (select completed_at is null from personal_milestones where id=${milestone.id}) as milestone_open,(select read_at is null and not dismissed from personal_notifications where id=${notices[0].id}) as notification_unread,(select approved_at is null and refused_at is null from quote_proposals where id=${proposal.id}) as undecided,(select count(*)::int from personal_project_updates where project_id=${privatePeer.id}) as peer_updates`;
   assert.equal(unchanged.milestone_open,true);assert.equal(unchanged.notification_unread,true);assert.equal(unchanged.undecided,true);assert.equal(unchanged.peer_updates,0);

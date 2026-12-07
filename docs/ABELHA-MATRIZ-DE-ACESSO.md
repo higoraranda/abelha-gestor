@@ -1,5 +1,16 @@
 # Abelha | Inventário de autorização por rota
 
+## Matriz vigente após a simplificação da Beta Privada
+
+| Área | Owner | Beta Tester |
+|---|---|---|
+| CRM | Dashboard, clientes, Pipeline, Busca Lead, Growth, calculadora, propostas e contratos, projetos, tarefas, agenda e financeiro comercial, conforme disponibilidade e concessões vigentes | Dashboard, clientes, calculadora, propostas e contratos, projetos, tarefas, agenda e financeiro comercial, conforme permissões individuais. Pipeline depende de concessão. Busca Lead e Growth ficam restritos. |
+| Personal | Meu dia, projetos e tarefas pessoais, faturas, metas, Assinaturas e preferências | Mesmo escopo de produto, condicionado à matriz e aos grants do usuário. |
+| Administração | Abelha Admin exige o titular autorizado da plataforma | Acesso negado |
+| Recursos encerrados | Sem acesso operacional por menu, URL, API, webhook ou job exclusivo do aplicativo | Mesma regra |
+
+Conversas, monitoramento de preços, Segundo Cérebro interno, integrações internas de desenvolvimento, relatórios técnicos, validação de evidências técnicas, gerador de prompts e revisão semanal pessoal foram encerrados. O backend segue como fonte de autorização. Os caminhos e números nas seções históricas abaixo descrevem a versão em que foram coletados.
+
 ## Beta Privada
 
 Os novos convites do titular da plataforma concedem o perfil Beta Tester em organização individual. O acesso efetivo combina matriz, disponibilidade e exceções no Abelha Admin. A lista de métodos e caminhos autorizados aos Beta Testers está na [guarda do backend](../backend/src/middleware/beta-access.ts). Os testes do [inventário HTTP](../backend/src/services/access-matrix.test.ts) incluem as rotas Beta com Auth.js, revogação, isolamento e dados sintéticos. A classificação de rotas do inventário anterior continua descrevendo os convidados legados. [Matriz funcional e evidências](ABELHA-RELATORIO-10.1.md).

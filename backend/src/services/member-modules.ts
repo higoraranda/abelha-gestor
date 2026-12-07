@@ -3,7 +3,7 @@ import type { Database } from './platform-db'
 import { InputError } from './personal'
 
 type Actor={userId:string;organizationId:string}
-const flags={projects:true,calculator:true,finance:false,subscriptions:false,prices:false} as const
+const flags={projects:true,calculator:true,finance:false,subscriptions:false} as const
 export type MemberModule=keyof typeof flags
 export type MemberModules=Record<MemberModule,boolean>
 export type MemberWorkspace=MemberModules&{hidden:MemberModule[]}
@@ -27,7 +27,7 @@ const adminFields=`m.id,i.email,COALESCE((to_jsonb(m)->>'beta_tester')::boolean,
 export async function memberModules(db:Database,actor:Actor):Promise<MemberWorkspace>{
   const [entry]=await db.query<MemberWorkspace>(`SELECT ${fields('m')},${hidden} AS hidden FROM users m WHERE m.id=$1 AND m.organization_id=$2 AND m.account_role='member' AND ${inactive}`,[actor.userId,actor.organizationId])
   if(!entry)throw new InputError('A conta convidada não está disponível.',403)
-  return entry
+  return {...entry,hidden:entry.hidden.filter(key=>Object.hasOwn(flags,key))}
 }
 
 export async function memberModuleAllowed(db:Database,actor:Actor,module:MemberModule){
@@ -40,7 +40,6 @@ export function moduleForMemberRoute(method:string,path:string,body:unknown):Mem
   if(((method==='GET'||method==='POST')&&path==='/subscriptions')||
     (method==='PATCH'&&/^\/subscriptions\/[^/]+$/.test(path))||
     (method==='POST'&&/^\/subscriptions\/[^/]+\/payments$/.test(path)))return 'subscriptions'
-  if(((method==='GET'||method==='POST')&&path==='/prices')||(method==='PATCH'&&/^\/prices\/[^/]+$/.test(path)))return 'prices'
   return null
 }
 

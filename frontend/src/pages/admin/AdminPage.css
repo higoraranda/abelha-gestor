@@ -34,9 +34,8 @@
 .admin-distribution progress::-webkit-progress-bar { background:var(--line); }
 .admin-distribution progress::-webkit-progress-value { background:var(--accent-yellow); }
 .admin-distribution progress::-moz-progress-bar { background:var(--accent-yellow); }
-.admin-integrations { margin-top:10px; }
-.admin-integrations li,.admin-rule-list li { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
-.admin-integrations small,.admin-usage-list small { display:block; color:var(--ink-soft); font-size:12px; }
+.admin-rule-list li { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+.admin-usage-list small { display:block; color:var(--ink-soft); font-size:12px; }
 .admin-state { display:inline-flex; align-items:center; max-width:max-content; border:1px solid var(--line); border-radius:var(--radius-pill); padding:4px 8px; color:var(--ink-soft); background:var(--canvas); font-size:12px; line-height:1.25; font-weight:700; }
 .admin-state-active { color:var(--success); background:var(--success-muted); border-color:var(--success-border); }
 .admin-filters,.admin-actions { display:flex; align-items:flex-end; flex-wrap:wrap; gap:8px; }

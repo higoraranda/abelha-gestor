@@ -36,8 +36,6 @@ export const EXPORT_FIELDS:Record<string,string[]> = {
   delivery_tasks:['id','organization_id','contract_id','title','description','due_date','status','previous_status','created_at','updated_at'],
   opportunities:['id','organization_id','client_id','title','description','amount','expected_close','stage','contract_id','created_at','updated_at','closed_at'],
   catalog_items:['id','organization_id','code','name','description','item_type','category','base_price','setup_price','monthly_price','premium_monthly_price','weight','pages_included','extra_page_price','multiplier','per_page','featured','active','included_item_codes','attributes','created_at','updated_at'],
-  conversations:['id','organization_id','client_id','whatsapp_chat_id','last_message_at','unread_count','created_at'],
-  messages:['id','organization_id','conversation_id','whatsapp_message_id','content','direction','created_at'],
   companies:['id','organization_id','name','cnpj','email','phone','notes','created_at'],
   company_contacts:['id','organization_id','company_id','name','role','email','whatsapp','created_at'],
   notification_states:['organization_id','notification_key','read_at','dismissed'],

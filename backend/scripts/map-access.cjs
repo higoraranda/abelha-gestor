@@ -9,19 +9,18 @@ const receiptPath=path.resolve(backend,'../docs/ABELHA-EVIDENCIA-ACESSO.json')
 const rules={
  account:['/api/v1/account','Contas e convites','createAccountRouter'],
  catalog:['/api/v1/catalog','Catálogo'],clients:['/api/v1/clients','Clientes e contratos'],
- contracts:['/api/v1/contracts','Contratos'],conversations:['/api/v1/conversations','Conversas e Evolution'],
+ contracts:['/api/v1/contracts','Contratos'],
  commercial:['/api/v1/commercial','Fluxo comercial','createCommercialRouter'],
- crm:['/api/v1/crm','CRM e legados'],events:['/api/events','Eventos por organização'],
+ crm:['/api/v1/crm','CRM e legados'],
  finance:['/api/v1/finance','Financeiro comercial'],integrations:['/api/v1/integrations','Integrações','createIntegrationsRouter'],
- 'member-modules':['/api/v1/member-modules','Administração de membros','createMemberModulesRouter'],messages:['/api/v1/messages','Mensagens'],
+ 'member-modules':['/api/v1/member-modules','Administração de membros','createMemberModulesRouter'],
  personal:['/api/v1/personal','Projetos, preferências, notificações e histórico','createPersonalRouter'],
  'platform-admin':['/api/v1/platform-admin','Abelha Admin','createPlatformAdminRouter'],
- 'personal-finance':['/api/v1/personal','Finanças pessoais, assinaturas e revisão'],
- 'personal-prices':['/api/v1/personal','Monitoramento de preços'],prospecting:['/api/v1/prospecting','Prospecção e Templates legado','createProspectingRouter'],
+ 'personal-finance':['/api/v1/personal','Finanças pessoais, assinaturas'],
+ prospecting:['/api/v1/prospecting','Prospecção e Templates legado','createProspectingRouter'],
  'lead-intelligence':['/api/v1/prospecting','Busca Lead'],growth:['/api/v1/prospecting','Abelha Growth'],
  'quote-models':['/api/v1/quote-models','Calculadora e propostas','createQuoteModelsRouter'],reminders:['/api/v1/reminders','Agenda e lembretes'],
  saas:['/api/v1/saas','Planos e permissões','createSaasRouter'],
- webhooks:['/webhooks','Webhook Evolution'],
 }
 const policyDetails={
  owner:['Sessão Auth.js','Proprietário','Nenhum para membros','Organização da sessão','Não é carteira de membro','Entidade da organização'],
@@ -32,9 +31,6 @@ const policyDetails={
  invite:['Convite e OTP conforme etapa','Fluxo pré-login','Não aplicável','Criada no resgate','Titular do convite','Hash/token, e-mail e estado do convite'],
  reset:['Controle pré-login, token no resgate','Titular da conta almejada','Não aplicável','Vínculo na conta','Titular da conta','Confirmação exige token ativo e vinculado ao titular'],
  automation:['Bearer de automação','Identidade de integração','Não aplicável','Configurada no backend','Configurado no backend','Registros da carteira da integração'],
- codex:['Bearer dedicado de relatórios','Integração Codex','Não aplicável','Configurada no backend','Configurado no backend','Projetos/pares ID e repositório configurados'],
- github:['HMAC do corpo bruto','Webhook GitHub','Não aplicável','Configurada no backend','Configurado no backend','Repositório vinculado e chave de idempotência'],
- evolution:['Segredo Evolution','Webhook Evolution','Não aplicável','Instância cadastrada','Serviço','Mensagem atribuída à organização da instância'],
  public:['Público','Nenhum','Não aplicável','Nenhuma','Nenhum','Sem recurso privado'],
  commercialAccess:['Sessão Auth.js','Conta ativa','Fluxo comercial','Organização da sessão','Usuário da sessão','Consulta de disponibilidade'],
  commercialOwner:['Sessão Auth.js','Proprietário','Entitlement por operação, histórico só do titular','Organização da sessão','Usuário titular','Orçamento, versão, contrato ou projeto da carteira'],
@@ -53,12 +49,7 @@ function policy(name,route,method){
    if(route.startsWith('/password/reset/'))return ['reset']
    return ['ownerIssuer']
  }
- if(name==='integrations'){
-   if(route==='/github')return ['github']
-   if(route.startsWith('/codex/'))return ['codex']
-   return ['automation']
- }
- if(name==='webhooks')return ['evolution']
+ if(name==='integrations')return ['automation']
  if(name==='member-modules')return [route==='/me'||route==='/me/preferences'?'member':'ownerIssuer']
  if(name==='saas')return ['saasAccess']
  if(name==='platform-admin')return ['platformAdmin']
@@ -67,7 +58,6 @@ function policy(name,route,method){
  if(name==='quote-models')return route.startsWith('/proposals')?['personalOwner']:['module','Calculadora']
  if(name==='commercial')return [route.startsWith('/public/')?'commercialLink':route==='/access'?'commercialAccess':'commercialOwner']
  if(name==='personal-finance')return ['module',route.startsWith('/subscriptions')?'Assinaturas':'Financeiro pessoal']
- if(name==='personal-prices')return ['module','Monitor de preços']
  if(name==='personal')return route==='/projects'&&['get','post'].includes(method)?['module','Projetos']:['personalOwner']
  return ['owner']
 }
@@ -127,8 +117,6 @@ function runtimeMounts(){
    if(ts.isCallExpression(node)&&node.expression.getText(source)==='app.use'&&node.arguments.length===2&&ts.isStringLiteral(node.arguments[0])){
      const [prefix,target]=node.arguments
      const constructor=ts.isCallExpression(target)?target.expression.getText(source):target.getText(source)
-     // Raw-body parser composes the GitHub webhook; it does not register another endpoint.
-     if(constructor==='githubJsonParser'&&prefix.text==='/api/v1/integrations/github')return
      const registered=imports.get(constructor)
      if(registered){
        const [router,method]=registered
@@ -144,7 +132,7 @@ function runtimeMounts(){
 function sourceFingerprint(){
  const hash=createHash('sha256')
  const scope=[path.resolve(backend,'src/routes'),path.resolve(backend,'src/middleware'),path.resolve(backend,'src/db/migrations')]
- const files=['src/db/homologation/bootstrap-empty.sql','src/app.ts','src/auth.config.ts','src/services/member-modules.ts','src/services/invites.ts','src/services/password-reset.ts','src/services/credential-budget.ts','src/services/signup-email.ts','src/services/webhookProcessor.ts','src/services/codex-report-scope.ts','src/services/commercial.ts','src/services/commercial-store.ts','src/services/shared-credential-budget.ts','src/services/saas.ts','src/services/sseManager.ts','src/services/access-matrix.test.ts','src/services/lead-intelligence.ts','src/services/lead-candidates.ts','src/services/lead-research.ts','src/services/leads.ts','scripts/map-access.cjs']
+ const files=['src/db/homologation/bootstrap-empty.sql','src/app.ts','src/auth.config.ts','src/services/member-modules.ts','src/services/invites.ts','src/services/password-reset.ts','src/services/credential-budget.ts','src/services/signup-email.ts','src/services/commercial.ts','src/services/commercial-store.ts','src/services/shared-credential-budget.ts','src/services/saas.ts','src/services/personal-notifications.ts','src/services/personal-automation.ts','src/services/crm.ts','src/services/access-matrix.test.ts','src/services/lead-intelligence.ts','src/services/lead-candidates.ts','src/services/lead-research.ts','src/services/leads.ts','scripts/map-access.cjs']
  for(const dir of scope)for(const name of fs.readdirSync(dir).filter(value=>/\.(?:ts|sql)$/.test(value)))files.push(path.relative(backend,path.join(dir,name)).replace(/\\/g,'/'))
  for(const name of files.sort())if(fs.existsSync(path.resolve(backend,name))){
    hash.update(name).update('\0').update(fs.readFileSync(path.resolve(backend,name),'utf8').replaceAll('\r\n','\n')).update('\0')

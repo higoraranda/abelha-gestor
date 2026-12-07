@@ -47,7 +47,7 @@ async function runWidth(browser, origin, width) {
       })
       if (url.pathname === '/api/v1/saas/access') return route.fulfill({ json: {
         platformAdmin: false, plan: { code: 'pro', name: 'Pro', source: 'manual', billingExempt: false }, commercialHistory: true,
-        features: Object.fromEntries(['calculator','proposals','contracts','project_conversion','prompt_generation']
+        features: Object.fromEntries(['calculator','proposals','contracts','project_conversion']
           .map(feature => ['commercial.' + feature, { allowed: true, available: true, source: 'plan', limit: null }])),
       } })
       if (url.pathname === '/api/v1/quote-models') return route.fulfill({ json: [{ id: 'model', revision: 1, model: pricing }] })

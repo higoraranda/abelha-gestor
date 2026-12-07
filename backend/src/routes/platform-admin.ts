@@ -9,7 +9,7 @@ import { commercialSettings } from '../services/commercial-store'
 import { createCredentialBudget } from '../services/credential-budget'
 import { InputError, uuid } from '../services/personal'
 import { postgresDatabase, type Database } from '../services/platform-db'
-import { betaEntitlementManaged, isPlatformOwner, resolveSaasAccess } from '../services/saas'
+import { betaEntitlementManaged, isPlatformOwner, resolveSaasAccess, retiredSaasFeatureKeys } from '../services/saas'
 import { configuredSharedBudget } from '../services/shared-credential-budget'
 
 type Actor = NonNullable<Request['user']>
@@ -17,7 +17,7 @@ type Row = Record<string, any>
 type Change = { organizationId?: string; target: string; before: Row | null; after: Row | null }
 
 const activityDays = 30
-const meteredFeatures = new Set(['commercial.proposals', 'commercial.prompt_generation'])
+const meteredFeatures = new Set(['commercial.proposals'])
 const organizationActive = 'o.platform_suspended_at IS NULL'
 const userActive = `u.platform_suspended_at IS NULL AND ${organizationActive} AND u.account_disabled_at IS NULL`
 const planCode = `COALESCE(a.plan_code,'free')`
@@ -111,14 +111,14 @@ async function requireOrganization(database: Database, id: string) {
 }
 
 async function requireFeature(database: Database, id: string) {
-  return row(await database.query('SELECT key,implemented,premium FROM saas_features WHERE key=$1', [id]), 'Recurso')
+  return row(await database.query('SELECT key,implemented,premium FROM saas_features WHERE key=$1 AND NOT(key=ANY($2::text[]))', [id, retiredSaasFeatureKeys]), 'Recurso')
 }
 
 async function plans(database: Database, selected: string | null = null, lock = false) {
   const rows = await database.query(`SELECT p.code,p.name,p.description FROM saas_plans p
     WHERE ($1::text IS NULL OR p.code=$1) ORDER BY p.code${lock ? ' FOR UPDATE' : ''}`, [selected])
   const features = await database.query(`SELECT plan_code AS "planCode",feature_key AS key,limit_quantity AS "limit"
-    FROM saas_plan_features WHERE ($1::text IS NULL OR plan_code=$1) ORDER BY feature_key`, [selected])
+    FROM saas_plan_features WHERE ($1::text IS NULL OR plan_code=$1) AND NOT(feature_key=ANY($2::text[])) ORDER BY feature_key`, [selected, retiredSaasFeatureKeys])
   return rows.map(plan => ({ ...plan, features: features.filter(feature => feature.planCode === plan.code)
     .map(({ key, limit }) => ({ key, limit: limit === null ? null : Number(limit) })) }))
 }
@@ -136,8 +136,8 @@ type OrganizationAccess = Awaited<ReturnType<typeof getOrganizationAccess>>
 async function usage(database: Database, organizationId: string, access: OrganizationAccess) {
   const [current] = await database.query(`SELECT (${periodStart})::text AS "periodStart"`)
   const rows = await database.query(`SELECT feature_key AS key,period_start::text AS "periodStart",quantity
-    FROM saas_usage_counters WHERE organization_id=$1 AND period_start >= ${periodStart}-interval '5 months'
-    ORDER BY period_start DESC,feature_key`, [organizationId])
+    FROM saas_usage_counters WHERE organization_id=$1 AND period_start >= ${periodStart}-interval '5 months' AND NOT(feature_key=ANY($2::text[]))
+    ORDER BY period_start DESC,feature_key`, [organizationId, retiredSaasFeatureKeys])
   const entries = rows.map(entry => ({ key: String(entry.key), periodStart: String(entry.periodStart), used: Number(entry.quantity) }))
   const counted = new Set(entries.filter(entry => entry.periodStart === current.periodStart).map(entry => entry.key))
   for (const [feature, rule] of Object.entries(access?.features ?? {})) {
@@ -167,35 +167,28 @@ async function summary(database: Database, legacyIds: string[]) {
         LEFT JOIN saas_selective_flags selective ON selective.organization_id=x.id AND selective.feature_key=f.key
         LEFT JOIN saas_entitlement_overrides e ON e.organization_id=x.id AND e.feature_key=f.key AND (e.expires_at IS NULL OR e.expires_at>now())
         LEFT JOIN saas_plan_features pf ON pf.plan_code=x.plan AND pf.feature_key=f.key
-        WHERE f.premium AND f.implemented AND COALESCE(flag.mode,'enabled')<>'disabled'
+        WHERE f.premium AND f.implemented AND NOT(f.key=ANY($2::text[])) AND COALESCE(flag.mode,'enabled')<>'disabled'
           AND selective.enabled IS DISTINCT FROM false AND (flag.mode IS DISTINCT FROM 'selective' OR selective.enabled IS TRUE)
           AND CASE WHEN e.decision IS NOT NULL THEN e.decision='grant' WHEN x.platform THEN true
               WHEN pf.feature_key IS NOT NULL THEN true ELSE x.unassigned AND x.id=ANY($1::uuid[]) AND f.key LIKE 'commercial.%' END
       )
   ) SELECT count(*)::int AS total,count(*) FILTER (WHERE active)::int AS active,
-      (SELECT count(*)::int FROM premium) AS premium FROM orgs`, [legacyIds])
+      (SELECT count(*)::int FROM premium) AS premium FROM orgs`, [legacyIds, retiredSaasFeatureKeys])
   const breakdown = await database.query(`WITH assigned AS (
     SELECT ${planCode} AS code FROM organizations o LEFT JOIN saas_organization_plans a ON a.organization_id=o.id
   ) SELECT p.code,p.name,count(assigned.code)::int AS count FROM saas_plans p LEFT JOIN assigned ON assigned.code=p.code
     GROUP BY p.code,p.name ORDER BY p.code`)
   const [grants] = await database.query(`SELECT count(*)::int AS active FROM saas_entitlement_overrides
-    WHERE decision='grant' AND (expires_at IS NULL OR expires_at>now())`)
+    WHERE decision='grant' AND (expires_at IS NULL OR expires_at>now()) AND NOT(feature_key=ANY($1::text[]))`, [retiredSaasFeatureKeys])
   const [features] = await database.query(`SELECT count(*) FILTER(WHERE f.implemented)::int AS total,
     count(*) FILTER(WHERE f.implemented AND COALESCE(ff.mode,'enabled')<>'disabled')::int AS enabled
-    FROM saas_features f LEFT JOIN saas_feature_flags ff ON ff.feature_key=f.key`)
+    FROM saas_features f LEFT JOIN saas_feature_flags ff ON ff.feature_key=f.key WHERE NOT(f.key=ANY($1::text[]))`, [retiredSaasFeatureKeys])
   const [consumption] = await database.query(`SELECT (${periodStart})::text AS "periodStart",COALESCE(sum(quantity),0)::text AS operations
-    FROM saas_usage_counters WHERE period_start=${periodStart}`)
-  const [evolution] = await database.query('SELECT count(DISTINCT organization_id)::int AS configured FROM evolution_instances')
-  const integrationFlags = await database.query<{feature_key: string; mode: string}>("SELECT feature_key,mode FROM saas_feature_flags WHERE feature_key IN ('integrations.evolution','integrations.delivery')")
-  const integrationState = (feature: string, configured: boolean) => configured && integrationFlags.find(entry => entry.feature_key === feature)?.mode !== 'disabled'
-    ? 'configured' : 'unavailable'
+    FROM saas_usage_counters WHERE period_start=${periodStart} AND NOT(feature_key=ANY($1::text[]))`, [retiredSaasFeatureKeys])
   return {
     users: { ...users, activityWindowDays: activityDays }, organizations, plans: breakdown, grants, features,
     usage: { ...consumption, operations: Number(consumption.operations) },
-    integrations: [
-      { key: 'evolution', label: 'WhatsApp', state: integrationState('integrations.evolution', evolution.configured > 0), configuredOrganizations: evolution.configured },
-      { key: 'delivery', label: 'Entregas', state: integrationState('integrations.delivery', Boolean(process.env.ABELHA_INTEGRATION_TOKEN || process.env.GITHUB_WEBHOOK_SECRET)) },
-    ],
+    integrations: [],
   }
 }
 
@@ -276,7 +269,7 @@ export function createPlatformAdminRouter(database: Database = postgresDatabase(
   router.get('/plans', endpoint(async (_req, res) => res.json(await plans(database))))
   router.get('/features', endpoint(async (_req, res) => {
     const features = await database.query(`SELECT ${featureColumns}
-      FROM saas_features f LEFT JOIN saas_feature_flags ff ON ff.feature_key=f.key ORDER BY f.key`)
+      FROM saas_features f LEFT JOIN saas_feature_flags ff ON ff.feature_key=f.key WHERE NOT(f.key=ANY($1::text[])) ORDER BY f.key`, [retiredSaasFeatureKeys])
     res.json(features.map(feature => ({ ...feature, metered: meteredFeatures.has(feature.key) })))
   }))
 
@@ -303,7 +296,7 @@ export function createPlatformAdminRouter(database: Database = postgresDatabase(
     const entitlements = (await database.query(`SELECT f.key,override.decision,override.expires_at AS "expiresAt",override.limit_quantity AS "overrideLimit",
       selective.enabled AS "flagEnabled" FROM saas_features f
       LEFT JOIN saas_entitlement_overrides override ON override.feature_key=f.key AND override.organization_id=$1
-      LEFT JOIN saas_selective_flags selective ON selective.feature_key=f.key AND selective.organization_id=$1 ORDER BY f.key`, [organizationId]))
+      LEFT JOIN saas_selective_flags selective ON selective.feature_key=f.key AND selective.organization_id=$1 WHERE NOT(f.key=ANY($2::text[])) ORDER BY f.key`, [organizationId, retiredSaasFeatureKeys]))
       .map(entry => ({ ...entry, decision: entry.decision === 'grant' ? 'allow' : entry.decision,
         overrideLimit: entry.overrideLimit === null ? null : Number(entry.overrideLimit),
         managed: access?.betaTester === true ? betaEntitlementManaged(entry.key) : undefined,
@@ -325,14 +318,14 @@ export function createPlatformAdminRouter(database: Database = postgresDatabase(
     })
     const keys = features.map(feature => feature.key)
     if (new Set(keys).size !== keys.length) throw new InputError('Cada funcionalidade deve aparecer uma única vez.')
-    const available = await tx.query('SELECT key,premium,implemented FROM saas_features WHERE key=ANY($1::text[])', [keys])
+    const available = await tx.query('SELECT key,premium,implemented FROM saas_features WHERE key=ANY($1::text[]) AND NOT(key=ANY($2::text[]))', [keys, retiredSaasFeatureKeys])
     if (available.length !== keys.length || available.some(feature => !feature.implemented)) {
       throw new InputError('Inclua somente funcionalidades disponíveis no plano.')
     }
     const baseline = await tx.query('SELECT key FROM saas_features WHERE NOT premium AND implemented AND key LIKE $1', ['%.basic'])
     if (baseline.some(feature => !keys.includes(feature.key))) throw new InputError('Preserve as funcionalidades essenciais do plano.')
     await tx.query('UPDATE saas_plans SET description=$2 WHERE code=$1', [code, description])
-    await tx.query('DELETE FROM saas_plan_features WHERE plan_code=$1', [code])
+    await tx.query('DELETE FROM saas_plan_features WHERE plan_code=$1 AND NOT(feature_key=ANY($2::text[]))', [code, retiredSaasFeatureKeys])
     if (features.length) await tx.query(`INSERT INTO saas_plan_features(plan_code,feature_key,limit_quantity)
       SELECT $1,s.feature_key,s.limit_quantity FROM unnest($2::text[],$3::int[]) AS s(feature_key,limit_quantity)`,
     [code, keys, features.map(feature => feature.limit)])

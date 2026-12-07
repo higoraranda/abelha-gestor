@@ -7,7 +7,7 @@ import { InputError, uuid } from '../services/personal'
 import { postgresDatabase, type Database } from '../services/platform-db'
 import { createSharedCredentialBudget } from '../services/shared-credential-budget'
 import { growthAccess, growthOpportunity } from './growth'
-import { bounded, draftFields, integer, object, parseDraft, pdfEvidence, projectPrompt, publicToken, sha, unavailable, validPublicToken } from '../services/commercial'
+import { bounded, draftFields, integer, object, parseDraft, pdfEvidence, publicToken, sha, unavailable, validPublicToken } from '../services/commercial'
 import {
   acceptedVersion, clientName, commercialLinkConfigured, commercialSettings, contractForVersion, contractedProject,
   changeProposalDisposition, createContractDraft, createContractedProject, draftValues, fromStoredDraft, publicContract, publish, publicVersion,
@@ -32,12 +32,10 @@ const proposals = 'commercial.proposals'
 const calculator = 'commercial.calculator'
 const contracts = 'commercial.contracts'
 const conversion = 'commercial.project_conversion'
-const prompts = 'commercial.prompt_generation'
 const closed = () => new InputError('Fluxo comercial indisponível nesta conta.',403)
 
 function mutationFeatures(path: string) {
   if (/^\/proposals\/[^/]+\/versions\/[^/]+\/revoke\/?$/.test(path)) return []
-  if (/^\/projects\/[^/]+\/prompts\/?$/.test(path)) return [prompts]
   if (/\/contract\/formalize\/?$/.test(path)) return [contracts,conversion]
   if (/\/contract(?:\/publish)?\/?$/.test(path)) return [contracts]
   return [proposals]
@@ -350,56 +348,6 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
   router.get('/projects/:id', endpoint(async (req, res) => {
     res.json(await contractedProject(database, userScope(req), uuid(req.params.id)))
   }))
-  router.get('/projects/:id/prompts', endpoint(async (req, res) => {
-    const scope = userScope(req)
-    const project = await contractedProject(database, scope, uuid(req.params.id))
-    res.json(await database.query('SELECT id,content,source,project_scope AS scope,task_id,created_at FROM quote_proposal_prompts WHERE organization_id=$1 AND user_id=$2 AND proposal_id=$3 AND project_scope IS NOT NULL ORDER BY created_at DESC,id LIMIT 100', [scope.org, scope.user, project.proposal_id]))
-  }))
-  router.post('/projects/:id/prompts', endpoint(async (req, res) => {
-    const scope = userScope(req), id = uuid(req.params.id)
-    const body = object(req.body, ['scope', 'content', 'requestId'])
-    const kind = body.scope
-    if (kind !== 'project' && kind !== 'next_task') throw new InputError('Escolha o projeto inteiro ou a próxima tarefa.')
-    const edited = body.content === undefined ? undefined : bounded(body.content, 30000, 'Conteúdo do prompt')
-    const requestId = body.requestId === undefined ? null : uuid(body.requestId)
-    const result = await write(req, [prompts], async (tx, features) => {
-      const project = await contractedProject(tx, scope, id, true)
-      const previous = async (key: string) => {
-        const [existing] = await tx.query(`SELECT p.id,p.content,p.source,p.project_scope AS scope,p.task_id,p.created_at,op.fingerprint
-          FROM saas_usage_operations op LEFT JOIN quote_proposal_prompts p ON p.id=op.result_id
-            AND p.organization_id=$1 AND p.user_id=$2 AND p.proposal_id=$3
-          WHERE op.organization_id=$1 AND op.feature_key=$4 AND op.operation_key=$5`,
-        [scope.org,scope.user,project.proposal_id,prompts,key])
-        return existing
-      }
-      const requestKey = requestId && 'prompt:'+id+':'+requestId
-      const requestFingerprint = sha(JSON.stringify([kind, edited ?? null]))
-      if (requestKey) {
-        const existing = await previous(requestKey)
-        if (existing) {
-          if (!existing.id || existing.fingerprint !== requestFingerprint) throw new InputError('A operação já foi usada com outros dados.',409)
-          const { fingerprint: _fingerprint, ...prompt } = existing
-          return prompt
-        }
-      }
-      const next = kind === 'next_task' ? project.next_action : null
-      if (kind === 'next_task' && !next) throw new InputError('Atualmente não há próxima tarefa executável neste projeto.', 409)
-      const generated = projectPrompt(project.snapshot, project.supplier_name, next ? { title: next.title, description: next.description } : null)
-      const fingerprint = requestId ? requestFingerprint : sha(JSON.stringify([kind, next?.id ?? null, edited ?? generated, edited === undefined]))
-      const key = requestKey || 'prompt:'+id+':'+fingerprint
-      if (!await recordSaasUsage(tx, scope.org, prompts, key, fingerprint, features[prompts].limit)) {
-        const existing = await previous(key)
-        if (!existing?.id) throw new InputError('O prompt anterior está indisponível.',409)
-        const { fingerprint: _fingerprint, ...prompt } = existing
-        return prompt
-      }
-      const [saved] = await tx.query('INSERT INTO quote_proposal_prompts(organization_id,user_id,proposal_id,content,source,project_scope,task_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,content,source,project_scope AS scope,task_id,created_at', [scope.org, scope.user, project.proposal_id, edited ?? generated, edited === undefined ? 'generated' : 'edited', kind, next?.id ?? null])
-      await tx.query('UPDATE saas_usage_operations SET result_id=$4 WHERE organization_id=$1 AND feature_key=$2 AND operation_key=$3', [scope.org,prompts,key,saved.id])
-      return saved
-    })
-    res.status(201).json(result)
-  }))
-
   const safeParseError: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error.status === 413 ? 413 : 400).json({ error: error.status === 413 ? 'O conteúdo ultrapassa o tamanho permitido.' : 'Não foi possível ler o conteúdo enviado.' })
   }

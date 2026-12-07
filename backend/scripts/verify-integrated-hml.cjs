@@ -33,8 +33,7 @@ async function main(){
   const anonymous=actor('anonymous'),owner=actor('owner'),A=actor('member-a'),B=actor('member-b'),off=actor('module-disabled'),disabled=actor('account-disabled'),revoked=actor('session-revoked');
   try{
     await signIn(owner,h.ownerEmail);
-    const project=await call(owner,'POST /api/v1/personal/projects',{name:h.tag+' proprietário',repository:'https://github.com/example/hml031'},{},201);
-    process.env.ABELHA_CODEX_PROJECTS_JSON=JSON.stringify([{id:project.id,repository:'https://github.com/example/hml031'}]);
+    const project=await call(owner,'POST /api/v1/personal/projects',{name:h.tag+' proprietário'},{},201);
     async function invite(a){const email=h.email(a.name),inv=await call(owner,'POST /api/v1/account/invites',{email,validityHours:4},{},201);
       const code=await call(a,'POST /api/v1/account/register/code',{email,token:inv.token});
       const otp=h.mailbox.get(email)?.match(/(?:^|\n)(\d{6})(?:\n|$)/)?.[1];assert.ok(otp);
@@ -44,16 +43,16 @@ async function main(){
     for(const a of [A,B,off,disabled,revoked])await invite(a);
     assert.equal(new Set([owner,A,B,off,disabled,revoked].map(a=>a.user.organizationId)).size,6);
     scenarios.push({name:'convite, OTP simulado e login de seis identidades reais Auth.js',status:'PASS'});
-    for(const a of [A,B])await call(owner,'PATCH /api/v1/member-modules/members/:id',{projects:true,calculator:true,finance:true,subscriptions:true,prices:true},{id:a.user.id});
-    await call(owner,'PATCH /api/v1/member-modules/members/:id',{projects:false,calculator:false,finance:false,subscriptions:false,prices:false},{id:off.user.id});
+    for(const a of [A,B])await call(owner,'PATCH /api/v1/member-modules/members/:id',{projects:true,calculator:true,finance:true,subscriptions:true},{id:a.user.id});
+    await call(owner,'PATCH /api/v1/member-modules/members/:id',{projects:false,calculator:false,finance:false,subscriptions:false},{id:off.user.id});
     for(const a of [disabled,revoked])await call(owner,'PATCH /api/v1/member-modules/members/:id/status',{active:false},{id:a.user.id});
     await call(owner,'PATCH /api/v1/member-modules/members/:id/status',{active:true},{id:revoked.user.id});
-    const serviceKinds=new Set(['automation','codex','github','evolution']);
+    const serviceKinds=new Set(['automation']);
     for(const row of routes){
       if(row.kind==='public'){await call(anonymous,row.endpoint);continue;}
       if(['invite','reset'].includes(row.kind))continue;
       if(serviceKinds.has(row.kind)){
-        for(const headers of [{},{Authorization:'Bearer invalid','X-Hub-Signature-256':'sha256='+'0'.repeat(64),'X-Evolution-Secret':'invalid'}])await call(anonymous,row.endpoint,{}, {},401,'credencial ausente/inválida','negative',headers);
+        for(const headers of [{},{Authorization:'Bearer invalid'}])await call(anonymous,row.endpoint,{}, {},401,'credencial ausente/inválida','negative',headers);
         continue;
       }
       for(const a of [anonymous,disabled,revoked])await call(a,row.endpoint,{}, {},401,'sessão sem acesso','negative');
@@ -82,17 +81,14 @@ async function main(){
     await call(A,'POST /api/v1/personal/finance/plans',{month:'2020-01-01',income:1000,budget:500,savings_goal:150,saved:100});
     const sub=await call(A,'POST /api/v1/personal/subscriptions',{name:h.tag,amount:15,frequency:'monthly',scope:'personal',due_on:'2020-02-03'},{},201);
     await call(A,'PATCH /api/v1/personal/subscriptions/:id',{amount:20},{id:sub.id});await call(A,'POST /api/v1/personal/subscriptions/:id/payments',{due_on:'2020-02-03',paid_on:'2020-02-01'},{id:sub.id},201);
-    const watch=await call(A,'POST /api/v1/personal/prices',{name:h.tag,product_url:'https://store.example.invalid/item'},{},201);await call(A,'PATCH /api/v1/personal/prices/:id',{active:false},{id:watch.id});
     for(const a of [B,owner]){
       assert.equal((await call(a,'GET /api/v1/personal/finance')).cycles.some(c=>c.id===cycle.id),false);
       assert.equal((await call(a,'GET /api/v1/personal/subscriptions')).subscriptions.some(s=>s.id===sub.id),false);
-      assert.equal((await call(a,'GET /api/v1/personal/prices')).watches.some(w=>w.id===watch.id),false);
       await call(a,'POST /api/v1/personal/finance/entries',entry,{},404,'ciclo pertence a outro titular','negative');
       await call(a,'PATCH /api/v1/personal/subscriptions/:id',{amount:999},{id:sub.id},404,'ID de assinatura alheia','negative');
       await call(a,'POST /api/v1/personal/subscriptions/:id/payments',{due_on:'2020-03-03',paid_on:'2020-02-01'},{id:sub.id},404,'ID de assinatura alheia','negative');
-      await call(a,'PATCH /api/v1/personal/prices/:id',{active:true},{id:watch.id},404,'ID de monitor alheio','negative');
     }
-    scenarios.push({name:'isolamento horizontal projetos/modelos/finanças/assinaturas/preços com B autorizado e proprietário',status:'PASS'});
+    scenarios.push({name:'isolamento horizontal projetos/modelos/finanças/assinaturas com B autorizado e proprietário',status:'PASS'});
     const context={h,owner,A,B,off,disabled,revoked,anonymous,actor,call,signIn,signOut,project,privateProject,model,checks,scenarios};
     await require('./hml-positive-cases.cjs')(context);
     await require('./hml-isolation-cases.cjs')(context);

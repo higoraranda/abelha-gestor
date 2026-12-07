@@ -1,5 +1,9 @@
 # Abelha | Roadmap multiusuário: entrega e gates
 
+## Prompt 10.2.2 — simplificação da Beta Privada
+
+Consolidação de CRM e Personal com os módulos do [escopo vigente](briefing-aprovado.md). As descontinuações se aplicam também ao Owner e preservam a persistência histórica. A publicação é exclusiva de HML. O aceite verifica navegação, escopo dos módulos, autorização, rotas descontinuadas, PWA e automações. A atualização do worker usa o mesmo alias protegido entre os dois builds. O proprietário mantém o aceite da instalação nativa e a decisão de publicação produtiva.
+
 ## Prompt 10.1 — Beta Privada, 06/12/2026
 
 **NO-GO para o Prompt 10.2.** Checkout local com exclusão e arquivamento de propostas, conclusão diária da fatura e matriz por convite do titular. Pendente identificar o SHA, aplicar a migration 10.1 em HML autorizado e validar o Preview integrado, OTP real e PWA protegida. [Relatório e checklist](ABELHA-RELATORIO-10.1.md).

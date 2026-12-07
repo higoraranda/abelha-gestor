@@ -8,7 +8,7 @@ const base = process.env.ABELHA_TEST_PREVIEW_URL || 'http://127.0.0.1:43170'
 if (new URL(base).hostname !== '127.0.0.1') throw new Error('Use only the synthetic loopback preview.')
 const output = process.env.ABELHA_SCREENSHOT_DIR || path.resolve('test-artifacts/dark-mode')
 fs.mkdirSync(output, { recursive:true })
-const views = ['overview','clients','deliveries','pipeline','finance','agenda','inbox','reports','leads','quote-models','personal-overview','personal-projects','personal-finance','personal-subscriptions','personal-prices','personal-review','personal-settings']
+const views = ['overview','clients','deliveries','pipeline','finance','agenda','reports','leads','quote-models','personal-overview','personal-projects','personal-finance','personal-subscriptions','personal-settings']
 
 // Contrast uses alpha compositing of CSS backgrounds, matching the rendered text surface.
 // Images/gradients, disabled controls and native popup internals require visual inspection.
@@ -52,8 +52,6 @@ function inspect() {
     if(mode==='loading'&&pathname==='/api/v1/crm/tasks')await new Promise(resolve=>setTimeout(resolve,1400))
     const value=fixtures.response(pathname,url.searchParams)
     if(request.method()==='GET'&&value!==undefined)return route.fulfill({json:value})
-    if(pathname==='/api/v1/conversations/whatsapp/status')return route.fulfill({json:{status:'connected'}})
-    if(pathname==='/api/v1/conversations/visual-conversation/read')return route.fulfill({json:{ok:true}})
     // CRM writes are deliberately refused; Personal CRUD is verified by verify-personal.cjs.
     if(!['GET','HEAD'].includes(request.method())&&!pathname.startsWith('/api/v1/personal/')&&!pathname.startsWith('/api/v1/prospecting/'))return route.fulfill({status:503,json:{error:'Gravações comerciais desativadas nesta prévia visual.'}})
     return route.continue()
@@ -86,9 +84,6 @@ function inspect() {
       await dialog(page.getByRole('button',{name:'Extrato / imprimir'}),'statement-'+device)
       await page.getByRole('tab',{name:'Gastos',exact:true}).click();await page.getByText('Ferramenta de design',{exact:true}).waitFor();await capture('expenses-'+device)
       await dialog(page.getByRole('button',{name:'Registrar gasto',exact:true}).first(),'expense-modal-'+device)
-      await open('inbox');await page.getByRole('button',{name:new RegExp('Estúdio Aurora')}).click();await page.getByText('Olá! Podemos revisar a proposta do novo site?',{exact:true}).waitFor();await capture('messages-'+device)
-      const draft='Mensagem sintética não enviada';await page.getByLabel('Mensagem',{exact:true}).fill(draft);assert.equal(await page.getByLabel('Mensagem',{exact:true}).inputValue(),draft)
-      if(device==='mobile') {const composer=await page.locator('.message-composer').boundingBox(),header=await page.locator('.workspace-mobile-bar').boundingBox();assert.ok(composer.y>=header.y+header.height&&composer.y+composer.height<=viewport.height,'Message composer must remain inside the visible workspace')}
       await open('agenda');if(device==='mobile')assert.equal(await page.locator('.calendar-panel').evaluate(element=>element.scrollWidth<=element.clientWidth),true,'Full calendar including toolbar fits mobile');await dialog(page.getByRole('button',{name:'Novo compromisso',exact:true}),'appointment-modal-'+device)
       await open('deliveries');await dialog(page.getByRole('button',{name:'Nova tarefa',exact:true}),'task-modal-'+device)
       await open('pipeline');await dialog(page.getByRole('button',{name:'Nova oportunidade',exact:true}),'opportunity-modal-'+device)
@@ -102,15 +97,14 @@ function inspect() {
       const projects=await (await page.request.get(base+'/api/v1/personal/projects')).json()
       if(projects.length) { await open('personal-projects','&record='+projects[0].id);await page.getByRole('button',{name:'Adicionar marco'}).waitFor();await capture('project-detail-'+device) }
       await open('personal-finance');await dialog(page.getByRole('button',{name:'Novo ciclo',exact:true}),'invoice-modal-'+device)
-      await open('personal-subscriptions');await dialog(page.getByRole('button',{name:'Nova conta',exact:true}),'subscription-modal-'+device)
-      await open('personal-prices');await dialog(page.getByRole('button',{name:'Acompanhar produto',exact:true}).first(),'price-modal-'+device)
+      await open('personal-subscriptions');await dialog(page.getByRole('button',{name:'Nova assinatura',exact:true}),'subscription-modal-'+device)
       await dialog(page.getByRole('button',{name:'Abrir notificações'}),'personal-notifications-'+device)
       mode='login';await page.goto(base+'/login');await settle();await capture('login-'+device);assert.equal(await page.getByLabel('Senha',{exact:true}).getAttribute('type'),'password');mode='populated'
     }
     await page.setViewportSize({width:390,height:844})
     for(const state of ['loading','empty','error']) {mode=state;await page.goto(base+'/?view=deliveries');if(state==='loading')await page.getByText('Carregando seus dados…',{exact:true}).waitFor();else await settle();await capture('tasks-'+state)}
     mode='populated';await page.getByRole('button',{name:'Tentar novamente'}).click();await page.getByText('Revisar conteúdo e estrutura',{exact:true}).waitFor();checks.push('error retry restores populated board')
-    for(const width of [320,768]) { await page.setViewportSize({width,height:900});for(const view of views) {await open(view);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,view+' overflows at '+width)} }checks.push('17 routes reflow at 320px and 768px')
+    for(const width of [320,768]) { await page.setViewportSize({width,height:900});for(const view of views) {await open(view);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,view+' overflows at '+width)} }checks.push(views.length+' routes reflow at 320px and 768px')
     await page.setViewportSize({width:1440,height:1000});await open('finance','&record='+fixtures.client.id);await page.getByRole('button',{name:'Extrato / imprimir'}).click()
     await page.emulateMedia({media:'print'})
     await page.waitForFunction(() => {

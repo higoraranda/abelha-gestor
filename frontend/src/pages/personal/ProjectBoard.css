@@ -10,9 +10,6 @@
 .project-board-search .icon-button { min-width:44px; min-height:44px; }
 .project-roadmap-stages { display:flex; flex-wrap:wrap; list-style:none; padding:0; gap:6px; }
 .project-roadmap-stages [aria-current] { border-color:var(--accent-yellow); }
-.project-roadmap-checklist { padding-inline-start:1.2rem; }
-.project-roadmap-checklist span { font-weight:700; }
-.project-roadmap .text-link { width:fit-content; }
 .project-board-feedback { color:var(--ink-soft); margin:0; }
 .project-board-feedback:empty { height:0; }
 .project-board-feedback:not(:empty) { margin:0 0 8px; }

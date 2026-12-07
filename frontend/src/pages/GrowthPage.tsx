@@ -15,6 +15,7 @@ type Props = {
   onSearch:(profile?:string)=>void;onProposal?:(id:string)=>void;onQuote?:(id:string)=>void;canPropose:boolean
 }
 const indicators = [['reply','Respostas'],['meeting','Reuniões'],['won','Contratações'],['lost','Oportunidades perdidas']] as const
+const growthTabs = ['Plano de ação', 'Biblioteca', 'Indicadores'] as const
 type MetricsRow = { opportunity_id:string;kinds:string[];niche:string|null;service:string|null;strategy:string|null }
 type Metrics = { rows:MetricsRow[];pending:number;summary?: {
   added: number; contacted: number; active: number; pending: number; sentProposals: number; acceptedProposals: number;
@@ -74,7 +75,7 @@ function GrowthMetrics(){
 
 export default function GrowthPage(props:Props){
   const {record,onOpportunity,onPipeline,onAgenda,onClient,onSearch,onProposal,onQuote}=props
-  const [tab,setTab]=useState('Plano de ação')
+  const [tab,setTab]=useState<(typeof growthTabs)[number]>('Plano de ação')
   const library=useRemote<Library>(record||tab==='Biblioteca'?growthPath+'/templates':null)
   const detail=useRemote<Detail>(record?growthPath+'/opportunities/'+encodeURIComponent(record):null)
   return <div className="module-page growth-page">
@@ -82,8 +83,8 @@ export default function GrowthPage(props:Props){
       <div className="growth-actions"><button className="button button-secondary" onClick={()=>onAgenda()}><CalendarDays aria-hidden="true" size={17}/> Agenda</button>
         <button className="button button-primary" onClick={()=>onSearch()}><Radar aria-hidden="true" size={17}/> Buscar leads</button></div>
     </header>
-    <div className="crm-tabs growth-tabs" aria-label="Visões do Growth" role="group">
-      {['Plano de ação','Biblioteca','Indicadores'].map(value=><button key={value} aria-pressed={record?false:tab===value} onClick={()=>{setTab(value);if(record)onOpportunity()}}>{value}</button>)}
+    <div className="growth-view-tabs" aria-label="Visões do Growth" role="group">
+      {growthTabs.map(value=><button key={value} type="button" aria-pressed={!record&&tab===value} onClick={()=>{setTab(value);if(record)onOpportunity()}}>{value}</button>)}
     </div>
     {record ? detail.error||library.error ? <ErrorState message={detail.error||library.error||''} retry={()=>{detail.reload();library.reload()}}/>:
       detail.data&&library.data?<GrowthOpportunity key={`${record}:${props.initialTool ?? ''}`} detail={detail.data} library={library.data} initialLead={props.initialLead} initialProfile={props.initialProfile} initialTool={props.initialTool}

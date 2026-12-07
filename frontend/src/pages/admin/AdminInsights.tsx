@@ -4,13 +4,13 @@ import { Link } from 'react-router-dom'
 import { useRemote } from '@/hooks/useRemote'
 import { adminPageSize, adminQuery, count, dateLabel, periodLabel, type AdminAudit, type AdminOverview, type AdminPageResult } from '@/lib/platformAdmin'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
-import { Pagination, StateLabel } from './AdminControls'
+import { Pagination } from './AdminControls'
 
 export function Overview() {
   const remote = useRemote<AdminOverview>(adminQuery('overview'))
   if (remote.error) return <ErrorState message={remote.error} retry={remote.reload} />
   if (!remote.data) return <LoadingState />
-  const { users, organizations, plans, grants, features, usage, integrations } = remote.data
+  const { users, organizations, plans, grants, features, usage } = remote.data
   const metrics = [
     { label: 'Usuários cadastrados', value: users.total, detail: `${count.format(users.active)} ativos nos últimos ${users.activityWindowDays} dias`, icon: UsersRound },
     { label: 'Organizações cadastradas', value: organizations.total, detail: `${count.format(organizations.active)} ativas`, icon: Building2 },
@@ -38,11 +38,6 @@ export function Overview() {
       <section className="admin-panel" aria-labelledby="overview-availability">
         <div className="admin-panel-heading"><h2 id="overview-availability">Disponibilidade</h2><Link className="text-button" to="/admin?section=features">Gerenciar recursos</Link></div>
         <p className="admin-muted">{count.format(features.enabled)} de {count.format(features.total)} recursos habilitados.</p>
-        {integrations.length === 0 ? <p className="admin-muted">Sem indicadores de integração.</p> : <ul className="admin-integrations">
-          {integrations.map(item => <li key={item.key}><div><strong>{item.label}</strong>
-            {item.configuredOrganizations !== undefined && <small>{count.format(item.configuredOrganizations)} organizações</small>}
-          </div><StateLabel active={item.state === 'configured'}>{item.state === 'configured' ? 'Configurado' : 'Sem configuração'}</StateLabel></li>)}
-        </ul>}
       </section>
     </div>
   </div>

@@ -34,7 +34,9 @@ test('CRM puts every section and its active deliveries button in the left sideba
   assert.match(html, /<aside\b[\s\S]+<\/aside>$/)
   assert.match(html, /<nav[^>]+aria-label="Navegação principal"/)
   for (const { label } of navigation.NAVIGATION) assert.ok(html.includes(`>${label}</span>`), label)
-  assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Entregas<\/span>/)
+  assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Projetos e tarefas<\/span>/)
+  assert.match(html, />Comercial<\/p>[\s\S]*?>Pipeline<\/span>[\s\S]*?>Gestão<\/p>[\s\S]*?>Calculadora<\/span>/)
+  assert.doesNotMatch(html, />Conversas<\/span>/)
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1)
   for (const label of ['Busca global', 'Novo contato', 'Exportar dados']) {
     assert.ok(html.includes(`aria-label="${label}"`), label)
@@ -43,8 +45,8 @@ test('CRM puts every section and its active deliveries button in the left sideba
 })
 
 test('commercial proposal navigation requires the enabled capability', () => {
-  assert.doesNotMatch(render('crm', 'overview'), />Propostas<\/span>/)
-  assert.match(render('crm', 'proposals', true), /aria-current="page"[^>]*>.*?<span>Propostas<\/span>/)
+  assert.doesNotMatch(render('crm', 'overview'), />Propostas e contratos<\/span>/)
+  assert.match(render('crm', 'proposals', true), /aria-current="page"[^>]*>.*?<span>Propostas e contratos<\/span>/)
 })
 
 test('Growth navigation requires the enabled capability and stays in CRM', () => {
@@ -63,8 +65,8 @@ test('Beta workspace shows only allowed views and responds to revocation', () =>
     space:'crm',activeView:'overview',commercialEnabled:true,growthEnabled:true,viewAllowed:visible,
     pendingReminders:0,onChange:noop,onSpace:noop,
   }))
-  for(const title of ['Visão geral','Clientes','Calculadora','Propostas']) assert.ok(html.includes('>'+title+'</span>'))
-  assert.doesNotMatch(html, />Pipeline<|>Growth<|>Buscar leads<|>Relatórios<|Meu plano|Abelha Admin/)
+  for(const title of ['Visão geral','Clientes','Calculadora','Propostas e contratos']) assert.ok(html.includes('>'+title+'</span>'))
+  assert.doesNotMatch(html, />Pipeline<|>Growth<|>Busca Lead<|>Indicadores<|Meu plano|Abelha Admin/)
   features['commercial.proposals'].allowed=false
   assert.equal(visible('proposals'),false)
   assert.equal(visible('quote-models'),true)
@@ -77,12 +79,12 @@ test('the platform administration entry requires a server-authorized navigation 
 })
 
 test('plan names and platform status never grant a feature without its effective entitlement', () => {
-  assert.deepEqual(commercialPermissions(), { calculator: false, proposals: false, contracts: false, conversion: false, prompts: false })
+  assert.deepEqual(commercialPermissions(), { calculator: false, proposals: false, contracts: false, conversion: false })
   assert.deepEqual(commercialPermissions({
     platformAdmin: true,
     plan: { code: 'pro' },
     features: { [commercialFeatures.calculator]: { allowed: true }, [commercialFeatures.proposals]: { allowed: false } },
-  }), { calculator: true, proposals: false, contracts: false, conversion: false, prompts: false })
+  }), { calculator: true, proposals: false, contracts: false, conversion: false })
 })
 
 test('Personal reuses the sidebar with its own sections and the shared controls', () => {
@@ -90,7 +92,8 @@ test('Personal reuses the sidebar with its own sections and the shared controls'
   assert.match(html, /<aside\b[\s\S]+<\/aside>$/)
   for (const { label } of navigation.PERSONAL_NAVIGATION) assert.ok(html.includes(`>${label}</span>`), label)
   assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Projetos<\/span>/)
-  assert.doesNotMatch(html, />Entregas<\/span>|aria-label="Busca global"/)
+  assert.match(html, />Assinaturas<\/span>/)
+  assert.doesNotMatch(html, />Projetos e tarefas<\/span>|>Revisão semanal<\/span>|>Preços<\/span>|aria-label="Busca global"/)
   assert.match(html, /Ativar tema claro/)
   assert.match(html, /aria-label="Abrir notificações"/)
 })

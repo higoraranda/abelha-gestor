@@ -11,3 +11,9 @@ test('navigation cannot reveal an admin-disabled module; hiding an allowed view 
   assert.equal(resolveMemberWorkspace({...profile,hidden:['projects','finance']},'projetos').active,null)
   assert.equal(resolveMemberWorkspace(null,'projetos').active,null)
 })
+
+test('legacy price entitlements do not expose the discontinued module to invited members',()=>{
+  const result=resolveMemberWorkspace({projects:true,prices:true,hidden:[]},'precos')
+  assert.deepEqual(result.allowed.map(module=>module.id),['projects'])
+  assert.equal(result.active,'projects')
+})

@@ -32,6 +32,8 @@ export async function isPlatformOwner(db: Database, actor: Pick<SaasIdentity, 'o
   return Boolean(owner)
 }
 
+export const retiredSaasFeatureKeys = ['commercial.prompt_generation', 'integrations.evolution', 'integrations.delivery']
+
 const betaFeatures = new Set([
   'beta.dashboard','crm.basic','commercial.calculator','commercial.proposals','commercial.contracts',
   'commercial.project_conversion','projects.basic','tasks.basic','beta.agenda','beta.finance',
@@ -65,7 +67,7 @@ export async function resolveSaasAccess(db: Database, actor: SaasIdentity, legac
       AND (e.expires_at IS NULL OR e.expires_at>statement_timestamp())
     LEFT JOIN saas_feature_flags ff ON ff.feature_key=f.key
     LEFT JOIN saas_selective_flags sf ON sf.organization_id=o.id AND sf.feature_key=f.key
-    WHERE o.id=$1`, [actor.organizationId,actor.userId,actor.role])
+    WHERE o.id=$1 AND NOT(f.key=ANY($4::text[]))`, [actor.organizationId,actor.userId,actor.role,retiredSaasFeatureKeys])
   const first = rows[0]
   const platformAdmin = Boolean(first?.account_active && first.platform_owner && first.account_role === 'owner')
   const betaTester = Boolean(first?.beta_tester && first.account_role === 'member')
