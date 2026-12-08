@@ -1,5 +1,9 @@
 # Abelha | Roadmap multiusuário: entrega e gates
 
+## Abelha 2.0.3 — Personal, Admin e acabamento
+
+A etapa adapta Personal, Admin e autenticação ao sistema visual do CRM e recompõe os fluxos pessoais com as fontes existentes. O próximo gate é 2.0.4, com QA integrado e homologação em HTTPS quando autorizada. [Escopo, evidências e limites](ABELHA-2.0.3-PRODUTO.md).
+
 ## Abelha 2.0.2 — experiência comercial
 
 Financeiro, Growth, Busca Lead, Projetos, Visão geral e Configurações foram trabalhados na worktree da 2.0. A evolução usa as APIs comerciais existentes e um diretório de projetos contratados por organização e titular. [Relatório, fórmulas e gates da 2.0.2](ABELHA-2.0.2-CRM.md).

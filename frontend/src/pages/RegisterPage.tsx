@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, MailCheck, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Check, CircleAlert, LoaderCircle, MailCheck, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/api'
 import { login, logout } from '@/lib/auth'
 import { useAuthStore } from '@/store/auth'
 import { personalAccess } from '@/lib/personalAccess'
 import AuthLayout from './AuthLayout'
+import PasswordField from './PasswordField'
 import './RegisterPage.css'
 
 type Challenge={challengeId:string;retryAfterSeconds:number}
@@ -79,19 +80,19 @@ export default function RegisterPage() {
   const title=created?'E-mail confirmado':challenge?'Confirme seu e-mail':'Crie sua conta'
   return <AuthLayout>
       <form className="login-form signup-card" onSubmit={submit} aria-busy={!!busy}>
-        <span className={'login-lock'+(created?' signup-badge--success':'')} aria-hidden="true">{created?<Check size={19} strokeWidth={1.8}/>:challenge?<ShieldCheck size={19} strokeWidth={1.8}/>:<MailCheck size={19} strokeWidth={1.8}/>}</span>
+        <span className={'login-lock'+(created?' login-lock--success':'')} aria-hidden="true">{created?<Check size={19} strokeWidth={1.8}/>:challenge?<ShieldCheck size={19} strokeWidth={1.8}/>:<MailCheck size={19} strokeWidth={1.8}/>}</span>
         <div>
-          <p className="eyebrow">{challenge?'Etapa 2 de 2 · Verificação':'Etapa 1 de 2 · Acesso por convite'}</p>
-          <h2 tabIndex={-1} ref={successHeading}>{title}</h2>
+          {ready && !created && <p className="eyebrow">{challenge?'Etapa 2 de 2 · Verificação':'Etapa 1 de 2 · Convite'}</p>}
+          <h1 tabIndex={-1} ref={successHeading}>{title}</h1>
           <p className="login-helper">{created?'Sua conta está pronta para usar.':challenge?<>Digite o código de 6 dígitos enviado para <strong>{details.email}</strong>. Ele vale por até 10 minutos.</>:'Use o e-mail para o qual seu convite foi gerado.'}</p>
         </div>
-        {!ready?<p className="login-error" role="alert">{personalAccess?'O cadastro exige o modo local com login habilitado.':'Abra o link completo do convite para se cadastrar.'}</p>:!challenge?
+        {!ready?<p className="login-error" role="alert"><CircleAlert size={17} aria-hidden="true" />{personalAccess?'O cadastro exige o modo local com login habilitado.':'Abra o link completo do convite para se cadastrar.'}</p>:!challenge?
           <fieldset disabled={!!busy} className="register-fields">
             <label className="login-field"><span>Nome</span><input name="name" autoComplete="name" required maxLength={100} value={details.name} onChange={e=>setDetails({...details,name:e.target.value})}/></label>
             <label className="login-field"><span>E-mail do convite</span><input name="email" type="email" autoComplete="email" required maxLength={255} value={details.email} onChange={e=>setDetails({...details,email:e.target.value})}/></label>
-            <label className="login-field"><span>Senha</span><input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} aria-describedby="register-password" required value={details.password} onChange={e=>setDetails({...details,password:e.target.value})}/></label>
-            <small id="register-password">Use pelo menos 12 caracteres.</small>
-            <button className="button button-primary login-submit" type="submit">{busy?'Solicitando…':'Enviar código'}<ArrowRight size={17} aria-hidden="true"/></button>
+            <PasswordField label="Senha" name="password" autoComplete="new-password" minLength={12} maxLength={72} aria-describedby="register-password" required value={details.password} onChange={e=>setDetails({...details,password:e.target.value})}/>
+            <p className="login-field-hint" id="register-password">Use pelo menos 12 caracteres.</p>
+            <button className="button button-primary login-submit" type="submit" aria-busy={busy === 'sending'}>{busy ? <><LoaderCircle className="login-spinner" size={17} aria-hidden="true" /> Solicitando…</> : <>Enviar código <ArrowRight size={17} aria-hidden="true" /></>}</button>
           </fieldset>:
           <div className="register-fields">
             <label className={'signup-otp'+(created?' signup-otp--success':'')+(error&&!created?' signup-otp--error':'')}>
@@ -103,17 +104,17 @@ export default function RegisterPage() {
                   onPaste={event=>{if(!created&&!busy){event.preventDefault();setCode(cleanCode(event.clipboardData.getData('text')))}}}/>
               </span>
             </label>
-            {created?<button type="button" onClick={enter} className="button button-primary login-submit" disabled={!!busy}>{busy?'Entrando…':'Entrar no Abelha'}<ArrowRight size={17} aria-hidden="true"/></button>:
-              <><button type="submit" disabled={code.length!==6||!!busy} className="button button-primary login-submit">{busy==='confirming'?'Confirmando…':'Confirmar e criar conta'}<ArrowRight size={17} aria-hidden="true"/></button>
+            {created?<button type="button" onClick={enter} className="button button-primary login-submit" disabled={!!busy} aria-busy={busy === 'entering'}>{busy ? <><LoaderCircle className="login-spinner" size={17} aria-hidden="true" /> Entrando…</> : <>Entrar no Abelha <ArrowRight size={17} aria-hidden="true" /></>}</button>:
+              <><button type="submit" disabled={code.length!==6||!!busy} className="button button-primary login-submit" aria-busy={busy === 'confirming'}>{busy === 'confirming' ? <><LoaderCircle className="login-spinner" size={17} aria-hidden="true" /> Confirmando…</> : <>Confirmar e criar conta <ArrowRight size={17} aria-hidden="true" /></>}</button>
               <div className="signup-links">
-                <button type="button" className="text-button" disabled={seconds>0||!!busy} onClick={sendCode}>{seconds>0?'Reenviar em '+seconds+' s':'Reenviar código'}</button>
+                <button type="button" className="text-button" disabled={seconds>0||!!busy} onClick={sendCode}>{busy === 'sending' ? 'Reenviando…' : seconds > 0 ? 'Reenviar em ' + seconds + ' s' : 'Reenviar código'}</button>
                 <button type="button" className="text-button" disabled={!!busy} onClick={()=>{setChallenge(null);setCode('');setError('');setNotice('')}}>Corrigir e-mail</button>
               </div></>}
           </div>}
-        {notice&&<p className="signup-notice" role="status">{notice}</p>}
-        {created&&<p className="signup-notice signup-notice--success" role="status">Código validado. Conta criada com sucesso.</p>}
-        {error&&<p id="signup-error" className="login-error" role="alert">{error}</p>}
-        <Link className="text-button" to="/login">{created?'Ir para o login':'Já tenho conta'}</Link>
+        {notice&&<p className="signup-notice" role="status"><MailCheck size={17} aria-hidden="true" />{notice}</p>}
+        {created&&<p className="signup-notice signup-notice--success" role="status"><Check size={17} aria-hidden="true" />Código validado. Conta criada com sucesso.</p>}
+        {error&&<p id="signup-error" className="login-error" role="alert"><CircleAlert size={17} aria-hidden="true" />{error}</p>}
+        <Link className="text-button login-text-link" to="/login">{created?'Ir para o login':'Já tenho conta'}</Link>
       </form>
   </AuthLayout>
 }

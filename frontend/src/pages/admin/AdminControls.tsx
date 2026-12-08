@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { adminPath, count, type AdminPageResult } from '@/lib/platformAdmin'
 import Modal from '@/components/ui/Modal'
@@ -38,6 +38,7 @@ export function SearchField({ label, value, onChange, onCommit }: { label: strin
 
   return <form className="admin-search" role="search" onSubmit={submit}>
     <label className="login-field" htmlFor={id}><span>{label}</span>
+      <Search className="admin-search-icon" size={16} aria-hidden="true"/>
       <input ref={input} id={id} type="search" maxLength={100} value={value}
         onCompositionStart={() => { composition.current = true; window.clearTimeout(timer.current) }}
         onCompositionEnd={event => { composition.current = false; change(event.currentTarget.value) }}

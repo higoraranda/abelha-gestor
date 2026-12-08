@@ -1,4 +1,4 @@
-import { Building2, Gauge, KeyRound, UsersRound } from 'lucide-react'
+import { Building2, ChevronRight, Gauge, KeyRound, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useRemote } from '@/hooks/useRemote'
@@ -20,8 +20,7 @@ export function Overview() {
   return <div className="admin-content">
     <div className="admin-metrics" aria-label="Indicadores da plataforma">
       {metrics.map(({ label, value, detail, icon: Icon }, index) => <article className={`admin-metric${index === 2 ? ' admin-metric-accent' : ''}`} key={label}>
-        <span className="admin-metric-icon"><Icon size={19} aria-hidden="true" /></span>
-        <h2>{label}</h2>
+        <div className="admin-metric-head"><h2>{label}</h2><span className="admin-metric-icon"><Icon size={17} aria-hidden="true" /></span></div>
         <strong>{count.format(value)}</strong>
         <p>{detail}</p>
       </article>)}
@@ -37,7 +36,10 @@ export function Overview() {
       </section>
       <section className="admin-panel" aria-labelledby="overview-availability">
         <div className="admin-panel-heading"><h2 id="overview-availability">Disponibilidade</h2><Link className="text-button" to="/admin?section=features">Gerenciar recursos</Link></div>
-        <p className="admin-muted">{count.format(features.enabled)} de {count.format(features.total)} recursos habilitados.</p>
+        <div className="admin-availability">
+          <strong>{count.format(features.enabled)} <span>de {count.format(features.total)}</span></strong>
+          <p className="admin-muted">Recursos habilitados</p>
+        </div>
       </section>
     </div>
   </div>
@@ -76,9 +78,12 @@ export function AuditEntries({ items }: { items: AdminAudit[] }) {
   return items.length ? <ol className="admin-history">
     {items.map(item => <li key={item.id}>
       <details>
-        <summary><span><strong>{actionNames[item.action] ?? item.action}</strong><small>{item.target}</small></span><time dateTime={item.createdAt}>{dateLabel(item.createdAt)}</time></summary>
+        <summary><ChevronRight size={17} className="admin-audit-chevron" aria-hidden="true"/>
+          <span><strong>{actionNames[item.action] ?? item.action}</strong><small>{item.target}</small></span>
+          <time dateTime={item.createdAt}>{dateLabel(item.createdAt)}</time>
+        </summary>
         <div className="admin-audit-detail">
-          <p>{item.reason}</p>
+          <div className="admin-audit-reason"><h3>Motivo da alteração</h3><p>{item.reason}</p></div>
           <div className="admin-audit-comparison">
             <section><h3>Antes</h3><AuditValue value={item.before} /></section>
             <section><h3>Depois</h3><AuditValue value={item.after} /></section>
@@ -97,7 +102,8 @@ export function AuditEntries({ items }: { items: AdminAudit[] }) {
 export function AuditLog({ organizationId }: { organizationId?: string }) {
   const [page, setPage] = useState(1)
   const remote = useRemote<AdminPageResult<AdminAudit>>(adminQuery('audit', { page, pageSize: adminPageSize, organizationId: organizationId ?? '' }))
-  return <section className="admin-panel" aria-label="Histórico de auditoria">
+  return <section className="admin-panel" aria-labelledby="admin-audit-log">
+    <div className="admin-panel-heading"><h2 id="admin-audit-log">Histórico de auditoria</h2></div>
     {remote.error ? <ErrorState message={remote.error} retry={remote.reload} /> : !remote.data ? <LoadingState /> : <>
       <AuditEntries items={remote.data.items} />
       {!!remote.data.total && <Pagination data={remote.data} onPage={setPage} loading={remote.loading} />}

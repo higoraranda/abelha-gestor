@@ -12,6 +12,8 @@ import { useSaasAccess } from '@/hooks/useSaasAccess'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import ThemeToggle from '@/components/ui/ThemeToggle'
 import AccountPlan from '@/components/commercial/AccountPlan'
+import '../WorkspaceSettingsPage.css'
+import './PersonalWorkspace.css'
 
 const PersonalFinance = lazy(() => import('./PersonalFinance'))
 const PersonalSubscriptions = lazy(() => import('./PersonalSubscriptions'))
@@ -38,6 +40,7 @@ export default function MemberHome() {
   const {allowed:authorized,visible,active}=resolveMemberWorkspace(allowed,requested)
   const projects=useRemote<Project[]>(active==='projects'?path:null)
   const [error,setError]=useState('')
+  const [accountError, setAccountError] = useState('')
   const [busy,setBusy]=useState(false)
   const [savingPrefs,setSavingPrefs]=useState(false)
   const [preferenceError,setPreferenceError]=useState('')
@@ -64,35 +67,60 @@ export default function MemberHome() {
   }
   async function signOut() {
     try {await logout();clearAuth();navigate('/login',{replace:true})}
-    catch {setError('Não foi possível sair. Verifique sua conexão e tente novamente.')}
+    catch {setAccountError('Não foi possível sair. Verifique sua conexão e tente novamente.')}
   }
-  return <main className="member-shell">
-    <header className="personal-row">
+  return <main className="member-shell personal-v203 personal-member">
+    <header className="personal-row personal-member-header">
       <div className="login-brand"><img className="brand-mark" src="/bee-mark.png" alt=""/><strong>abelha</strong></div>
-      <div className="workspace-account"><ThemeToggle /><button className="button button-secondary" onClick={signOut}><LogOut size={17} aria-hidden="true" /> Sair</button></div>
+      <div className="workspace-account">
+        <ThemeToggle/>
+        <button type="button" className="button button-secondary" onClick={signOut}><LogOut size={17} aria-hidden="true"/> Sair</button>
+      </div>
     </header>
-    <div className="page-heading"><div><p className="eyebrow">Meu espaço · Acesso por convite</p><h1>{user?.name?'Olá, '+user.name.split(' ')[0]+'.':'Seu espaço pessoal'}</h1><p className="page-subtitle">Aqui ficam os módulos disponíveis para a sua conta.</p></div></div>
-    {access?.plan && <button type="button" className="button button-secondary" onClick={()=>setShowPlan(true)}>Meu plano</button>}
-    {showPlan&&access?.plan&&<AccountPlan access={access} onClose={()=>setShowPlan(false)}/>}
-    {!!visible.length&&<nav className="quote-actions" aria-label="Módulos disponíveis">{visible.map(module=><button key={module.id} className="button button-secondary" aria-current={active===module.id?'page':undefined} onClick={()=>setParams({member:module.slug})}>{module.navigation}</button>)}</nav>}
-    {!!authorized.length&&<details className="quote-transfer"><summary>Personalizar meu espaço</summary>
-      <p>Escolha quais módulos liberados aparecem aqui. Isso não muda sua autorização.</p>
-      <fieldset className="quote-approval quote-module-flags" disabled={savingPrefs||modules.loading}><legend>Exibir no meu espaço</legend>
-        {authorized.map(module=><label key={module.id}><input type="checkbox" checked={!allowed?.hidden?.includes(module.id)} onChange={event=>void toggleVisibility(module.id,event.target.checked)}/> {module.label}</label>)}
-      </fieldset>{preferenceError&&<p className="form-error" role="alert">{preferenceError}</p>}
+    <div className="page-heading">
+      <div><h1>Seu espaço pessoal</h1>{user?.name && <p className="page-subtitle">Olá, {user.name.split(' ')[0]}.</p>}</div>
+      {access?.plan && <button type="button" className="button button-secondary" onClick={() => setShowPlan(true)}>Meu plano</button>}
+    </div>
+    {accountError && <p className="form-error" role="alert">{accountError}</p>}
+    {showPlan && access?.plan && <AccountPlan access={access} onClose={() => setShowPlan(false)}/>}
+    {!!visible.length && <nav className="settings-v202-tabs personal-member-navigation" aria-label="Módulos disponíveis">
+      {visible.map(module => <button key={module.id} type="button" className="button button-secondary"
+        aria-current={active === module.id ? 'page' : undefined} onClick={() => setParams({ member: module.slug })}>{module.navigation}</button>)}
+    </nav>}
+    {!!authorized.length && <details className="crm-panel personal-section personal-member-preferences">
+      <summary>Personalizar meu espaço</summary>
+      <fieldset className="quote-approval quote-module-flags" disabled={savingPrefs || modules.loading}>
+        <legend>Exibir no meu espaço</legend>
+        {authorized.map(module => <label key={module.id} className="personal-checkbox">
+          <input type="checkbox" checked={!allowed?.hidden?.includes(module.id)} onChange={event => void toggleVisibility(module.id, event.target.checked)}/>
+          {module.label}
+        </label>)}
+      </fieldset>
+      {preferenceError && <p className="form-error" role="alert">{preferenceError}</p>}
     </details>}
-    <AreaContent key={active}>{modules.error?<ErrorState message={modules.error} retry={reload}/>:!allowed?<LoadingState/>:active==='calculator'?<QuoteModelsPage/>:active==='finance'?<PersonalFinance/>:active==='subscriptions'?<PersonalSubscriptions/>:active==='projects'?<section className="module-page">
-      <section className="crm-panel personal-section"><h2>Novo projeto</h2>
-        <form className="register-fields" onSubmit={create}>
-          <label className="login-field"><span>Nome do projeto</span><input name="name" maxLength={160} required /></label>
-          <label className="login-field"><span>Próximo passo (opcional)</span><input name="next_step" maxLength={500} /></label>
-          <button className="button button-primary" disabled={busy}>{busy?'Salvando…':'Criar projeto'}</button>
-        </form>
-        {error&&<p className="login-error" role="alert">{error}</p>}
-      </section>
-      <section className="crm-panel personal-section"><h2>Meus projetos</h2>
-        {projects.loading&&!projects.data?<LoadingState/>:projects.error?<ErrorState message={projects.error} retry={projects.reload}/>:!projects.data?.length?<EmptyState title="Nenhum projeto ainda" text="Crie seu primeiro projeto para acompanhar a próxima etapa."/>:projects.data.map(project=><article className="personal-update" key={project.id}><h3>{project.name}</h3><p>{project.next_step||'Próximo passo ainda não definido.'}</p></article>)}
-      </section>
-    </section>:<EmptyState title={authorized.length?'Todos os módulos liberados estão ocultos':'Nenhum módulo disponível'} text={authorized.length?'Escolha o que exibir em Personalizar meu espaço.':'O proprietário ainda não liberou módulos para esta conta.'}/>}</AreaContent>
+    <AreaContent key={active}>{modules.error ? <ErrorState message={modules.error} retry={reload}/> : !allowed ? <LoadingState/> :
+      active === 'calculator' ? <QuoteModelsPage/> : active === 'finance' ? <PersonalFinance/> : active === 'subscriptions' ? <PersonalSubscriptions/> :
+      active === 'projects' ? <div className="personal-grid">
+        <section className="crm-panel personal-section" aria-labelledby="member-project-new">
+          <h2 id="member-project-new">Novo projeto</h2>
+          <form className="crm-form" onSubmit={create}>
+            <label>Nome do projeto<input name="name" maxLength={160} required/></label>
+            <label>Próximo passo (opcional)<input name="next_step" maxLength={500}/></label>
+            <button className="button button-primary" disabled={busy}>{busy ? 'Salvando…' : 'Criar projeto'}</button>
+          </form>
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </section>
+        <section className="crm-panel personal-section" aria-labelledby="member-projects">
+          <h2 id="member-projects">Meus projetos</h2>
+          {projects.loading && !projects.data ? <LoadingState/> : projects.error ? <ErrorState message={projects.error} retry={projects.reload}/> :
+            projects.data?.length ? <div>{projects.data.map(project => <article className="personal-update" key={project.id}>
+              <h3>{project.name}</h3>{project.next_step && <p>{project.next_step}</p>}
+            </article>)}</div> : <EmptyState title="Nenhum projeto ainda" text="Crie seu primeiro projeto para acompanhar a próxima etapa."/>}
+        </section>
+      </div> : <section className="crm-panel">
+        <EmptyState title={authorized.length ? 'Todos os módulos liberados estão ocultos' : 'Nenhum módulo disponível'}
+          text={authorized.length ? 'Escolha o que exibir em Personalizar meu espaço.' : 'O proprietário ainda não liberou módulos para esta conta.'}/>
+      </section>}
+    </AreaContent>
   </main>
 }

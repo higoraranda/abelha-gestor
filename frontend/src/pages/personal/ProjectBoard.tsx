@@ -54,7 +54,7 @@ export default function ProjectBoard({ projects, onOpen }: {
     if (project && destination) void move(project, destination)
   }
 
-  return <section className="project-board" aria-labelledby="project-board-title">
+  return <section className="crm-panel personal-section project-board" aria-labelledby="project-board-title">
     <div className="project-board-heading">
       <div><h2 id="project-board-title">Quadro de projetos</h2><p className="page-subtitle">Arraste um cartão ou use «Mover para» para mudar a etapa. Conclua os marcos pendentes antes de finalizar.</p></div>
       <span className="status-pill">{shown.length} {shown.length === 1 ? 'projeto' : 'projetos'}</span>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, KeyRound } from 'lucide-react'
+import { ArrowLeft, Check, CircleAlert, KeyRound, LoaderCircle, MailCheck } from 'lucide-react'
 import { API_BASE_URL } from '@/lib/apiBase'
 import { useAuthStore } from '@/store/auth'
 import AuthLayout from './AuthLayout'
@@ -91,13 +91,13 @@ function ResetPasswordForm({ hash }: { hash: string }) {
     } finally { setBusy(false) }
   }
 
-  const Icon = outcome === 'changed' ? Check : KeyRound
+  const Icon = outcome === 'changed' ? Check : outcome === 'requested' ? MailCheck : KeyRound
+  const badgeClass = outcome === 'changed' ? 'login-lock--success' : outcome === 'requested' ? 'login-lock--info' : ''
   return <AuthLayout>
     <form className="login-form" onSubmit={submit} aria-busy={busy}>
-      <span className="login-lock"><Icon size={19} aria-hidden="true" /></span>
+      <span className={badgeClass ? 'login-lock ' + badgeClass : 'login-lock'}><Icon size={19} aria-hidden="true" /></span>
       <div>
-        <p className="eyebrow">Acesso à conta</p>
-        <h2 ref={outcomesHeading} tabIndex={-1}>{outcome === 'changed' ? 'Senha redefinida' : outcome === 'requested' ? 'Confira seu e-mail' : token ? 'Crie uma nova senha' : 'Esqueceu sua senha?'}</h2>
+        <h1 ref={outcomesHeading} tabIndex={-1}>{outcome === 'changed' ? 'Senha redefinida' : outcome === 'requested' ? 'Confira seu e-mail' : token ? 'Crie uma nova senha' : 'Esqueceu sua senha?'}</h1>
         <p className="login-helper">{outcome === 'changed'
           ? 'As sessões anteriores foram encerradas. Entre com a nova senha.'
           : outcome === 'requested'
@@ -106,18 +106,21 @@ function ResetPasswordForm({ hash }: { hash: string }) {
       </div>
       {!outcome && (token ? <>
         <PasswordField label="Nova senha" name="new-password" autoComplete="new-password" aria-describedby="reset-password-hint" required minLength={12} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} />
-        <p className="login-helper" id="reset-password-hint">Pelo menos 12 caracteres. Letras com acento e emojis usam mais de um byte.</p>
+        <p className="login-field-hint" id="reset-password-hint">Pelo menos 12 caracteres. Letras com acento e emojis usam mais de um byte.</p>
         <PasswordField label="Confirme a nova senha" name="confirm-password" autoComplete="new-password" required minLength={12} maxLength={72} value={confirmation} onChange={e => setConfirmation(e.target.value)} />
       </> : <label className="login-field">
         <span>E-mail</span>
         <input name="email" type="email" autoComplete="email" maxLength={255} required value={email} onChange={e => setEmail(e.target.value)} />
       </label>)}
-      {error && <p className="login-error" role="alert">{error}</p>}
-      {!outcome && <button type="submit" className="button button-primary login-submit" disabled={busy}>
-        {busy ? 'Aguarde...' : token ? 'Salvar nova senha' : 'Enviar link de redefinição'}
+      {error && <p className="login-error" role="alert"><CircleAlert size={17} aria-hidden="true" />{error}</p>}
+      {!outcome && <button type="submit" className="button button-primary login-submit" disabled={busy} aria-busy={busy}>
+        {busy && <LoaderCircle className="login-spinner" size={17} aria-hidden="true" />}
+        {busy ? token ? 'Salvando...' : 'Enviando...' : token ? 'Salvar nova senha' : 'Enviar link de redefinição'}
       </button>}
-      {(token || outcome === 'requested') && outcome !== 'changed' && <a href="/redefinir-senha" className="login-text-link">Solicitar outro link</a>}
-      <Link className="login-text-link" to="/login"><ArrowLeft size={16} aria-hidden="true" /> Voltar ao login</Link>
+      <div className="login-actions">
+        <Link className="login-text-link" to="/login"><ArrowLeft size={16} aria-hidden="true" /> Voltar ao login</Link>
+        {(token || outcome === 'requested') && outcome !== 'changed' && <a href="/redefinir-senha" className="login-text-link">Solicitar outro link</a>}
+      </div>
     </form>
   </AuthLayout>
 }

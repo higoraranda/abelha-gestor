@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Circle, Plus, CheckCircle2, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Circle, Plus, CheckCircle2, Trash2, TriangleAlert } from 'lucide-react'
 import { useRemote } from '@/hooks/useRemote'
 import { api } from '@/lib/api'
 import { civilDate } from '@/types/crm'
@@ -9,17 +9,42 @@ import Modal from '@/components/ui/Modal'
 import {deleteConfirmedProject,hasProjectDeletionConfirmation} from '@/lib/projectDeletion'
 
 import ProjectBoard from './ProjectBoard'
+import '../DashboardPage.css'
+import './PersonalWorkspace.css'
 import ProjectRoadmap from './ProjectRoadmap'
 import { projectStageLabels as STATUSES, projectStageLabel } from '@/lib/personalProjectStatus'
 export default function PersonalProjects({focusId,onOpen,beta=false}:{focusId?:string;onOpen:(id?:string)=>void;beta?:boolean}) {
   const projects=useRemote<PersonalProject[]>(focusId?null:'/api/v1/personal/projects')
   const [creating,setCreating]=useState(false)
   if(focusId)return <ProjectDetail showStages={!beta} id={focusId} onBack={()=>onOpen()}/>
-  return <div className="module-page"><header className="page-heading"><div><p className="eyebrow">ABELHA PERSONAL / PROJETOS</p><h1>Projetos</h1><p className="page-subtitle">Acompanhe o andamento, os marcos e a próxima ação.</p></div><button className="button button-primary" onClick={()=>setCreating(true)}><Plus size={17}/> Novo projeto</button></header>
-    {projects.loading&&!projects.data?<LoadingState/>:projects.error?<ErrorState message={projects.error} retry={projects.reload}/>:!projects.data?.length?<section className="crm-panel"><EmptyState title="Um lugar para seus projetos" text="Cadastre um projeto para organizar as próximas ações."><button className="button button-primary" onClick={()=>setCreating(true)}>Cadastrar projeto</button></EmptyState></section>:beta?<ul className="crm-panel personal-section">{projects.data.map(project=><li key={project.id}><button className="text-button" onClick={()=>onOpen(project.id)}>{project.name}</button><p>{project.next_step}</p></li>)}</ul>:<ProjectBoard projects={projects.data} onOpen={onOpen}/>}
-    {creating&&<NewProject onClose={()=>setCreating(false)} onSaved={id=>{setCreating(false);onOpen(id)}}/>}
+  return <div className="module-page overview-v202 personal-v203">
+    <header className="page-heading">
+      <h1>Projetos</h1>
+      <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true"/> Novo projeto</button>
+    </header>
+    {projects.loading && !projects.data ? <LoadingState/> : projects.error ? <ErrorState message={projects.error} retry={projects.reload}/> :
+      !projects.data?.length ? <section className="crm-panel">
+        <EmptyState title="Um lugar para seus projetos" text="Cadastre um projeto para organizar as próximas ações.">
+          <button className="button button-primary" onClick={() => setCreating(true)}>Cadastrar projeto</button>
+        </EmptyState>
+      </section> : beta ? <section className="crm-panel personal-section" aria-labelledby="personal-project-directory">
+        <div className="personal-row"><h2 id="personal-project-directory">Seus projetos</h2><span className="status-pill">{projects.data.length} {projects.data.length === 1 ? 'projeto' : 'projetos'}</span></div>
+        <ul className="personal-project-list">{projects.data.map(project => <li key={project.id}>
+          <button type="button" className="overview-queue-item" aria-label={project.name} onClick={() => onOpen(project.id)}>
+            <span className="personal-project-title">
+              <strong>{project.name}</strong>
+              {project.next_step && <small className="personal-project-description">{project.next_step}</small>}
+              {project.current_milestone && <small>Marco pendente · {project.current_milestone}</small>}
+            </span>
+            <span className="status-pill personal-project-status">{projectStageLabel(project.status)}</span>
+            <ChevronRight size={16} aria-hidden="true"/>
+          </button>
+        </li>)}</ul>
+      </section> : <ProjectBoard projects={projects.data} onOpen={onOpen}/>}
+    {creating && <NewProject onClose={() => setCreating(false)} onSaved={id => { setCreating(false); onOpen(id) }}/>}
   </div>
 }
+
 function NewProject({onClose,onSaved}:{onClose:()=>void;onSaved:(id:string)=>void}) {
   const [form,setForm]=useState({name:'',description:'',next_step:''});const [busy,setBusy]=useState(false);const [error,setError]=useState('')
   async function save(event:React.FormEvent){event.preventDefault();if(busy)return;setBusy(true);setError('');try{const result=await api.post<PersonalProject>('/api/v1/personal/projects',form);onSaved(result.id)}catch(error){setError(error instanceof Error?error.message:'Não foi possível salvar.')}finally{setBusy(false)}}
@@ -35,10 +60,44 @@ function ProjectDetail({id,onBack,showStages}:{id:string;onBack:()=>void;showSta
   if(!remote.data)return null
   const {project,milestones}=remote.data
   const updates=remote.data.updates.filter(update=>update.kind==='decision'||update.kind==='milestone')
-  return <div className="module-page"><button className="button button-secondary" onClick={onBack}><ArrowLeft size={16}/> Todos os projetos</button><header className="page-heading personal-detail-heading"><div><p className="eyebrow">CENTRAL DE PROJETOS</p><h1>{project.name}</h1><p className="page-subtitle">{project.description}</p></div><span className="status-pill">{projectStageLabel(project.status)}</span></header>
-    {showStages&&<ProjectRoadmap project={project}/>}
-    <div className="personal-grid"><section className="crm-panel personal-section"><h2>O próximo passo</h2><ProjectState key={project.updated_at} project={project}/></section><section className="crm-panel personal-section"><div className="personal-row"><h2>Marcos do projeto</h2><button className="button button-secondary" onClick={()=>setEditor('milestone')}>Adicionar marco</button></div>{!milestones.length?<EmptyState title="Defina a primeira etapa" text="Adicione um marco para acompanhar uma etapa importante."/>:milestones.map(milestone=><article className="personal-milestone" key={milestone.id}><span>{milestone.completed_at?<CheckCircle2 size={18}/>:<Circle size={18}/>}</span><div><strong>{milestone.title}</strong><p>{milestone.acceptance}</p><small>{milestone.completed_at?'Concluído':'Pendente'}</small>{!milestone.completed_at&&<button type="button" className="button button-secondary" onClick={()=>{setReviewError('');setReviewing(milestone)}}>Concluir marco</button>}</div></article>)}</section></div>
-    <section className="crm-panel personal-section"><div className="personal-row"><div><p className="eyebrow">CONTEXTO PRESERVADO</p><h2>Linha do tempo</h2></div><button className="button button-secondary" onClick={()=>setEditor('decision')}>Registrar decisão</button></div>{!updates.length?<EmptyState title="O histórico começa aqui" text="As decisões registradas e os marcos concluídos aparecem aqui."/>:updates.map(update=><article className="personal-update" key={update.id}><small>{civilDate(update.created_at)} · {update.kind==='decision'?'Decisão':'Marco concluído'}</small><h3>{update.summary}</h3></article>)}</section>
+  const completed = milestones.filter(item => !!item.completed_at).length
+  return <div className="module-page overview-v202 personal-v203">
+    <button className="button button-secondary personal-project-back" onClick={onBack}><ArrowLeft size={16} aria-hidden="true"/> Todos os projetos</button>
+    <header className="page-heading">
+      <div><h1>{project.name}</h1>{project.description && <p className="page-subtitle">{project.description}</p>}</div>
+      <span className="status-pill">{projectStageLabel(project.status)}</span>
+    </header>
+    {showStages && <ProjectRoadmap project={project}/>}
+    <div className="personal-grid">
+      <section className="crm-panel personal-section" aria-labelledby="project-next-step">
+        <h2 id="project-next-step">O próximo passo</h2>
+        {project.blockers?.trim() && <p className="project-board-blocker"><TriangleAlert size={16} aria-hidden="true"/><span>Bloqueio atual · {project.blockers}</span></p>}
+        <ProjectState key={project.updated_at} project={project}/>
+      </section>
+      <section className="crm-panel personal-section" aria-labelledby="project-milestones">
+        <div className="personal-row"><h2 id="project-milestones">Marcos do projeto</h2><button className="button button-secondary" onClick={() => setEditor('milestone')}>Adicionar marco</button></div>
+        {milestones.length > 0 && <div className="personal-progress">
+          <progress value={completed} max={milestones.length} aria-label="Marcos concluídos"/>
+          <span>{completed}/{milestones.length}</span>
+        </div>}
+        {milestones.length ? <div>{milestones.map(milestone => <article className="personal-milestone" key={milestone.id}>
+          <span>{milestone.completed_at ? <CheckCircle2 size={18} aria-hidden="true"/> : <Circle size={18} aria-hidden="true"/>}</span>
+          <div>
+            <strong>{milestone.title}</strong><p>{milestone.acceptance}</p>
+            <small>{milestone.completed_at ? 'Concluído em ' + civilDate(milestone.completed_at) : 'Pendente'}</small>
+            {!milestone.completed_at && <button type="button" className="button button-secondary" onClick={() => { setReviewError(''); setReviewing(milestone) }}>Concluir marco</button>}
+          </div>
+        </article>)}</div> : <EmptyState title="Defina a primeira etapa" text="Adicione um marco para acompanhar uma etapa importante."/>}
+      </section>
+    </div>
+    <section className="crm-panel personal-section" aria-labelledby="project-history">
+      <div className="personal-row"><h2 id="project-history">Linha do tempo</h2><button className="button button-secondary" onClick={() => setEditor('decision')}>Registrar decisão</button></div>
+      {updates.length ? <div>{updates.map(update => <article className="personal-update" key={update.id}>
+        <small>{civilDate(update.created_at)} · {update.kind === 'decision' ? 'Decisão' : 'Marco concluído'}</small>
+        <h3>{update.summary}</h3>
+      </article>)}</div> : <EmptyState title="Nenhum registro no histórico" text="As decisões registradas e os marcos concluídos aparecem aqui."/>}
+    </section>
+
     <div className="crm-toolbar"><button className="button button-danger-ghost" onClick={()=>setDeleting(true)}><Trash2 size={16}/> Excluir projeto</button></div>
     {deleting&&<DeleteProject project={project} onClose={()=>setDeleting(false)} onDeleted={onBack}/>}
     {editor&&<ProjectEntry kind={editor} projectId={id} onClose={()=>{setEditor(null);remote.reload()}}/>}

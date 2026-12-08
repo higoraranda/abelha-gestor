@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, Building2, LayoutDashboard, Package, SlidersHorizontal, UsersRound } from 'lucide-react'
+import { Activity, ArrowLeft, Building2, LayoutDashboard, MailPlus, Package, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
@@ -44,7 +44,10 @@ function AdminWorkspace() {
   else if ((needsPlans && !plans.data) || (needsCatalog && !catalog.data)) content = <LoadingState/>
   else if (section.id === 'organizations') content = org ?
     <OrganizationDetail id={org} plans={plans.data ?? []} catalog={catalog.data ?? []} edit={edit}/> : <Organizations plans={plans.data ?? []}/>
-  else if (section.id === 'users') content = <><Users key={org ?? 'all'} organizationId={org} plans={plans.data ?? []} edit={edit}/>{!org&&<AccountInvites/>}</>
+  else if (section.id === 'users') content = <div className="admin-content">
+    <Users key={org ?? 'all'} organizationId={org} plans={plans.data ?? []} edit={edit}/>
+    {!org && <div className="admin-invites" id="admin-invites" tabIndex={-1}><AccountInvites/></div>}
+  </div>
   else if (section.id === 'plans') content = <PlanCatalog plans={plans.data ?? []} catalog={catalog.data ?? []} edit={edit}/>
   else if (section.id === 'features') content = <FeatureCatalog catalog={catalog.data ?? []} edit={edit}/>
   else if (section.id === 'audit') content = <>
@@ -66,8 +69,11 @@ function AdminWorkspace() {
       <div className="admin-rail-footer"><ThemeToggle/><Link to="/" className="admin-inline-link"><ArrowLeft size={17} aria-hidden="true"/> CRM</Link></div>
     </aside>
     <main id="admin-main" className="admin-main" tabIndex={-1}>
-      <header className="admin-heading"><h1 ref={heading} tabIndex={-1}>{section.label}</h1><p>{section.description}</p></header>
-      {notice && <p className="personal-banner" role="status">{notice}</p>}
+      <header className="admin-heading page-heading">
+        <div><h1 ref={heading} tabIndex={-1}>{section.label}</h1><p className="page-subtitle">{section.description}</p></div>
+        {section.id === 'users' && !org && <a className="button button-primary" href="#admin-invites"><MailPlus size={16} aria-hidden="true"/> Convites</a>}
+      </header>
+      {notice && <p className="admin-notice" role="status">{notice}</p>}
       {content}
     </main>
     {mutation && <MutationDialog mutation={mutation} onClose={() => setMutation(null)} onSuccess={message => { setNotice(message); setMutation(null) }}/>}

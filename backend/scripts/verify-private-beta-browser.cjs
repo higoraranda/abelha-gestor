@@ -19,12 +19,16 @@ const frontend = path.join(__dirname,'../../frontend/dist')
 const password = 'synthetic private beta browser password'
 const commercial = '/api/v1/commercial'
 const captureDirectory = process.env.ABELHA_CORE_CAPTURE_DIRECTORY
+const productDirectory = process.env.ABELHA_PRODUCT_CAPTURE_DIRECTORY
+const verifyProduct = process.env.ABELHA_VERIFY_PRODUCT === '1' || Boolean(productDirectory)
 const crmCaptureDirectory = process.env.ABELHA_CRM_CAPTURE_DIRECTORY
 const verifyCrmExperience = process.env.ABELHA_VERIFY_CRM === '1' || Boolean(crmCaptureDirectory)
 
 async function run() {
   const base = new PGlite()
   let pg, wire, sql, server, browser, port, dbPort
+  const originalFetch = globalThis.fetch
+  const mailbox = new Map()
   try {
     await base.exec('CREATE DATABASE abelha_homologacao')
     pg = new PGlite({database:'abelha_homologacao',loadDataDir:await base.dumpDataDir()})
@@ -74,6 +78,19 @@ async function run() {
     port=server.address().port
     const origin='http://127.0.0.1:'+port
     Object.assign(process.env,{AUTH_URL:origin,FRONTEND_URL:origin})
+    if (verifyProduct) {
+      Object.assign(process.env,{ABELHA_OTP_SECRET:randomUUID()+randomUUID(),
+        ABELHA_OTP_RESEND_API_KEY:'synthetic-mail-only',ABELHA_OTP_FROM:'fixture@example.invalid'})
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString())
+        if(url.origin===origin) return originalFetch(input,init)
+        assert.equal(url.href,'https://api.resend.com/emails')
+        const message = JSON.parse(init.body)
+        assert.ok(message.to.every(email=>email.endsWith('@example.invalid')))
+        mailbox.set(message.to[0],message.text)
+        return Response.json({id:'synthetic-mail-only'})
+      }
+    }
     require('../dist/auth.config').authConfig.logger={error(){},warn(){},debug(){}}
     browser = await chromium.launch({headless:true,executablePath:process.env.ABELHA_BROWSER_EXECUTABLE})
     const errors=[]
@@ -399,6 +416,9 @@ async function run() {
     await phone.getByText('Sem lembrete pendente',{exact:true}).waitFor()
     assert.equal(await phone.getByRole('button',{name:'Atualizar fatura',exact:true}).count(),0)
     assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
+    if (verifyProduct) await require('./verify-personal-admin-browser.cjs')({
+      owner:ownerPage,beta:page,guest:recipient,origin,write,day:isoDay.day,directory:productDirectory,mailbox,
+    })
     assert.deepEqual(errors,[])
     console.log('PASS Chromium: Owner Admin, Beta desktop e mobile, rotas restritas, cancelamento/exclusão/link, arquivamento assinado e fatura entre sessões.')
   } finally {

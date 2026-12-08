@@ -1,12 +1,15 @@
 import { useEffect } from 'react'
-import { ArrowRight, ArrowUpRight, Bell, CalendarDays, CreditCard, FolderOpen, Repeat2, TriangleAlert } from 'lucide-react'
-import { ErrorState, LoadingState } from '@/components/ui/DataState'
+import { ArrowRight, Bell, CalendarDays, ChevronRight, CreditCard, FolderOpen, Repeat2, Target, TriangleAlert } from 'lucide-react'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import { useRemote } from '@/hooks/useRemote'
 import type { AppView } from '@/lib/navigation'
 import { useAuthStore } from '@/store/auth'
-import { today } from '@/types/crm'
+import { civilDate, money, today } from '@/types/crm'
 import type { PersonalNotice, PersonalProject } from '@/types/personal'
+import type { Finance, Subscriptions } from './personalData'
+import '../DashboardPage.css'
 import './PersonalHome.css'
+import './PersonalWorkspace.css'
 
 interface Props {
   onOpen: (view: AppView, id?: string) => void
@@ -42,6 +45,8 @@ export default function PersonalHome({
   const name = useAuthStore(state => state.user?.name)?.trim().split(/\s+/, 1)[0]
   const canSeeNotices = canFinance || canSubscriptions
   const projects = useRemote<PersonalProject[]>(canProjects ? '/api/v1/personal/projects' : null)
+  const finance = useRemote<Finance>(canFinance ? '/api/v1/personal/finance' : null)
+  const subscriptions = useRemote<Subscriptions>(canSubscriptions ? '/api/v1/personal/subscriptions' : null)
   const notices = useRemote<PersonalNotice[]>(canSeeNotices ? '/api/v1/personal/notifications' : null)
   const reminder = useRemote<{ due: boolean }>(canFinance ? '/api/v1/personal/finance/reminder' : null)
   const reloadReminder = reminder.reload
@@ -62,91 +67,113 @@ export default function PersonalHome({
   }, [canFinance, canSeeNotices, reloadReminder, reloadNotices])
 
   const now = new Date()
+  const day = today()
   const hour = Number(hourLabel.format(now))
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
   const openProjects = projects.data?.filter(project => project.status !== 'done' && project.pipeline_stage !== 'completed')
-  const activeProjects = openProjects?.filter(project => project.status === 'active').length
+  const activeProjects = openProjects?.filter(project => project.status === 'active' || (project.status !== 'paused' && project.pipeline_stage === 'development')).length
   const attention = notices.data ? attentionGroups(notices.data, canFinance, canSubscriptions) : null
-  const attentionCount = attention?.reduce((sum, group) => sum + group.count, 0)
   const invoiceDue = reminder.data?.due === true
+  const currentInvoice = finance.data?.summary.current
+  const selectedCycle = finance.data?.cycles.find(cycle => cycle.id === finance.data?.selected_cycle)
+  const plan = finance.data?.plans.find(item => item.month.slice(0, 7) === day.slice(0, 7))
+  const upcomingLimit = new Date(day + 'T12:00:00Z')
+  upcomingLimit.setUTCDate(upcomingLimit.getUTCDate() + 7)
+  const upcoming = subscriptions.data?.subscriptions.filter(subscription =>
+    subscription.active && subscription.due_on.slice(0, 10) <= upcomingLimit.toISOString().slice(0, 10))
   const availableActions = canFinance || canProjects || canSubscriptions
 
-  return <div className="module-page personal-day">
+  return <div className="module-page overview-v202 personal-v203 personal-day">
     <header className="page-heading personal-day-heading">
-      <div>
-        <p>{greeting}{name ? `, ${name}` : ''}!</p>
-        <h1>Meu dia</h1>
-      </div>
-      <time dateTime={today()}><CalendarDays size={17} aria-hidden="true"/><span>{dateLabel.format(now)}</span></time>
+      <div><h1>Meu dia</h1><p className="page-subtitle">{greeting}{name ? `, ${name}` : ''}!</p></div>
+      <time dateTime={day}><CalendarDays size={17} aria-hidden="true"/><span>{dateLabel.format(now)}</span></time>
     </header>
 
     {availableActions && <>
-      <section className="personal-day-panel personal-day-summary" aria-labelledby="day-summary">
-        <h2 id="day-summary">Resumo do dia</h2>
-        <dl>
-          {canFinance && <div className={invoiceDue ? 'is-due' : undefined}>
-            <dt><CreditCard size={16} aria-hidden="true"/>Fatura diária</dt>
-            <dd>{reminder.error ? <button type="button" className="text-button" onClick={reminder.reload}>Reconsultar fatura</button>
-              : reminder.data ? invoiceDue ? 'Atualização pendente' : 'Sem lembrete pendente' : 'Consultando…'}</dd>
-          </div>}
-          {canProjects && <div>
-            <dt><FolderOpen size={16} aria-hidden="true"/>Projetos ativos</dt>
-            <dd>{projects.error ? 'Indisponível' : activeProjects ?? 'Consultando…'}</dd>
-          </div>}
-          {canSeeNotices && <div>
-            <dt><Bell size={16} aria-hidden="true"/>Avisos não lidos</dt>
-            <dd>{notices.error ? 'Indisponível' : attentionCount ?? 'Consultando…'}</dd>
-          </div>}
-        </dl>
+      <section className="overview-metrics personal-summary" aria-label="Resumo do dia">
+        {canFinance && <article className="overview-metric"><span className="overview-metric-icon"><CreditCard size={17} aria-hidden="true"/></span><div>
+          <span>Fatura atual</span>
+          <strong>{currentInvoice == null ? '—' : money(Number(currentInvoice))}</strong>
+          {finance.error ? <button type="button" className="text-button" onClick={finance.reload}>Reconsultar valor</button> :
+            <small>{selectedCycle?.name ?? (finance.loading ? 'Consultando ciclos' : 'Sem ciclo cadastrado')}</small>}
+          <small className={invoiceDue ? 'personal-due' : undefined} aria-live="polite">
+            {reminder.error ? <button type="button" className="text-button" onClick={reminder.reload}>Reconsultar lembrete</button> :
+              reminder.data ? invoiceDue ? 'Atualização pendente' : 'Sem lembrete pendente' : 'Consultando lembrete…'}
+          </small>
+        </div></article>}
+        {canFinance && <article className="overview-metric"><span className="overview-metric-icon"><Target size={17} aria-hidden="true"/></span><div>
+          <span>Guardado neste mês</span><strong>{plan ? money(Number(plan.saved)) : '—'}</strong>
+          <small>{plan ? 'Meta de ' + money(Number(plan.savings_goal)) : finance.loading ? 'Consultando metas' : finance.error ? 'Metas indisponíveis' : 'Sem meta mensal'}</small>
+        </div></article>}
+        {canProjects && <article className="overview-metric"><span className="overview-metric-icon"><FolderOpen size={17} aria-hidden="true"/></span><div>
+          <span>Projetos ativos</span><strong>{activeProjects ?? '—'}</strong>
+          <small>{openProjects ? `${openProjects.length} em aberto` : projects.error ? 'Projetos indisponíveis' : 'Consultando projetos'}</small>
+        </div></article>}
+        {canSubscriptions && <article className="overview-metric"><span className="overview-metric-icon"><Repeat2 size={17} aria-hidden="true"/></span><div>
+          <span>Vencimentos de assinaturas</span><strong>{upcoming?.length ?? '—'}</strong>
+          <small>{subscriptions.error ? 'Assinaturas indisponíveis' : 'Até 7 dias, incluindo vencidas'}</small>
+        </div></article>}
       </section>
 
-      <section className="personal-day-actions" aria-labelledby="day-actions">
-        <h2 id="day-actions">Ações rápidas</h2>
-        <div>
-          {canFinance && <button type="button" className={invoiceDue ? 'button button-primary' : 'button button-secondary'} onClick={() => onOpen('personal-finance')}>
-            <CreditCard size={17} aria-hidden="true"/>{invoiceDue ? 'Atualizar fatura' : 'Abrir faturas'}
-          </button>}
-          {canProjects && <button type="button" className="button button-secondary" onClick={() => onOpen('personal-projects')}>
-            <FolderOpen size={17} aria-hidden="true"/>Acessar projetos
-          </button>}
-          {canSubscriptions && <button type="button" className="button button-secondary" onClick={() => onOpen('personal-subscriptions')}>
-            <Repeat2 size={17} aria-hidden="true"/>Ver assinaturas
-          </button>}
-        </div>
-      </section>
+      <div className="personal-day-actions" aria-label="Ações rápidas">
+        {canFinance && <button type="button" className={invoiceDue ? 'button button-primary' : 'button button-secondary'} onClick={() => onOpen('personal-finance')}>
+          <CreditCard size={17} aria-hidden="true"/>{invoiceDue ? 'Atualizar fatura' : 'Abrir faturas'}
+        </button>}
+        {canProjects && <button type="button" className="button button-secondary" onClick={() => onOpen('personal-projects')}>
+          <FolderOpen size={17} aria-hidden="true"/>Acessar projetos
+        </button>}
+        {canSubscriptions && <button type="button" className="button button-secondary" onClick={() => onOpen('personal-subscriptions')}>
+          <Repeat2 size={17} aria-hidden="true"/>Ver assinaturas
+        </button>}
+      </div>
 
-      <div className="personal-day-details">
-        {canProjects && <section className="personal-day-panel" aria-labelledby="day-projects">
-          <h2 id="day-projects">Continue de onde parou</h2>
-          {projects.error ? <ErrorState message="Tente consultar seus projetos novamente." retry={projects.reload}/>
+      <div className="overview-grid personal-day-details">
+        {canProjects && <section className="crm-panel overview-panel" aria-labelledby="day-projects">
+          <header><h2 id="day-projects">Próximas ações</h2></header>
+          {projects.error ? <ErrorState message={projects.error} retry={projects.reload}/>
             : !openProjects ? <LoadingState/>
-            : !openProjects.length ? <p className="personal-day-empty">Você ainda não tem projetos em aberto.</p>
-            : <ul>{openProjects.slice(0, 4).map(project => <li key={project.id}>
-              <button type="button" className="personal-day-project" onClick={() => onOpen('personal-projects', project.id)}>
-                <span>{project.name}</span><ArrowUpRight size={16} aria-hidden="true"/>
+            : !openProjects.length ? <p className="overview-empty">Você ainda não tem projetos em aberto.</p>
+            : <ul className="overview-queue">{openProjects.slice(0, 5).map(project => <li key={project.id}>
+              <button type="button" className="overview-queue-item" aria-label={project.name} onClick={() => onOpen('personal-projects', project.id)}>
+                <span><strong>{project.name}</strong>{project.next_step && <small>{project.next_step}</small>}
+                  {project.current_milestone && <small>Marco pendente · {project.current_milestone}</small>}
+                  {project.blockers?.trim() && <small className="personal-day-blocker"><TriangleAlert size={13} aria-hidden="true"/> {project.blockers}</small>}
+                </span><ChevronRight size={16} aria-hidden="true"/>
               </button>
-              <p>{project.next_step?.trim() || 'Sem próxima ação definida.'}</p>
-              {project.blockers?.trim() && <p className="personal-day-blocker"><TriangleAlert size={15} aria-hidden="true"/><span>Bloqueio: {project.blockers}</span></p>}
             </li>)}</ul>}
         </section>}
 
-        {canSeeNotices && <section className="personal-day-panel" aria-labelledby="day-notices">
-          <header className="personal-day-panel-heading">
-            <h2 id="day-notices">Para sua atenção</h2>
-            {onNotices && <button type="button" className="text-button personal-day-notices-link" onClick={onNotices}>Ver avisos <ArrowRight size={15} aria-hidden="true"/></button>}
+        {canSubscriptions && <section className="crm-panel overview-panel" aria-labelledby="day-subscriptions">
+          <header><h2 id="day-subscriptions">Próximos vencimentos</h2></header>
+          {subscriptions.error ? <ErrorState message={subscriptions.error} retry={subscriptions.reload}/>
+            : !upcoming ? <LoadingState/>
+            : !upcoming.length ? <p className="overview-empty">Nenhuma assinatura vence nos próximos sete dias.</p>
+            : <ul className="overview-queue">{upcoming.slice(0, 5).map(item => <li key={item.id}>
+              <button type="button" className="overview-queue-item" onClick={() => onOpen('personal-subscriptions')}>
+                <span><strong>{item.name}</strong><small>{civilDate(item.due_on)} · {item.due_on.slice(0, 10) < day ? 'Vencida' : item.frequency === 'monthly' ? 'Mensal' : 'Anual'}</small></span>
+                <span className="personal-money">{money(Number(item.amount))}</span>
+              </button>
+            </li>)}</ul>}
+        </section>}
+
+        {canSeeNotices && <section className="crm-panel overview-panel personal-day-notices" aria-labelledby="day-notices">
+          <header>
+            <h2 id="day-notices"><Bell size={16} aria-hidden="true"/> Avisos</h2>
+            {onNotices && <button type="button" className="text-button" onClick={onNotices}>Ver avisos <ArrowRight size={15} aria-hidden="true"/></button>}
           </header>
-          {notices.error ? <ErrorState message="Tente consultar seus avisos novamente." retry={notices.reload}/>
+          {notices.error ? <ErrorState message={notices.error} retry={notices.reload}/>
             : !attention ? <LoadingState/>
-            : !attention.length ? <p className="personal-day-empty">Nenhum aviso pendente.</p>
-            : <ul>{attention.slice(0, 4).map(({ notice, count }) => <li key={notice.id}>
-              <strong>{notice.title}</strong>
-              {count > 1 && <small className="personal-day-notice-count">{count} avisos</small>}
-              {notice.detail && <p>{notice.detail}</p>}
+            : !attention.length ? <p className="overview-empty">Nenhum aviso pendente.</p>
+            : <ul className="overview-queue">{attention.slice(0, 4).map(({ notice, count }) => <li key={notice.id}>
+              <button type="button" className="overview-queue-item" onClick={() => onOpen(notice.url === financeUrl ? 'personal-finance' : 'personal-subscriptions')}>
+                <span><strong>{notice.title}{count > 1 && ` · ${count} avisos`}</strong>{notice.detail && <small>{notice.detail}</small>}</span>
+                <ChevronRight size={16} aria-hidden="true"/>
+              </button>
             </li>)}</ul>}
         </section>}
       </div>
     </>}
 
-    {!availableActions && <p className="personal-day-empty">As atividades aparecem aqui quando os módulos do Personal estiverem disponíveis.</p>}
+    {!availableActions && <section className="crm-panel"><EmptyState title="Seu espaço pessoal" text="As atividades aparecem aqui quando os módulos do Personal estiverem disponíveis."/></section>}
   </div>
 }

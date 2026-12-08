@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, LockKeyhole } from 'lucide-react'
+import { ArrowRight, CircleAlert, LoaderCircle, LockKeyhole } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { login } from '@/lib/auth'
 import { useAuthStore } from '@/store/auth'
@@ -36,9 +36,8 @@ export default function LoginPage({ onSignIn }: { onSignIn: () => void }) {
       <form className="login-form" onSubmit={handleSubmit}>
         <span className="login-lock"><LockKeyhole size={19} strokeWidth={1.8} aria-hidden="true" /></span>
         <div>
-          <p className="eyebrow">Área privada</p>
-          <h2>Entre no Abelha</h2>
-          <p className="login-helper">Use o email e a senha da sua conta.</p>
+          <h1>Entre no Abelha</h1>
+          <p className="login-helper">Use o e-mail e a senha da sua conta.</p>
         </div>
 
         <label className="login-field">
@@ -67,9 +66,10 @@ export default function LoginPage({ onSignIn }: { onSignIn: () => void }) {
           <Link to="/redefinir-senha" className="login-text-link">Esqueci minha senha</Link>
         </div>
 
-        {error ? <p className="login-error" role="alert">{error}</p> : null}
+        {error ? <p className="login-error" role="alert"><CircleAlert size={17} aria-hidden="true" />{error}</p> : null}
 
-        <button type="submit" className="button button-primary login-submit" disabled={loading}>
+        <button type="submit" className="button button-primary login-submit" disabled={loading} aria-busy={loading}>
+          {loading ? <LoaderCircle className="login-spinner" size={17} aria-hidden="true" /> : null}
           {loading ? 'Entrando...' : 'Entrar'}
           {!loading ? <ArrowRight size={17} aria-hidden="true" /> : null}
         </button>

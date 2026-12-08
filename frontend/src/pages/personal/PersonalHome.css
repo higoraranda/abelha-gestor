@@ -1,112 +1,19 @@
-.personal-day {
-  display: grid;
-  align-content: start;
-  gap: 1.25rem;
-  min-width: 0;
-}
-
-.personal-day .personal-day-heading {
-  align-items: flex-end;
-  gap: .6rem 1rem;
-  margin: 0;
-}
-
-.personal-day-heading p { margin: 0 0 .4rem; color: var(--ink-soft); font-size: .875rem; }
-.personal-day-heading time {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  color: var(--ink-soft);
-  font-size: .875rem;
-  text-wrap: balance;
-}
+.personal-day .personal-day-heading { align-items: flex-end; gap: .65rem 1rem; }
+.personal-day-heading time { display: flex; align-items: center; gap: .5rem; color: var(--ink-soft); font-size: .875rem; }
 .personal-day-heading time span::first-letter { text-transform: uppercase; }
-.personal-day h1 { overflow-wrap: anywhere; }
-.personal-day h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
 .personal-day svg { flex: none; }
-
-.personal-day-panel {
-  min-width: 0;
-  padding: clamp(.9rem, 2vw, 1.25rem);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-.personal-day-summary dl {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  margin: .85rem 0 0;
-  border-top: 1px solid var(--line);
-}
-.personal-day-summary dl div { padding: .75rem .85rem .125rem; }
-.personal-day-summary dl div:first-child { padding-inline-start: 0; }
-.personal-day-summary dl div + div { border-inline-start: 1px solid var(--line); }
-.personal-day-summary dt {
-  display: flex;
-  align-items: center;
-  gap: .45rem;
-  color: var(--ink-soft);
-  font-size: .8125rem;
-}
-.personal-day-summary dd { margin: .28rem 0 0; font-size: 1rem; font-weight: 700; }
-.personal-day-summary .is-due dd { color: var(--accent-yellow); }
-.personal-day-summary .text-button { min-height: 1.6rem; text-align: start; }
-
-.personal-day-actions { display: grid; gap: .55rem; }
-.personal-day-actions > div { display: flex; flex-wrap: wrap; gap: .5rem; }
-.personal-day-actions .button { max-width: 100%; min-height: 2.5rem; }
-.personal-day-details {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
-  align-items: start;
-  gap: .875rem;
-}
-.personal-day-details:empty { display: none; }
-.personal-day-panel-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .25rem .6rem;
-}
-.personal-day .personal-day-notices-link { gap: .3rem; min-height: 1.75rem; }
-.personal-day-panel ul { margin: .55rem 0 0; padding: 0; list-style: none; }
-.personal-day-panel li { padding: .65rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.personal-day-panel li:last-child { padding-bottom: 0; }
-.personal-day-panel li p, .personal-day-empty { margin: .25rem 0 0; color: var(--ink-soft); font-size: .875rem; line-height: 1.4; }
-.personal-day-panel .personal-day-empty { margin-top: .65rem; }
-.personal-day-project {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .45rem;
-  max-width: 100%;
-  min-height: 1.75rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-weight: 700;
-  text-align: start;
-}
-.personal-day-project:hover { color: var(--accent-yellow); }
-.personal-day-panel .personal-day-blocker { display: flex; align-items: baseline; gap: .35rem; color: var(--danger); }
-.personal-day-blocker svg { align-self: flex-start; margin-top: .125rem; }
-.personal-day-notice-count { margin-inline-start: .4rem; color: var(--ink-soft); font-size: .75rem; white-space: nowrap; }
-.personal-day .data-state { min-height: 6rem; gap: .5rem; padding: .75rem 0 0; }
-
-@media (max-width: 600px) {
+.personal-day .personal-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); margin: 0; }
+.personal-day .personal-due { color: var(--accent-yellow); font-weight: 650; }
+.personal-day-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.personal-day-details { align-items: start; }
+.personal-day-details > section:only-child, .personal-day-notices { grid-column: 1 / -1; }
+.personal-day .overview-panel > header h2 { display: flex; gap: 7px; align-items: center; }
+.personal-day .data-state { min-height: 7rem; gap: .5rem; padding: .75rem 0 0; }
+.personal-day .personal-day-blocker { display: inline-flex; align-items: center; gap: 4px; color: var(--danger); }
+.personal-day .personal-money { font-weight: 650; text-align: end; font-variant-numeric: tabular-nums; }
+@media (width < 470px) {
   .personal-day .personal-day-heading { align-items: flex-start; flex-direction: column; }
-  .personal-day-summary dl { grid-auto-flow: row; }
-  .personal-day-summary dl div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: .4rem;
-    padding: .55rem 0;
-  }
-  .personal-day-summary dl div:last-child { padding-bottom: 0; }
-  .personal-day-summary dl div + div { border-inline-start: 0; border-top: 1px solid var(--line); }
-  .personal-day-summary dd { margin: 0; text-align: end; font-size: .875rem; }
+  .personal-day .personal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-day .overview-metric-icon { display: grid; width: 26px; height: 26px; }
+  .personal-day .overview-metric { gap: 6px; }
 }

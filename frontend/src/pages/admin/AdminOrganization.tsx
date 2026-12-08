@@ -16,7 +16,7 @@ const decisionNames = { allow: 'Concessão manual', deny: 'Bloqueio manual' }
 function EntitlementFields({ rule, feature, defaultExpiry }: { rule: AdminEntitlement; feature: AdminFeature; defaultExpiry: string }) {
   const [decision, setDecision] = useState(rule.decision ?? 'inherit')
   return <>
-    <label><span>Autorização</span><select name="decision" value={decision} onChange={event => setDecision(event.target.value as typeof decision)}>
+    <label><span>Autorização comercial</span><select name="decision" value={decision} onChange={event => setDecision(event.target.value as typeof decision)}>
       <option value="inherit">Herdar acesso padrão</option><option value="allow">Conceder acesso</option><option value="deny">Bloquear acesso</option>
     </select></label>
     {decision !== 'inherit' && <label><span>Vencimento (horário de Brasília)</span>
@@ -68,6 +68,7 @@ export default function OrganizationDetail({ id, plans, catalog, edit }: { id: s
   if (!remote.data) return <LoadingState/>
   const { organization, entitlements, usage, audit } = remote.data
   const names = new Map(catalog.map(feature => [feature.key, feature]))
+  const implementedEntitlements = entitlements.filter(rule => names.get(rule.key)?.implemented)
   const plan = plans.find(item => item.code === organization.planCode)
   const path = `/organizations/${encodeURIComponent(organization.id)}`
   const statusVerb = organization.active ? 'Suspender' : 'Reativar'
@@ -97,16 +98,19 @@ export default function OrganizationDetail({ id, plans, catalog, edit }: { id: s
     </section>
     <section className="admin-panel" aria-labelledby="admin-org-access">
       <div className="admin-panel-heading"><div><h2 id="admin-org-access">Acesso por recurso</h2><p className="admin-muted">A autorização efetiva considera plano, exceções e disponibilidade.</p></div></div>
-      {!entitlements.length ? <EmptyState title="Sem recursos cadastrados" text="O acesso efetivo aparece aqui quando o catálogo estiver disponível."/> :
-        <ul className="admin-catalog-list">{entitlements.map(rule => {
+      {!implementedEntitlements.length ? <EmptyState title="Sem recursos cadastrados" text="O acesso efetivo aparece aqui quando o catálogo estiver disponível."/> :
+        <ul className="admin-catalog-list">{implementedEntitlements.map(rule => {
           const feature = names.get(rule.key)
-          if (!feature?.implemented) return null
+          if (!feature) return null
           return <li className="admin-catalog-row admin-entitlement" key={rule.key}>
-            <div><strong>{feature.label}</strong><p className="admin-muted">{sourceLabel(rule.source)}{rule.limit !== null && ` · ${count.format(rule.limit)} / mês`}</p>
-              {rule.decision && <small>{decisionNames[rule.decision]}{rule.expiresAt && ` · até ${dateLabel(rule.expiresAt)}`}</small>}
-              {rule.flagEnabled !== null && <small>Regra operacional local · {rule.flagEnabled ? 'Habilitado' : 'Desativado'}</small>}
+            <div className="admin-entitlement-info"><strong>{feature.label}</strong>
+              <div className="admin-entitlement-meta"><StateLabel active={rule.allowed}>{rule.allowed ? 'Liberado' : 'Indisponível'}</StateLabel>
+                <small>{sourceLabel(rule.source)}{rule.limit !== null && ` · ${count.format(rule.limit)} / mês`}</small></div>
+              {(rule.decision || rule.flagEnabled !== null) && <div className="admin-entitlement-overrides">
+                {rule.decision && <small>{decisionNames[rule.decision]}{rule.expiresAt && ` · até ${dateLabel(rule.expiresAt)}`}</small>}
+                {rule.flagEnabled !== null && <small>Regra operacional local · {rule.flagEnabled ? 'Habilitado' : 'Desativado'}</small>}
+              </div>}
             </div>
-            <StateLabel active={rule.allowed}>{rule.allowed ? 'Liberado' : 'Indisponível'}</StateLabel>
             <div className="admin-actions">
               {(rule.managed ?? feature.premium) && <button type="button" className="button button-secondary" aria-label={`Gerenciar acesso a ${feature.label}`}
                 onClick={() => edit(editEntitlement(path, rule, feature))}>Acesso</button>}

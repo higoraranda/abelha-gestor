@@ -1,0 +1,80 @@
+.personal-v203 { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.personal-v203 > .page-heading { margin: 0 0 3px; }
+.personal-v203 .page-heading h1 { overflow-wrap: anywhere; }
+.personal-v203 .page-heading .button { width: auto; }
+.personal-v203 .crm-panel { margin: 0; background: color-mix(in srgb, var(--surface) 91%, transparent); }
+.personal-v203 .personal-section { gap: 12px; padding: clamp(12px, 2vw, 22px); }
+.personal-v203 .personal-section h2 { margin: 0; font-size: 17px; font-weight: 690; letter-spacing: -.015em; }
+.personal-v203 .personal-section h3 { margin: 0; font-size: 15px; }
+.personal-v203 .personal-section p { margin: 0; }
+.personal-v203 .personal-grid { margin: 0; gap: 14px; align-items: start; }
+.personal-v203 .crm-form { gap: 10px; }
+.personal-v203 .crm-form .button { justify-self: start; align-self: start; }
+.personal-v203 .crm-toolbar { margin: 0; }
+.personal-v203 .personal-table th, .personal-v203 .personal-table td { padding: 9px 10px; }
+.personal-v203 .personal-table tbody tr:last-child td { border-bottom: 0; }
+.personal-v203 .data-state { min-height: 8rem; }
+.personal-v203 .status-pill { white-space: normal; overflow-wrap: anywhere; }
+.personal-v203 .personal-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; }
+.personal-v203 .personal-table-wrap { scrollbar-width: thin; }
+.personal-v203 .personal-table-wrap:focus-visible { outline-offset: 2px; }
+.personal-v203 .personal-status-active { color: var(--success); background: var(--success-muted); }
+@media (width < 550px) {
+  .personal-v203 .personal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.personal-finance-tabs { min-width: 0; }
+.personal-finance-tabs [hidden] { display: none; }
+.personal-finance-tabs > .personal-module-tabs { width: fit-content; max-width: 100%; margin-bottom: 14px; }
+.personal-finance-content { display: grid; gap: 14px; min-width: 0; }
+.personal-finance-toolbar { justify-content: space-between; align-items: end; }
+.personal-finance-toolbar label, .personal-subscriptions .crm-toolbar label { display: grid; gap: 4px; max-width: 100%; color: var(--ink-soft); font-size: .82rem; }
+.personal-finance-toolbar select, .personal-subscriptions .crm-toolbar select { max-width: 100%; min-width: 0; border-radius: var(--radius-control); }
+.personal-v203 .personal-finance-grid { grid-template-columns: minmax(240px, .85fr) minmax(0, 1.6fr); }
+.personal-finance .invoice-chart { padding: 8px 10px 5px; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--canvas); }
+.personal-finance .invoice-chart figcaption { text-align: center; }
+.personal-finance .personal-monthly-chart { gap: 8px; margin: 0; padding: 3px 0; }
+.personal-finance .personal-monthly-chart > div { min-width: 125px; flex: 1 0 auto; border-bottom: 1px solid var(--line); padding: 0 4px 7px; }
+.personal-finance .personal-monthly-chart i { width: min(36px, 56%); border-radius: 6px 6px 0 0; }
+.personal-finance .personal-goal-progress { gap: 10px; margin-top: 6px; }
+.personal-finance .personal-goal-progress progress { min-width: 0; height: 10px; }
+.personal-finance .personal-goal-facts { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--canvas); }
+.personal-finance .personal-goal-facts dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.personal-subscriptions .personal-subscription-list, .personal-project-list { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.personal-subscription-list > li { display: grid; grid-template-columns: minmax(120px, 1.5fr) minmax(85px, .7fr) minmax(102px, .8fr) auto; gap: 8px 14px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
+.personal-subscription-identity p, .personal-subscription-value small { color: var(--ink-soft); }
+.personal-subscription-identity p { font-size: .8rem; }
+.personal-subscription-value { display: grid; align-content: start; gap: 2px; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.personal-subscription-value :is(strong, time) { font-weight: 650; }
+.personal-subscription-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; grid-column: 1 / -1; }
+.personal-subscription-actions button { min-height: 38px; }
+.personal-v203 .personal-project-list > li { min-width: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
+.personal-v203 .personal-project-list > li:last-child { border: 0; }
+.personal-v203 .personal-project-list .overview-queue-item { border: 0; padding: 11px 0; }
+.personal-project-list .personal-project-description { margin-top: 3px; }
+.personal-project-list .personal-project-status { display: inline-flex; justify-self: end; }
+.personal-project-list .overview-queue-item > .personal-project-title { flex: 1 1 auto; }
+.personal-project-back { justify-self: start; }
+.personal-v203 .project-roadmap-stages { margin: 0; }
+.personal-v203 .personal-milestone { padding: 9px 0; }
+.personal-v203 .personal-milestone:last-child { border: 0; padding-bottom: 0; }
+.personal-v203 .personal-milestone > div { min-width: 0; display: grid; gap: 4px; }
+.personal-v203 .personal-milestone button { justify-self: start; }
+.personal-v203 progress { min-width: 0; }
+.personal-v203 .personal-update { padding: 8px 0; }
+@media (width < 800px) {
+  .personal-v203 .personal-finance-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (width < 650px) {
+  .personal-subscription-list > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .personal-subscription-list .personal-subscription-identity { grid-column: 1 / -1; }
+  .personal-subscription-list .status-pill { justify-self: start; }
+}
+
+.personal-v203 .page-subtitle, .personal-v203 .personal-section h3 { overflow-wrap: anywhere; }
+.personal-member .personal-member-header { margin-bottom: 0; }
+.personal-member .personal-member-navigation { width: fit-content; max-width: 100%; margin-bottom: 0; }
+.personal-member-navigation [aria-current="page"] { border-color: var(--accent-border); background: var(--accent-muted); }
+.personal-member .personal-member-preferences { margin: 0; }
+.personal-member-preferences summary { cursor: pointer; font-weight: 650; }
+.personal-member-preferences fieldset { margin: 12px 0 0; }

@@ -1,5 +1,9 @@
 # Arquitetura incremental — CRM + Personal
 
+## Apresentação 2.0.3
+
+Meu dia consulta projetos, faturas e alertas segundo o acesso da sessão. Faturas e metas compartilham a rota do Personal com abas próprias. Uma meta representa o plano do mês e o valor já reservado. O total recorrente informa o período e a previsão usa as frequências persistidas. A obrigação diária segue a mesma consulta e gravação de fatura pelo dia civil de São Paulo. [Relatório 2.0.3](ABELHA-2.0.3-PRODUTO.md).
+
 ## Auditoria de 11/11/2026
 
 Checkout limpo em `main`, HEAD `96a5441`; remoto `higoraranda/abelha-gestor`. React 19.2, Vite 8, TypeScript 6 no frontend; Express 4, Auth.js, postgres.js e TypeScript 5 no backend. O README contém seções históricas; o código e os manifests prevalecem para a stack atual.

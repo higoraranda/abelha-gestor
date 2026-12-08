@@ -38,3 +38,13 @@
 .project-board-move select { width:100%; min-width:0; min-height:44px; padding:6px; color:var(--ink); background:var(--canvas); border:1px solid var(--line-strong); border-radius:var(--radius-control); }
 .project-board-move button { min-width:44px; min-height:44px; padding:0; }
 .project-board-open:focus-visible,.project-board-move :is(select,button):focus-visible,.project-board-feedback:focus-visible { outline:2px solid var(--accent-yellow); outline-offset:3px; }
+
+.personal-v203 .project-board { gap: 9px; }
+.personal-v203 .project-board-heading, .personal-v203 .project-board-filters { margin-bottom: 0; }
+.project-board-column { background: var(--canvas); }
+.project-board-column[data-drop-target] { border-color: var(--accent-yellow); background: var(--accent-muted); }
+.project-board-card { background: var(--surface); }
+.project-board-column-head { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.project-board-column[data-stage="development"] .project-board-column-head svg { color: var(--accent-yellow); }
+.project-board-count { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill); padding: 2px 7px; }
+.personal-v203 .project-board-cards { list-style: none; padding-inline-start: 0; }

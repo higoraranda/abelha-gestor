@@ -1,5 +1,9 @@
 # Briefing aprovado — reformulação do CRM pessoal Abelha
 
+## Abelha 2.0.3 — Personal, Admin e acabamento
+
+A etapa adapta Personal, Admin e autenticação ao sistema visual do CRM e recompõe os fluxos pessoais com as fontes existentes. O próximo gate é 2.0.4, com QA integrado e homologação em HTTPS quando autorizada. [Escopo, evidências e limites](ABELHA-2.0.3-PRODUTO.md).
+
 ## Direção do Abelha 2.0 — 07/12/2026
 
 A 2.0 adota o Solvik como referência de interação para profissionais individuais e parte da Beta Privada versionada. CRM, Personal e Admin compartilham a linguagem visual do Abelha, com dados e autorizações próprios. Abrir a nova navegação, consolidar a jornada comercial e refazer os módulos são entregas distintas. Os requisitos da Beta abaixo continuam determinando dados, permissões e descontinuações. [Discovery e arquitetura de informação](ABELHA-2-DISCOVERY.md)
