@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { commercialPath, type CommercialBrief } from '@/lib/commercial'
 import { calculateQuotePreview, emptyModel, scaled, type QuoteLine, type QuoteModel, type SavedModel } from '@/lib/quoteModels'
 import type { Client } from '@/types'
+import type { OpportunityPage } from '@/types/crm'
 
 const proposals = commercialPath + '/proposals'
 const clientsPath = '/api/v1/clients?limit=100'
@@ -27,8 +28,9 @@ type Scope = Partial<Record<ScopeKey, string>>
 type Commercial = CommercialBrief & { serviceTypes?: ServiceType[]; validDays?: number }
 type SavedDraft = {
   id: string; revision: number; client_id: string | null; client_name: string; title: string;
-  briefing: string; terms: string; model: QuoteModel; quantities: Record<string, number>; commercial?: Commercial; replayed?: boolean;
+  briefing: string; terms: string; opportunity_id?: string | null; model: QuoteModel; quantities: Record<string, number>; commercial?: Commercial; replayed?: boolean;
 }
+type QuoteContact = Pick<Client, 'id' | 'name'>
 type LeadContext = { client_id: string; client_name: string; service: string | null; observation: string | null; source_url: string }
 type Line = Omit<QuoteLine, 'priceCents'> & { price: string; quantity: string; optional: boolean }
 type Draft = {
@@ -114,11 +116,21 @@ function QuoteSummary({ result, warning }: { result: ReturnType<typeof commercia
   </aside>
 }
 
-function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEnabled }: {
-  initial?: SavedDraft; lead?: LeadContext; opportunityId?: string; onProposal?: (id: string) => void; proposalsEnabled: boolean;
+function CalculatorForm({ initial, lead, opportunityId, pipelineOpportunityId, client, linkedTitle, linkedBriefing, onProposal, proposalsEnabled }: {
+  initial?: SavedDraft
+  lead?: LeadContext
+  opportunityId?: string
+  pipelineOpportunityId?: string
+  client?: QuoteContact
+  linkedTitle?: string
+  linkedBriefing?: string
+  onProposal?: (id: string) => void
+  proposalsEnabled: boolean
 }) {
+  const fixedClient = Boolean(client || opportunityId || initial?.opportunity_id)
   const [draft, setDraft] = useState(() => {
     const blank = fromSaved(initial)
+    if (client && !initial) return { ...blank, clientId: client.id, title: linkedTitle?.slice(0, 100) ?? '', briefing: linkedBriefing?.slice(0, 5000) ?? '' }
     if (!lead) return blank
     return { ...blank, clientId: lead.client_id, title: ((lead.service || 'Orçamento') + ' para ' + lead.client_name).slice(0, 100),
       briefing: [lead.observation, lead.source_url].filter(Boolean).join('\n') }
@@ -129,9 +141,9 @@ function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEna
   const [clientQuery, setClientQuery] = useState('')
   const [clientFilter, setClientFilter] = useState('')
   const [clientSelection, setClientSelection] = useState<{ id: string; name: string | null } | null>(
-    () => initial?.client_id ? { id: initial.client_id, name: initial.client_name } : lead ? { id: lead.client_id, name: lead.client_name } : null,
+    () => initial?.client_id ? { id: initial.client_id, name: initial.client_name } : client ?? (lead ? { id: lead.client_id, name: lead.client_name } : null),
   )
-  const clients = useRemote<Pick<Client, 'id' | 'name'>[]>(clientsPath + (clientFilter ? '&search=' + encodeURIComponent(clientFilter) : ''))
+  const clients = useRemote<Pick<Client, 'id' | 'name'>[]>(fixedClient ? null : clientsPath + (clientFilter ? '&search=' + encodeURIComponent(clientFilter) : ''))
   const library = useRemote<SavedModel[]>('/api/v1/quote-models')
   const [creatingClient, setCreatingClient] = useState(false)
   const [modelId, setModelId] = useState('')
@@ -218,7 +230,7 @@ function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEna
       let entry = saved
       if (!entry) {
         const payload = JSON.stringify(body)
-        entry = await api.post<SavedDraft>(proposals, { ...body, draftKey, ...(opportunityId ? { opportunityId } : {}) })
+        entry = await api.post<SavedDraft>(proposals, { ...body, draftKey, ...(opportunityId ? { opportunityId } : {}), ...(pipelineOpportunityId ? { pipelineOpportunityId } : {}) })
           .catch(failure => {
             lastCreatePayload.current ??= payload
             throw failure
@@ -243,11 +255,24 @@ function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEna
     }
   }
 
-  return <div className="commercial-calculator">
+  return <>
+    <nav className="quote-flow" aria-label="Etapas do orçamento">
+      <a href="#calculator-client">Cliente e projeto</a>
+      <a href="#calculator-scope">Serviços</a>
+      <a href="#calculator-payment">Pagamento</a>
+      <a href="#calculator-review">Revisão</a>
+    </nav>
+  <div className="commercial-calculator">
     <QuoteSummary result={result} warning={warning}/>
     <fieldset className="quote-editor commercial-quote-fields" disabled={busy}>
       <section className="crm-panel quote-block" aria-labelledby="calculator-client">
         <h2 id="calculator-client">Cliente e projeto</h2>
+        {fixedClient ? (
+          <dl className="quote-connection">
+            <div><dt>Cliente vinculado</dt><dd>{clientSelection?.name || 'Cliente sem nome'}</dd></div>
+            {linkedTitle && <div><dt>Oportunidade</dt><dd>{linkedTitle}</dd></div>}
+          </dl>
+        ) : <>
         <form className="calculator-client-row" noValidate onSubmit={event => { event.preventDefault(); setClientFilter(clientQuery.trim()) }}>
           <div className="calculator-client-search">
             <label className="login-field"><span>Buscar clientes</span><input ref={clientSearch} type="search" value={clientQuery} maxLength={100} onChange={event => setClientQuery(event.target.value)}/></label>
@@ -266,6 +291,7 @@ function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEna
           <button type="button" className="button button-secondary" onClick={() => setCreatingClient(true)}><Plus size={16} aria-hidden="true"/> Novo cliente</button>
         </div>
         {!clients.loading && !clients.error && !clientOptions.length && <p className="quote-help">{clientFilter ? 'Nenhum cliente corresponde à busca.' : 'Nenhum cliente disponível no CRM.'}</p>}
+        </>}
         <TextField label="Nome do projeto" value={draft.title} onChange={value => update('title', value)} maxLength={100} placeholder="Ex.: Site institucional" required/>
         <TextField label="Objetivo do projeto" value={draft.objective} onChange={value => update('objective', value)} maxLength={2000} placeholder="O que o cliente quer alcançar?"/>
         <TextField label="Briefing" value={draft.briefing} onChange={value => update('briefing', value)} maxLength={5000} rows={4} required/>
@@ -381,17 +407,34 @@ function CalculatorForm({ initial, lead, opportunityId, onProposal, proposalsEna
         <button type="button" className="button button-primary" onClick={() => applyModel(replaceModel)}>Aplicar modelo</button></footer>
     </Modal>}
   </div>
+  </>
 }
 
-export default function CommercialCalculator({ draftId, leadId, opportunityId, onProposal, proposalsEnabled }: {
-  draftId?: string | null; leadId?: string; opportunityId?: string; onProposal?: (id: string) => void; proposalsEnabled: boolean;
+export default function CommercialCalculator({ draftId, leadId, opportunityId, pipelineOpportunityId, clientId, onProposal, proposalsEnabled }: {
+  draftId?: string | null; leadId?: string; opportunityId?: string; pipelineOpportunityId?: string; clientId?: string
+  onProposal?: (id: string) => void; proposalsEnabled: boolean
 }) {
-  const remote = useRemote<SavedDraft>(draftId ? `${proposals}/${draftId}` : null)
-  const context = useRemote<LeadContext>(!draftId && opportunityId ? '/api/v1/prospecting/growth/opportunities/' + encodeURIComponent(opportunityId) + '/quote-context' : !draftId && leadId ? '/api/v1/prospecting/intelligence/results/' + encodeURIComponent(leadId) + '/quote-context' : null)
+  const remote = useRemote<SavedDraft>(draftId ? proposals + '/' + encodeURIComponent(draftId) : null)
+  const context = useRemote<LeadContext>(!draftId && opportunityId ? '/api/v1/prospecting/growth/opportunities/' + encodeURIComponent(opportunityId) + '/quote-context'
+    : !draftId && leadId ? '/api/v1/prospecting/intelligence/results/' + encodeURIComponent(leadId) + '/quote-context' : null)
+  const pipeline = useRemote<OpportunityPage>(!draftId && pipelineOpportunityId
+    ? '/api/v1/crm/opportunities?opportunityId=' + encodeURIComponent(pipelineOpportunityId) : null)
+  const contact = useRemote<QuoteContact>(!draftId && clientId && !pipelineOpportunityId
+    ? '/api/v1/clients/' + encodeURIComponent(clientId) : null)
+
   if (remote.error && !remote.data) return <ErrorState message={remote.error} retry={remote.reload}/>
   if (draftId && !remote.data) return <LoadingState/>
   if (context.error) return <ErrorState message={context.error} retry={context.reload}/>
-  if (!draftId && (leadId || opportunityId) && !context.data) return <LoadingState/>
-  return <CalculatorForm key={draftId || leadId || opportunityId || 'new'} opportunityId={opportunityId} initial={remote.data ?? undefined}
-    lead={context.data ?? undefined} onProposal={onProposal} proposalsEnabled={proposalsEnabled}/>
+  if (pipeline.error) return <ErrorState message={pipeline.error} retry={pipeline.reload}/>
+  if (contact.error) return <ErrorState message={contact.error} retry={contact.reload}/>
+  if (!draftId && ((leadId || opportunityId) && !context.data || pipelineOpportunityId && !pipeline.data || clientId && !pipelineOpportunityId && !contact.data)) return <LoadingState/>
+  const deal = pipeline.data?.items[0]
+  if (!draftId && pipelineOpportunityId && (!deal || deal.stage === 'won' || deal.stage === 'lost')) {
+    return <ErrorState message="O orçamento precisa de uma oportunidade aberta da sua carteira." retry={pipeline.reload}/>
+  }
+  const client = deal ? { id: deal.client_id, name: deal.client_name } : contact.data ?? undefined
+  return <CalculatorForm key={draftId || pipelineOpportunityId || clientId || leadId || opportunityId || 'new'}
+    opportunityId={draftId ? undefined : opportunityId} pipelineOpportunityId={draftId ? undefined : pipelineOpportunityId}
+    initial={remote.data ?? undefined} lead={context.data ?? undefined} client={client}
+    linkedTitle={deal?.title} linkedBriefing={deal?.description} onProposal={onProposal} proposalsEnabled={proposalsEnabled}/>
 }

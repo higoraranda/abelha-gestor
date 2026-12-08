@@ -1,47 +1,242 @@
-import { useState } from 'react'
-import { CalendarDays, CircleDollarSign, FileText, Mail, MessageCircle, Pencil, Plus, Search, Star, Trash2, X } from 'lucide-react'
-import { api } from '@/lib/api'
-import { useRemote } from '@/hooks/useRemote'
-import type { Client, ClientContract, ClientDetail } from '@/types'
-import type { ContractOption } from '@/types/crm'
-import { civilDate, money } from '@/types/crm'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowDownWideNarrow, ArrowUpRight, ChevronLeft, ChevronRight, CircleDollarSign, ContactRound,
+  LayoutGrid, List, Plus, Search, Star, X,
+} from 'lucide-react'
+import ClientProfile from '@/components/clients/ClientProfile'
 import NewClientModal from '@/components/clients/NewClientModal'
-import ContractModal from '@/components/clients/ContractModal'
-import ClientRelationship from '@/components/clients/ClientRelationship'
-import Modal from '@/components/ui/Modal'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
-interface Props {onClientCreated?:(client:Client)=>void;onClientDeleted?:(id:string)=>void;focusId?:string;onOpenTasks?:(contractId:string)=>void;onOpenPipeline?:(clientId:string)=>void}
-const STATUS:Record<string,string>={open:'Em aberto',overdue:'Atrasado',paid:'Pago',cancelled:'Cancelado'}
-const PAYMENT={cash:'À vista com 5% de desconto',two_installments:'2x — início e entrega',three_installments:'3x — início, entrega e primeira mensalidade'}
-export default function ClientsPage({onClientCreated,onClientDeleted,focusId,onOpenTasks,onOpenPipeline}:Props) {
-  const [search,setSearch]=useState('');const [service,setService]=useState('');const [financial,setFinancial]=useState('');const [favorites,setFavorites]=useState(false);const [page,setPage]=useState(1)
-  const [selected,setSelected]=useState<string|null>(focusId||null);const [showNew,setShowNew]=useState(false);const [contract,setContract]=useState<ClientContract|'new'|null>(null)
-  const [confirmation,setConfirmation]=useState<{kind:'delete'|'cancel';id:string;label:string}|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('')
-  const params=new URLSearchParams({search,service,financial,favorites:String(favorites),page:String(page),limit:'40'})
-  const clients=useRemote<Client[]>('/api/v1/clients?'+params);const detail=useRemote<ClientDetail>(selected?'/api/v1/clients/'+selected:null);const contracts=useRemote<ContractOption[]>('/api/v1/crm/contracts')
-  const total=clients.data?.[0]?.totalCount||0
-  function refresh(){clients.reload();detail.reload();contracts.reload()}
-  async function favorite(){if(!detail.data)return;setBusy(true);setError('');try{await api.patch('/api/v1/clients/'+detail.data.id,{favorite:!detail.data.favorite});refresh()}catch(e){setError(e instanceof Error?e.message:'Não foi possível atualizar.')}finally{setBusy(false)}}
-  async function confirm(){if(!confirmation||busy)return;setBusy(true);setError('');try{if(confirmation.kind==='delete'){await api.delete('/api/v1/clients/'+confirmation.id);setSelected(null);onClientDeleted?.(confirmation.id)}else await api.patch('/api/v1/contracts/'+confirmation.id,{status:'cancelled'});setConfirmation(null);refresh()}catch(e){setError(e instanceof Error?e.message:'Não foi possível concluir.')}finally{setBusy(false)}}
-  return <div className="module-page clients-directory-page"><header className="page-heading"><div><p className="eyebrow">Uma carteira, muitas histórias</p><h1>Clientes</h1><p className="page-subtitle">Pessoas, próximos passos e serviços contratados em um mesmo lugar.</p></div><button className="button button-primary" onClick={()=>setShowNew(true)}><Plus size={17}/> Novo contato</button></header>
-    <div className="crm-toolbar"><Search size={18}/><input aria-label="Buscar clientes" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="Nome, WhatsApp, email ou serviço"/>{search&&<button className="icon-button" aria-label="Limpar busca" onClick={()=>{setSearch('');setPage(1)}}><X size={16}/></button>}<select aria-label="Serviço contratado" value={service} onChange={e=>{setService(e.target.value);setPage(1)}}><option value="">Todos os serviços</option>{[...new Set(contracts.data?.map(c=>c.service_name)||[])].sort().map(name=><option key={name}>{name}</option>)}</select><select aria-label="Situação financeira" value={financial} onChange={e=>{setFinancial(e.target.value);setPage(1)}}><option value="">Todas as situações</option><option value="open">A vencer</option><option value="overdue">Atrasadas</option><option value="paid">Em dia / pagas</option><option value="none">Sem cobranças</option></select><button className={'button '+(favorites?'button-primary':'button-secondary')} aria-pressed={favorites} onClick={()=>{setFavorites(!favorites);setPage(1)}}><Star size={15}/> Favoritos</button></div>
-    {error&&<p className="form-error" role="alert">{error}</p>}
-    <div className="clients-directory-layout"><section className="clients-list-panel" aria-label="Lista de clientes">
-      {clients.loading?<LoadingState/>:clients.error?<ErrorState message={clients.error} retry={clients.reload}/>:!clients.data?.length?<EmptyState title="Nenhum contato neste filtro" text="Revise sua busca ou cadastre um cliente ou prospect sem obrigação de contrato."/>:clients.data.map(c=><button key={c.id} className={'client-directory-row'+(selected===c.id?' is-selected':'')} onClick={()=>setSelected(c.id)}><span className="client-directory-person"><span className="client-initial">{(c.name||'?').slice(0,1)}</span><span><strong>{c.favorite?'★ ':''}{c.name}</strong><small>{c.activeService||'Prospect · sem contrato'}</small></span></span><span className="client-directory-contract"><strong>{c.monthlyFee!=null?money(c.monthlyFee)+'/mês':'—'}</strong><small>{c.contractEndDate?civilDate(c.contractEndDate):'Sem vigência'}</small></span><span className={'status-pill status-'+(c.financialStatus||'neutral')}>{c.financialStatus?STATUS[c.financialStatus]:'Sem cobranças'}</span></button>)}
-      <div className="crm-toolbar" style={{padding:14}}><button className="button button-secondary button-small" disabled={page===1} onClick={()=>setPage(p=>p-1)}>Anterior</button><small>Página {page}{total?' · '+total+' contatos':''}</small><button className="button button-secondary button-small" disabled={page*40>=total} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
-    </section><section className="client-record-panel" aria-label="Detalhes do cliente">
-      {detail.loading&&!detail.data?<LoadingState/>:detail.error?<ErrorState message={detail.error} retry={detail.reload}/>:!detail.data?<EmptyState title="Cada contato tem um contexto" text="Selecione uma pessoa para ver notas, próximos passos, contratos e cobranças."/>:<>
-        <header className="client-record-header"><div><span className="client-record-avatar">{(detail.data.name||'?').slice(0,2)}</span><div><p>Cadastro do cliente</p><h2>{detail.data.name}</h2></div></div><div className="client-record-actions"><button className="icon-button" title="Favorito" aria-label={detail.data.favorite?'Remover dos favoritos':'Marcar favorito'} aria-pressed={Boolean(detail.data.favorite)} disabled={busy} onClick={()=>void favorite()}><Star size={18} fill={detail.data.favorite?'var(--accent-yellow)':'none'}/></button><button className="button button-primary button-small" onClick={()=>setContract('new')}><Plus size={14}/> Contrato</button><button className="icon-button" aria-label="Excluir cliente" onClick={()=>setConfirmation({kind:'delete',id:detail.data!.id,label:detail.data!.name||'este contato'})}><Trash2 size={16}/></button></div></header>
-        <div className="client-contact-strip"><span><MessageCircle size={15}/><span><small>WhatsApp</small><strong>{detail.data.whatsapp||'Não informado'}</strong></span></span><span><Mail size={15}/><span><small>Email</small><strong>{detail.data.email||'Não informado'}</strong></span></span><span><FileText size={15}/><span><small>Observações</small><strong>{detail.data.notes||'Sem observações'}</strong></span></span></div>
-        <ClientRelationship key={detail.data.id} clientId={detail.data.id}/>
-        {onOpenPipeline&&<button className="button button-secondary button-small" onClick={()=>onOpenPipeline(detail.data!.id)}>Ver oportunidades deste contato</button>}
-        <div className="client-contracts-heading"><div><p className="panel-kicker">Serviços e valores</p><h3>Contratos e cobranças</h3></div><span>{detail.data.contracts.length} contratos</span></div>
-        {!detail.data.contracts.length&&<EmptyState title="Um relacionamento antes de um contrato" text="Este contato já pode receber notas, uma próxima ação e oportunidades comerciais."><button className="button button-secondary" onClick={()=>setContract('new')}>Adicionar contrato</button></EmptyState>}
-        <div className="contract-history">{detail.data.contracts.map(c=><article key={c.id} className={'contract-record is-'+c.status}><header><div><span className="status-pill">{c.status==='active'?'Ativo':c.status==='completed'?'Concluído':'Cancelado'}</span><h4>{c.serviceName}</h4><p>{c.serviceDescription}</p></div><div className="contract-actions"><button className="icon-button" aria-label={'Editar '+c.serviceName} onClick={()=>setContract(c)}><Pencil size={16}/></button>{c.status!=='cancelled'&&<button className="text-danger-button" onClick={()=>setConfirmation({kind:'cancel',id:c.id,label:c.serviceName})}>Cancelar</button>}</div></header><div className="contract-facts"><span><CircleDollarSign size={15}/><span><small>Serviço</small><strong>{money(c.finalAmount)}{c.discountPercent?' · '+c.discountPercent+'% desc.':''}</strong></span></span><span><CircleDollarSign size={15}/><span><small>Mensalidade</small><strong>{money(c.monthlyFee)}</strong></span></span><span><FileText size={15}/><span><small>Pagamento</small><strong>{PAYMENT[c.paymentMethod]}</strong></span></span><span><CalendarDays size={15}/><span><small>Vigência</small><strong>{civilDate(c.developmentStartDate)} a {civilDate(c.contractEndDate)}</strong></span></span></div>{onOpenTasks&&<button className="button button-secondary button-small" onClick={()=>onOpenTasks(c.id)}>Quadro e checklist desta entrega</button>}<div className="receivables-table"><div className="receivables-head"><span>Cobrança</span><span>Vencimento</span><span>Valor</span><span>Situação</span></div>{c.receivables.map(r=><div className="receivable-row" key={r.id}><span>{r.description}</span><span>{civilDate(r.dueDate)}</span><strong>{money(r.amount)}</strong><span className={'status-pill status-'+r.status}>{STATUS[r.status]}</span></div>)}</div></article>)}</div>
-      </>}
-    </section></div>
-    {showNew&&<NewClientModal onClose={()=>setShowNew(false)} onCreate={c=>{setSelected(c.id);setShowNew(false);onClientCreated?.(c);refresh()}}/>}
-    {contract&&detail.data&&<ContractModal clientId={detail.data.id} contract={contract==='new'?null:contract} onClose={()=>setContract(null)} onSaved={refresh}/>}
-    {confirmation&&<Modal title={confirmation.kind==='delete'?'Excluir cliente?':'Cancelar contrato?'} description={confirmation.kind==='delete'?'Os contratos e cobranças também serão apagados. Conversas permanecem sem vínculo com o contato.':'As cobranças abertas serão canceladas e o histórico será preservado.'} onClose={()=>{if(!busy)setConfirmation(null)}}><p>{confirmation.label}</p><div className="crm-toolbar"><button autoFocus className="button button-secondary" disabled={busy} onClick={()=>setConfirmation(null)}>Voltar</button><button className="button button-primary" disabled={busy} onClick={()=>void confirm()}>{busy?'Aguarde…':'Confirmar '+(confirmation.kind==='delete'?'exclusão':'cancelamento')}</button></div></Modal>}
+import { useRemote } from '@/hooks/useRemote'
+import { api } from '@/lib/api'
+import type { Client, ClientDetail, ReceivableStatus } from '@/types'
+import { civilDate, money, type ContractOption } from '@/types/crm'
+import './ClientsPage.css'
+
+interface Props {
+  onClientCreated?: (client: Client) => void
+  onClientDeleted?: (id: string) => void
+  focusId?: string
+  focusContractId?: string
+  onCloseProfile?: () => void
+  onOpenTasks?: (contractId: string) => void
+  onOpenPipeline?: (clientId: string) => void
+  onOpenProposals?: (clientId: string) => void
+  onOpenProposal?: (id: string) => void
+  onOpenCommercialProject?: (id: string) => void
+  onOpenFinance?: (clientId: string) => void
+  onQuote?: (clientId: string) => void
+  onOpenAgenda?: (reminderId: string) => void
+  canUseRelationships?: boolean
+}
+
+const PAGE_SIZE = 24
+const FINANCE: Record<ReceivableStatus, string> = {
+  open: 'A vencer', overdue: 'Em atraso', paid: 'Em dia', cancelled: 'Cancelada',
+}
+
+function initials(name: string | null) {
+  return name?.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR') || '?'
+}
+
+export default function ClientsPage({
+  onClientCreated, onClientDeleted, focusId, focusContractId, onCloseProfile, ...profileActions
+}: Props) {
+  const [search, setSearch] = useState('')
+  const [service, setService] = useState('')
+  const [financial, setFinancial] = useState('')
+  const [favorites, setFavorites] = useState(false)
+  const [sort, setSort] = useState('recent')
+  const [view, setView] = useState<'cards' | 'list'>('cards')
+  const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState(focusId || '')
+  const [showNew, setShowNew] = useState(false)
+  const [pendingFavorite, setPendingFavorite] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const shouldFocus = useRef(Boolean(focusId))
+  const returnFocusId = useRef('')
+
+  const query = new URLSearchParams({ search, service, financial, favorites: String(favorites), sort, page: String(page), limit: String(PAGE_SIZE) })
+  const clients = useRemote<Client[]>('/api/v1/clients?' + query)
+  const detail = useRemote<ClientDetail>(selected ? '/api/v1/clients/' + encodeURIComponent(selected) : null)
+  const contracts = useRemote<ContractOption[]>('/api/v1/crm/contracts')
+  const services = [...new Set((contracts.data || []).filter(contract => contract.status !== 'cancelled').map(contract => contract.service_name))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const total = clients.data?.[0]?.totalCount || 0
+  const lastPage = Math.max(page, Math.ceil(total / PAGE_SIZE))
+  const hasFilters = Boolean(search || service || financial || favorites)
+
+  const shownClientId = detail.data?.id
+  useEffect(() => {
+    if (!shouldFocus.current) return
+    const opener = !selected && returnFocusId.current && document.getElementById('client-name-' + returnFocusId.current)
+    if (!selected || shownClientId) shouldFocus.current = false
+    if (opener) opener.focus()
+    else if (document.activeElement === document.body || !selected || !shownClientId) titleRef.current?.focus()
+  }, [selected, shownClientId])
+
+  function openProfile(id: string) {
+    returnFocusId.current = id
+    shouldFocus.current = true
+    setError('')
+    setSelected(id)
+  }
+
+  function closeProfile(restoreFocus = true) {
+    if (!restoreFocus) returnFocusId.current = ''
+    shouldFocus.current = true
+    setError('')
+    setSelected('')
+    if (selected === focusId) onCloseProfile?.()
+  }
+
+  function resetFilters() {
+    setSearch('')
+    setService('')
+    setFinancial('')
+    setFavorites(false)
+    setPage(1)
+  }
+
+  async function favorite(client: Client) {
+    if (pendingFavorite) return
+    setPendingFavorite(client.id)
+    setError('')
+    try {
+      await api.patch('/api/v1/clients/' + encodeURIComponent(client.id), { favorite: !client.favorite })
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Não foi possível atualizar os favoritos.')
+    } finally {
+      setPendingFavorite(null)
+    }
+  }
+
+  function favoriteButton(client: Client) {
+    const action = client.favorite ? 'Remover dos favoritos' : 'Marcar como favorito'
+    return <button type="button" className="clients-favorite" title={action}
+      aria-label={action + ': ' + (client.name || 'Contato sem nome')} aria-pressed={Boolean(client.favorite)}
+      disabled={Boolean(pendingFavorite)} onClick={() => void favorite(client)}>
+      <Star size={17} fill={client.favorite ? 'currentColor' : 'none'} />
+    </button>
+  }
+
+  return <div className="module-page clients-page">
+    {selected ? <>
+      <nav aria-label="Navegação do cliente" className="clients-breadcrumb">
+        <button type="button" onClick={() => closeProfile()}><ChevronLeft size={17} aria-hidden="true" /> Voltar para clientes</button>
+      </nav>
+      {error && <p role="alert" className="form-error clients-error">{error}</p>}
+      {detail.data ? <ClientProfile key={detail.data.id} client={detail.data} titleRef={titleRef} focusContractId={selected===focusId?focusContractId:undefined}
+        favoriteAction={favoriteButton(detail.data)}
+        onDeleted={() => {
+          if (clients.data?.length === 1 && page > 1) setPage(page - 1)
+          closeProfile(false)
+          onClientDeleted?.(selected)
+        }} {...profileActions} /> :
+        <section className="clients-surface clients-profile-placeholder">
+          <h1 ref={titleRef} tabIndex={-1}>Perfil do cliente</h1>
+          {detail.error ? <ErrorState message={detail.error} retry={detail.reload} /> : <LoadingState />}
+        </section>}
+    </> : <>
+      <header className="page-heading clients-heading">
+        <div>
+          <h1 ref={titleRef} tabIndex={-1}>Clientes</h1>
+          <p className="page-subtitle">Gerencie sua carteira, mantenha contato e acompanhe os serviços contratados.</p>
+        </div>
+        <button type="button" className="button button-primary" onClick={() => setShowNew(true)}><Plus size={18} /> Novo contato</button>
+      </header>
+      <section className="clients-surface clients-controls" aria-label="Filtros de clientes">
+        <div className="clients-search">
+          <Search size={18} aria-hidden="true" />
+          <input type="search" aria-label="Buscar clientes" value={search} placeholder="Nome, e-mail, WhatsApp ou serviço"
+            onChange={event => { setSearch(event.target.value); setPage(1) }} />
+          {search && <button type="button" aria-label="Limpar busca" onClick={() => { setSearch(''); setPage(1) }}><X size={16} /></button>}
+        </div>
+        <select aria-label="Serviço contratado" value={service} onChange={event => { setService(event.target.value); setPage(1) }}>
+          <option value="">Todos os serviços</option>
+          {service && !services.includes(service) && <option value={service}>{service}</option>}
+          {services.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <select aria-label="Situação financeira" value={financial} onChange={event => { setFinancial(event.target.value); setPage(1) }}>
+          <option value="">Todas as cobranças</option>
+          <option value="open">A vencer</option>
+          <option value="overdue">Em atraso</option>
+          <option value="paid">Em dia</option>
+          <option value="none">Sem cobranças</option>
+        </select>
+        <button type="button" className="button button-secondary clients-filter-favorite" aria-pressed={favorites}
+          onClick={() => { setFavorites(!favorites); setPage(1) }}>
+          <Star size={16} fill={favorites ? 'currentColor' : 'none'} /> Favoritos
+        </button>
+      </section>
+      <section aria-label="Diretório de clientes" className="clients-results" aria-busy={clients.loading}>
+        <div className="clients-results-bar">
+          <p aria-live="polite"><strong>{hasFilters ? 'Resultados' : 'Sua carteira'}</strong>
+            {clients.data && <span>{total.toLocaleString('pt-BR')} {total === 1 ? 'contato' : 'contatos'}</span>}
+          </p>
+          <div className="clients-actions">
+            <label className="clients-sort">
+              <ArrowDownWideNarrow size={17} aria-hidden="true" />
+              <select aria-label="Ordenar clientes" value={sort} onChange={event => { setSort(event.target.value); setPage(1) }}>
+                <option value="recent">Mais recentes</option>
+                <option value="name_asc">Nome de A a Z</option>
+                <option value="name_desc">Nome de Z a A</option>
+                <option value="renewal">Fim de vigência</option>
+              </select>
+            </label>
+            <div className="clients-view-toggle" role="group" aria-label="Visualização de clientes">
+              <button type="button" title="Cartões" aria-label="Cartões" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={17} /></button>
+              <button type="button" title="Lista" aria-label="Lista" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={18} /></button>
+            </div>
+          </div>
+        </div>
+        {error && <p role="alert" className="form-error clients-error">{error}</p>}
+        {clients.error ? <div className="clients-surface"><ErrorState message={clients.error} retry={clients.reload} /></div> :
+          clients.loading && !clients.data ? <div className="clients-surface"><LoadingState /></div> :
+          !clients.data?.length ? <div className="clients-surface">
+            <EmptyState title={hasFilters ? 'Nenhum contato encontrado' : 'Sua carteira começa aqui'}
+              text={hasFilters ? 'Ajuste a busca ou os filtros para ver outros contatos.' : 'Cadastre um cliente ou prospect para reunir seus dados, contratos e próximos passos.'}>
+              {hasFilters ? <button type="button" className="button button-secondary" onClick={resetFilters}>Limpar filtros</button> :
+                <button type="button" className="button button-primary" onClick={() => setShowNew(true)}>Cadastrar contato</button>}
+            </EmptyState>
+          </div> : <ul className={'clients-collection clients-collection--' + view}>
+            {clients.data.map(client => {
+              const name = client.name?.trim() || 'Contato sem nome'
+              return <li key={client.id} className="clients-surface clients-entry">
+                <div className="clients-entry-identity">
+                  <span className="clients-avatar" aria-hidden="true">{initials(client.name)}</span>
+                  <div>
+                    <h2><button type="button" id={'client-name-' + client.id} onClick={() => openProfile(client.id)}>{name}</button></h2>
+                    <p><ContactRound size={14} aria-hidden="true" />{client.email || client.whatsapp || 'Sem canal de contato'}</p>
+                  </div>
+                </div>
+                <dl className="clients-entry-details">
+                  <div><dt>Serviço</dt><dd>{client.activeService || 'Sem contrato'}</dd></div>
+                  <div><dt>Mensalidade</dt><dd>{client.monthlyFee == null ? '—' : money(client.monthlyFee)}</dd></div>
+                  <div className="clients-entry-renewal"><dt>Fim da vigência</dt><dd>{client.contractEndDate ? civilDate(client.contractEndDate) : '—'}</dd></div>
+                </dl>
+                <div className="clients-entry-footer">
+                  <span className={'status-pill status-' + (client.financialStatus || 'neutral')}>
+                    <CircleDollarSign size={13} aria-hidden="true" />{client.financialStatus ? FINANCE[client.financialStatus] : 'Sem cobranças'}
+                  </span>
+                  <button type="button" className="clients-open-link" aria-label={'Abrir perfil de ' + name} onClick={() => openProfile(client.id)}>
+                    Ver perfil <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                {favoriteButton(client)}
+              </li>
+            })}
+          </ul>}
+        {lastPage > 1 && <nav className="clients-pagination" aria-label="Paginação de clientes">
+          <button type="button" className="button button-secondary" disabled={page <= 1 || clients.loading} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /> Anterior</button>
+          <span aria-live="polite">Página {page} de {lastPage}</span>
+          <button type="button" className="button button-secondary" disabled={page >= lastPage || clients.loading} onClick={() => setPage(page + 1)}>Próxima <ChevronRight size={16} /></button>
+        </nav>}
+      </section>
+    </>}
+    {showNew && <NewClientModal onClose={() => setShowNew(false)} onCreate={client => {
+      openProfile(client.id)
+      onClientCreated?.(client)
+    }} />}
   </div>
 }

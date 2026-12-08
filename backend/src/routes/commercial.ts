@@ -11,12 +11,14 @@ import { bounded, draftFields, integer, object, parseDraft, pdfEvidence, publicT
 import {
   acceptedVersion, clientName, commercialLinkConfigured, commercialSettings, contractForVersion, contractedProject,
   changeProposalDisposition, createContractDraft, createContractedProject, draftValues, fromStoredDraft, publicContract, publish, publicVersion,
-  listCommercialProposals, quoteColumns, quoteDetails, quoteDraft, quoteVersion, recordEvent, safeVersion, type CommercialScope,
+  listCommercialProposals, listContractedProjects, quoteColumns, quoteDetails, quoteDraft, quoteVersion, recordEvent, safeVersion, type CommercialScope,
 } from '../services/commercial-store'
 import { endpoint } from './personal'
 import { recordSaasUsage, resolveSaasAccess, type FeatureAccess } from '../services/saas'
 
 const draftSet = 'client_id=$4,client_name=$5,title=$6,briefing=$7,model=$8::text::jsonb,quantities=$9::text::jsonb,quote=$10::text::jsonb,terms=$11,commercial=$12::text::jsonb,presentation=$13::text::jsonb,proposal_text=$14'
+const betaPipelineAllowed = (features: Record<string, FeatureAccess>) =>
+  ['beta.pipeline', 'crm.basic', contracts].every(key => features[key]?.allowed === true)
 const positiveVersion = (value: unknown) => integer(value, 1, 2_147_483_646, 'Versão')
 
 function userScope(req: Request): CommercialScope {
@@ -164,16 +166,25 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     })
   })
   router.get('/proposals', endpoint(async (req, res) => {
-    res.json(await listCommercialProposals(database, userScope(req), req.query.archived === 'true'))
+    const clientId = req.query.clientId === undefined ? null : uuid(req.query.clientId)
+    res.json(await listCommercialProposals(database, userScope(req), req.query.archived === 'true', clientId))
   }))
   router.post('/proposals', endpoint(async (req, res) => {
     const scope = userScope(req)
-    const result = await write(req, [proposals,calculator], async tx => {
-      const { draftKey, opportunityId, ...payload } = object(req.body, [...draftFields, 'draftKey', 'opportunityId'])
+    const result = await write(req, [proposals,calculator], async (tx, features) => {
+      const { draftKey, opportunityId, pipelineOpportunityId, ...payload } = object(req.body, [...draftFields, 'draftKey', 'opportunityId', 'pipelineOpportunityId'])
       const parsed = parseDraft(payload)
       const key = draftKey === undefined ? null : uuid(draftKey)
       if (req.user?.betaTester && opportunityId !== undefined) throw closed()
-      const opportunity = opportunityId === undefined ? null : await growthOpportunity(tx, await growthAccess(tx,req.user), uuid(opportunityId), true)
+      if (opportunityId !== undefined && pipelineOpportunityId !== undefined) throw new InputError('Informe uma única origem para a proposta.')
+      if (pipelineOpportunityId !== undefined && req.user?.betaTester && !betaPipelineAllowed(features)) throw closed()
+      let opportunity = opportunityId === undefined ? null : await growthOpportunity(tx, await growthAccess(tx,req.user), uuid(opportunityId), true)
+      if (pipelineOpportunityId !== undefined) {
+        const [deal] = await tx.query('SELECT id,client_id,stage FROM opportunities WHERE organization_id=$1 AND id=$2 FOR UPDATE',
+          [scope.org, uuid(pipelineOpportunityId)])
+        if (!deal) throw new InputError('Oportunidade não encontrada nesta carteira.',404)
+        opportunity = deal
+      }
       if (opportunity && (opportunity.client_id !== parsed.clientId || ['won','lost'].includes(opportunity.stage))) {
         throw new InputError('Confira o cliente e a etapa da oportunidade antes de criar a proposta.',409)
       }
@@ -182,12 +193,13 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
         'VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8::text::jsonb,$9::text::jsonb,$10,$11::text::jsonb,$12::text::jsonb,$13,$14,now()) ON CONFLICT(organization_id,user_id,draft_key) DO NOTHING RETURNING ' + quoteColumns, [scope.org, scope.user, ...values, key])
       const [existing] = created ? [created] : await tx.query('SELECT ' + quoteColumns + " FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND draft_key=$3 AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL", [scope.org, scope.user, key])
       if (!existing) throw new InputError('Este rascunho foi excluído. Crie uma nova proposta.',409)
-      if (opportunity) {
-        if (created) await tx.query('UPDATE quote_proposals SET opportunity_id=$4 WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org,scope.user,created.id,opportunity.id])
-        else {
-          const [link] = await tx.query('SELECT opportunity_id FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3', [scope.org,scope.user,existing.id])
-          if (link.opportunity_id !== opportunity.id) throw new InputError('O orçamento já está vinculado a outra oportunidade.',409)
-        }
+      if (created && opportunity) {
+        await tx.query('UPDATE quote_proposals SET opportunity_id=$4 WHERE organization_id=$1 AND user_id=$2 AND id=$3',
+          [scope.org,scope.user,created.id,opportunity.id])
+      } else if (!created) {
+        const [link] = await tx.query("SELECT to_jsonb(quote_proposals)->>'opportunity_id' AS opportunity_id FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND id=$3",
+          [scope.org,scope.user,existing.id])
+        if (link.opportunity_id !== (opportunity?.id ?? null)) throw new InputError('A origem comercial do rascunho já foi definida.',409)
       }
       return { created: !!created, row: await quoteDetails(tx, scope, existing) }
     })
@@ -317,7 +329,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     const version = positiveVersion(body.version)
     if (body.confirmed !== true) throw new InputError('Confirme que a evidência corresponde à versão publicada e foi conferida.')
     const { filename, document, digest } = pdfEvidence(body.evidenceBase64, body.fileName)
-    const result = await write(req, [contracts,conversion], async tx => {
+    const result = await write(req, [contracts,conversion], async (tx, features) => {
       const { contract, approved } = await contractContext(tx, scope, id)
       const proposal = await quoteDraft(tx,scope,id)
       if (version !== contract.version || contract.status === 'draft') throw new InputError('Formalize somente a versão revisada e publicada.', 409)
@@ -327,6 +339,7 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
         return { contract, project_id: contract.project_id }
       }
       if (proposal.opportunity_id) {
+        if (req.user?.betaTester && !betaPipelineAllowed(features)) throw closed()
         const [won] = await tx.query("UPDATE opportunities SET stage='won',closed_at=now(),updated_at=now() WHERE organization_id=$1 AND id=$2 AND stage NOT IN ('lost','won') RETURNING id", [scope.org,proposal.opportunity_id])
         if (!won) throw new InputError('Confira a etapa da oportunidade vinculada no Pipeline.',409)
       }
@@ -345,8 +358,24 @@ export function createCommercialRouter(database: Database = postgresDatabase(db)
     res.attachment(file.evidence_filename).type('application/octet-stream').send(Buffer.from(file.evidence))
   }))
 
+  router.get('/projects', endpoint(async (req, res) => {
+    const page = req.query.page === undefined ? 1 : integer(Number(req.query.page), 1, 1_000_000, 'Página')
+    const limit = req.query.limit === undefined ? 12 : integer(Number(req.query.limit), 1, 100, 'Limite')
+    const search = req.query.search === undefined ? '' : bounded(req.query.search, 120, 'Busca', false)
+    const status = req.query.status === undefined ? '' : bounded(req.query.status, 12, 'Situação', false)
+    if (status && !['planned','active','paused','done'].includes(status)) throw new InputError('Situação do projeto inválida.')
+    res.json(await listContractedProjects(database, userScope(req), { page, limit, search, status }))
+  }))
+
   router.get('/projects/:id', endpoint(async (req, res) => {
-    res.json(await contractedProject(database, userScope(req), uuid(req.params.id)))
+    const scope = userScope(req), projectId = uuid(req.params.id)
+    const project = await contractedProject(database, scope, projectId)
+    const params = [scope.org, scope.user, projectId]
+    const [milestones, activity] = await Promise.all([
+      database.query('SELECT id,title,acceptance,completed_at FROM personal_milestones WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 ORDER BY position,id LIMIT 100', params),
+      database.query("SELECT id,summary,created_at FROM personal_project_updates WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND kind IN ('decision','milestone') ORDER BY created_at DESC,id DESC LIMIT 20", params),
+    ])
+    res.json({ ...project, milestones, activity })
   }))
   const safeParseError: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error.status === 413 ? 413 : 400).json({ error: error.status === 413 ? 'O conteúdo ultrapassa o tamanho permitido.' : 'Não foi possível ler o conteúdo enviado.' })

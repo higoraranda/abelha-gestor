@@ -1,5 +1,18 @@
 # Abelha | Roadmap multiusuário: entrega e gates
 
+## Abelha 2.0.2 — experiência comercial
+
+Financeiro, Growth, Busca Lead, Projetos, Visão geral e Configurações foram trabalhados na worktree da 2.0. A evolução usa as APIs comerciais existentes e um diretório de projetos contratados por organização e titular. [Relatório, fórmulas e gates da 2.0.2](ABELHA-2.0.2-CRM.md).
+
+## Abelha 2.0.1 — núcleo comercial
+
+Pipeline, Clientes, Calculadora, Propostas e Contratos compartilham a jornada de negociação no checkout da 2.0. O Prompt 2.0.2 fica reservado para Financeiro, Growth, Projetos e conclusão da Visão geral. [Relatório da 2.0.1](ABELHA-2.0.1-NUCLEO-COMERCIAL.md)
+
+## Abelha 2.0 — 07/12/2026
+
+A reconstrução segue na branch `codex/abelha-v2`, a partir do candidato `6cb81cd`. O Prompt 10.3 está suspenso. A navegação e o sistema visual precedem a reconstrução dos módulos. O candidato da 2.0 tem gates próprios de integração, isolamento, PWA e aceite, com homologação após confirmação do destino e do banco. [Sequência e dependências](ABELHA-2-DISCOVERY.md)
+
+
 ## Prompt 10.2.2 — simplificação da Beta Privada
 
 Consolidação de CRM e Personal com os módulos do [escopo vigente](briefing-aprovado.md). As descontinuações se aplicam também ao Owner e preservam a persistência histórica. A publicação é exclusiva de HML. O aceite verifica navegação, escopo dos módulos, autorização, rotas descontinuadas, PWA e automações. A atualização do worker usa o mesmo alias protegido entre os dois builds. O proprietário mantém o aceite da instalação nativa e a decisão de publicação produtiva.

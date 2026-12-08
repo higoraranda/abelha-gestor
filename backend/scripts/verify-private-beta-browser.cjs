@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const { once } = require('node:events')
-const { readFile } = require('node:fs/promises')
+const { mkdir, readFile } = require('node:fs/promises')
 const net = require('node:net')
 const path = require('node:path')
 const { Module } = require('node:module')
@@ -18,6 +18,9 @@ const database = path.join(__dirname,'../src/db')
 const frontend = path.join(__dirname,'../../frontend/dist')
 const password = 'synthetic private beta browser password'
 const commercial = '/api/v1/commercial'
+const captureDirectory = process.env.ABELHA_CORE_CAPTURE_DIRECTORY
+const crmCaptureDirectory = process.env.ABELHA_CRM_CAPTURE_DIRECTORY
+const verifyCrmExperience = process.env.ABELHA_VERIFY_CRM === '1' || Boolean(crmCaptureDirectory)
 
 async function run() {
   const base = new PGlite()
@@ -38,10 +41,12 @@ async function run() {
       '20261126_member_modules','20261126_quote_proposals','20261127_managed_accounts','20261127_project_pipeline',
       '20261127_quote_proposal_decisions','20261128_auth_rate_buckets','20261129_quote_proposal_workflow',
       '20261130_commercial_flow','20261130_saas_foundation','20261206_private_beta',
+      '20261130_saas_lead_intelligence','20261201_saas_growth',
     ]
     for (const migration of migrations) await pg.exec(await readFile(path.join(database,'migrations',migration+'.sql'),'utf8'))
     await pg.query('INSERT INTO saas_platform_owner(organization_id,user_id) VALUES($1,$2)',[owner.organization_id,owner.id])
-    await insertUser('beta@example.invalid','Beta sintético','member',true)
+    await pg.query("INSERT INTO saas_organization_plans VALUES($1,'pro','manual')",[owner.organization_id])
+    const betaUser=await insertUser('beta@example.invalid','Beta sintético','member',true)
     wire = new PGLiteSocketServer({db:pg,host:'127.0.0.1',port:0})
     await wire.start()
     dbPort = Number(wire.getServerConn().split(':').at(-1))
@@ -73,7 +78,7 @@ async function run() {
     browser = await chromium.launch({headless:true,executablePath:process.env.ABELHA_BROWSER_EXECUTABLE})
     const errors=[]
     async function pageFor(email, width) {
-      const context=await browser.newContext({viewport:{width,height:880},colorScheme:'dark',timezoneId:'America/Sao_Paulo',serviceWorkers:'block'})
+      const context=await browser.newContext({viewport:{width,height:880},colorScheme:'dark',timezoneId:'America/Sao_Paulo',serviceWorkers:'allow'})
       await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort())
       const page=await context.newPage()
       page.on('pageerror',error=>errors.push(error.message))
@@ -91,27 +96,248 @@ async function run() {
       return res.json()
     }
     const ownerPage=await pageFor('owner@example.invalid',1440)
+    await ownerPage.waitForFunction(()=>document.querySelector('[data-pwa-worker="activated"]')!==null)
+    assert.deepEqual(await ownerPage.evaluate(()=>caches.keys()),[])
     await ownerPage.goto(origin+'/admin?section=users')
     await ownerPage.getByRole('heading',{name:'Usuários',exact:true}).waitFor()
     await ownerPage.getByText('Beta Tester',{exact:true}).waitFor()
 
+
+    await ownerPage.goto(origin+'/?view=clients')
+    await ownerPage.getByRole('button',{name:'Novo contato',exact:true}).click()
+    const newContact = ownerPage.getByRole('dialog',{name:'Novo contato',exact:true})
+    await newContact.getByLabel('Nome',{exact:true}).fill('Estúdio de teste')
+    const createdContact = ownerPage.waitForResponse(res=>res.request().method()==='POST'&&res.url().endsWith('/api/v1/clients'))
+    await newContact.getByRole('button',{name:'Salvar contato',exact:true}).click()
+    assert.equal((await createdContact).status(),201)
+    const coreClient=await (await createdContact).json()
+    await ownerPage.getByText('Estúdio de teste',{exact:true}).first().waitFor()
+    await ownerPage.goto(origin+'/?view=pipeline&client='+coreClient.id)
+
+    const title='Portal de atendimento'
+    const details='Escopo inicial da negociação sintética.'
+    await ownerPage.getByRole('button',{name:'Nova oportunidade',exact:true}).click()
+    const dealForm=ownerPage.getByRole('dialog',{name:'Nova oportunidade',exact:true})
+    await dealForm.getByLabel('Oportunidade',{exact:true}).fill(title)
+    await dealForm.getByLabel('Valor previsto',{exact:true}).fill('1200')
+    await dealForm.getByLabel('Detalhes',{exact:true}).fill(details)
+    const createdDeal=ownerPage.waitForResponse(res=>res.request().method()==='POST'&&res.url().endsWith('/api/v1/crm/opportunities'))
+    await dealForm.getByRole('button',{name:'Salvar oportunidade',exact:true}).click()
+    assert.equal((await createdDeal).status(),201)
+    const deal=await (await createdDeal).json()
+
+    await ownerPage.getByRole('button',{name:/^Quadro$/}).click()
+    const card=ownerPage.locator('.pipeline-card').filter({hasText:title})
+    const proposalColumn=ownerPage.getByRole('region',{name:'Proposta',exact:true})
+    await card.waitFor()
+    const moved=ownerPage.waitForResponse(res=>res.request().method()==='PATCH'&&res.url().endsWith('/api/v1/crm/opportunities/'+deal.id))
+    await card.dragTo(proposalColumn.locator('.pipeline-column-heading'))
+    assert.equal((await moved).status(),200)
+    assert.equal((await (await moved).json()).stage,'proposal')
+    await ownerPage.reload()
+    await ownerPage.getByRole('button',{name:/^Quadro$/}).click()
+    await proposalColumn.getByRole('button',{name:title,exact:true}).click()
+    const dealDetail=ownerPage.getByRole('dialog',{name:'Detalhes da oportunidade'})
+    await dealDetail.getByRole('button',{name:'Criar orçamento',exact:true}).click()
+    await ownerPage.getByRole('heading',{name:'Calculadora de valores',exact:true}).waitFor()
+    await ownerPage.getByText('Cliente vinculado',{exact:true}).waitFor()
+    assert.equal(await ownerPage.getByLabel('Nome do projeto',{exact:true}).inputValue(),title)
+    assert.equal(await ownerPage.getByLabel('Briefing',{exact:true}).inputValue(),details)
+    await ownerPage.getByLabel('Investimento base (R$)',{exact:true}).fill('1500')
+    await ownerPage.getByRole('button',{name:'Revisar orçamento',exact:true}).click()
+    const newProposal=ownerPage.waitForResponse(res=>res.request().method()==='POST'&&res.url().endsWith('/api/v1/commercial/proposals'))
+    await ownerPage.getByRole('button',{name:'Gerar proposta',exact:true}).click()
+    assert.equal((await newProposal).status(),201)
+    const proposal=await (await newProposal).json()
+    const proposalPath=commercial+'/proposals/'+proposal.id
+    const detail=(await (await ownerPage.request.get(origin+proposalPath)).json())
+    assert.equal(detail.opportunity_id,deal.id)
+    assert.equal(detail.quote.oneTimeCents,150000)
+    await ownerPage.getByRole('button',{name:'Publicar proposta',exact:true}).click()
+    const publishing=ownerPage.getByRole('dialog',{name:'Publicar proposta',exact:true})
+    await publishing.getByRole('button',{name:'Publicar e gerar link',exact:true}).click()
+    const publicLink=await ownerPage.getByRole('link',{name:'Abrir link',exact:true}).getAttribute('href')
+    assert.ok(publicLink?.startsWith(origin+'/proposta#'))
+    const privateContext=await browser.newContext({viewport:{width:1440,height:900},timezoneId:'America/Sao_Paulo'})
+    await privateContext.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort())
+    const recipient=await privateContext.newPage()
+    recipient.on('pageerror',error=>errors.push(error.message))
+    await recipient.goto(publicLink)
+    await recipient.getByRole('button',{name:'Confirmar proposta e seguir para o contrato',exact:true}).click()
+    await recipient.getByLabel('Nome do representante autorizado',{exact:true}).fill('Pessoa sintética')
+    await recipient.getByRole('checkbox',{name:/Confirmo que li/}).check()
+    await recipient.getByRole('button',{name:'Registrar aceite',exact:true}).click()
+    await recipient.getByText(/proposta aceita/i).first().waitFor()
+    const acceptedCore=(await (await ownerPage.request.get(origin+proposalPath)).json())
+    const reviewedCore=await write(ownerPage,proposalPath+'/contract',{
+      version:acceptedCore.contract.version,title:'Instrumento sintético',clauses:'Cláusulas revisadas para o cenário local.',
+    },'PATCH')
+    const releasedCore=await write(ownerPage,proposalPath+'/contract/publish',{version:reviewedCore.version,reviewed:true})
+    const completedCore=await write(ownerPage,proposalPath+'/contract/formalize',{
+      version:releasedCore.version,confirmed:true,fileName:'instrumento-sintetico.pdf',
+      evidenceBase64:Buffer.from('%PDF-1.4\nEvidência sintética\n%%EOF').toString('base64'),
+    })
+    assert.ok(completedCore.project_id)
+    const pipelineState=await (await ownerPage.request.get(origin+'/api/v1/crm/opportunities?opportunityId='+deal.id)).json()
+    assert.equal(pipelineState.items[0].stage,'won')
+    const archivedClient=await (await ownerPage.request.get(origin+commercial+'/proposals?clientId='+coreClient.id)).json()
+    assert.ok(archivedClient.some(row=>row.id===proposal.id&&row.project_id===completedCore.project_id))
+
+    const pending=await write(ownerPage,'/api/v1/crm/opportunities',{
+      client_id:coreClient.id,title:'Acompanhamento do portal',amount:420,expected_close:deal.expected_close.slice(0,10),
+    })
+    await ownerPage.goto(origin+'/?view=clients&record='+coreClient.id)
+    await ownerPage.getByRole('heading',{name:/Estúdio de teste/}).waitFor()
+    await ownerPage.getByRole('button',{name:'Editar cadastro',exact:true}).click()
+    const editContact=ownerPage.getByRole('dialog')
+    await editContact.getByLabel('Nome',{exact:true}).fill('Estúdio de teste atualizado')
+    const editedContact=ownerPage.waitForResponse(res=>res.request().method()==='PATCH'&&res.url().endsWith('/api/v1/clients/'+coreClient.id))
+    await editContact.getByRole('button',{name:/Salvar/}).click()
+    assert.equal((await editedContact).status(),200)
+
+    await ownerPage.getByRole('tab',{name:'Propostas e projetos',exact:true}).click()
+    await ownerPage.getByRole('button',{name:title,exact:true}).waitFor()
+    await ownerPage.getByRole('button',{name:'Abrir projeto',exact:true}).waitFor()
+    await ownerPage.getByRole('tab',{name:'Visão geral',exact:true}).click()
+    await ownerPage.getByRole('button',{name:'Ver propostas',exact:true}).click()
+    await ownerPage.waitForURL('**/*view=proposals&client=*')
+    await ownerPage.getByText(title,{exact:true}).first().waitFor()
+
+    const rejectedDraft=await write(ownerPage,commercial+'/proposals',{
+      clientId:coreClient.id,title:'Alternativa sintética',briefing:details,
+      model:detail.model,quantities:detail.quantities,commercial:detail.commercial,
+    })
+    const rejectedPath=commercial+'/proposals/'+rejectedDraft.id
+    const rejectedLink=await write(ownerPage,rejectedPath+'/publish',{revision:1,validDays:7})
+    const rejectedPage=await privateContext.newPage()
+    rejectedPage.on('pageerror',error=>errors.push(error.message))
+    await rejectedPage.goto(origin+'/proposta#'+encodeURIComponent(rejectedLink.token))
+    await rejectedPage.getByRole('button',{name:'Não confirmar proposta',exact:true}).click()
+    await rejectedPage.getByRole('checkbox',{name:/Confirmo que desejo recusar/}).check()
+    await rejectedPage.getByRole('button',{name:'Registrar recusa',exact:true}).click()
+    await rejectedPage.getByText('Recusa registrada. Obrigado pelo retorno.',{exact:true}).waitFor()
+    const rejectedDetail=await (await ownerPage.request.get(origin+rejectedPath)).json()
+    assert.equal(rejectedDetail.status,'refused')
+    assert.equal(rejectedDetail.contract,null)
+
+    const disposable=await write(ownerPage,'/api/v1/clients',{name:'Cadastro descartável'})
+    await ownerPage.goto(origin+'/?view=clients&record='+disposable.id)
+    await ownerPage.getByRole('button',{name:'Excluir cliente',exact:true}).click()
+    const deletion=ownerPage.waitForResponse(res=>res.request().method()==='DELETE'&&res.url().endsWith('/api/v1/clients/'+disposable.id))
+    await ownerPage.getByRole('dialog').getByRole('button',{name:'Confirmar exclusão',exact:true}).click()
+    assert.equal((await deletion).status(),204)
+    assert.equal((await ownerPage.request.get(origin+'/api/v1/clients/'+disposable.id)).status(),404)
+
+    console.log('PASS 2.0.1: cliente, negócio, drag persistido, orçamento com vínculo, publicação e aceite, contrato, projeto e histórico filtrado.')
+
+
+    if (verifyCrmExperience) {
+      await require('./verify-crm-experience.cjs')({
+        page:ownerPage,pg,owner,origin,client:coreClient,projectId:completedCore.project_id,title,directory:crmCaptureDirectory,
+      })
+    }
+
+    if (captureDirectory) {
+      await mkdir(captureDirectory,{recursive:true})
+      for(const [name,stage,amount] of [
+        ['Projeto de catálogo','proposal',1900],
+        ['Automação de solicitações','negotiation',2400],
+        ['Portal de serviços','closing',3500],
+      ]){
+        const fixtureClient=await write(ownerPage,'/api/v1/clients',{name:'Carteira · '+name})
+        await write(ownerPage,'/api/v1/crm/opportunities',{
+          client_id:fixtureClient.id,title:name,amount,expected_close:deal.expected_close.slice(0,10),stage,
+        })
+      }
+      const screens = {
+        pipeline:'/?view=pipeline',
+        clientes:'/?view=clients',
+        perfil:'/?view=clients&record='+coreClient.id,
+        calculadora:'/?view=quote-models&pipelineOpportunity='+pending.id,
+        propostas:'/?view=proposals&client='+coreClient.id,
+        contrato:'/?view=proposals&record='+proposal.id,
+      }
+      for(const [name,route] of Object.entries(screens)){
+        await ownerPage.goto(origin+route)
+        const main=ownerPage.getByRole('main')
+        await main.getByRole('heading',{level:1}).first().waitFor()
+        if(name==='calculadora')await main.getByText('Cliente vinculado',{exact:true}).waitFor()
+        if(name==='perfil')await main.getByRole('heading',{name:'Estúdio de teste atualizado',exact:true}).waitFor()
+        for(const [width,height] of [[1920,1080],[1280,800],[768,1024],[390,844]]){
+          await ownerPage.setViewportSize({width,height})
+          for(const theme of ['dark','light']){
+            if(await ownerPage.locator('html').getAttribute('data-theme')!==theme){
+              await ownerPage.getByRole('button',{name:theme==='light'?'Ativar tema claro':'Ativar tema escuro',exact:true}).click()
+            }
+            await ownerPage.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme)
+            await ownerPage.waitForTimeout(210)
+            const overflow=await ownerPage.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
+            assert.ok(overflow<=1,name+' '+width+' '+theme+' overflow='+overflow)
+            await ownerPage.screenshot({path:path.join(captureDirectory,name+'-'+width+'x'+height+'-'+theme+'.png')})
+          }
+        }
+        await ownerPage.setViewportSize({width:1440,height:900})
+      }
+      for(const [width,height] of [[1920,1080],[1280,800],[768,1024],[390,844]]){
+        await recipient.setViewportSize({width,height})
+        for(const theme of ['dark','light']){
+          await recipient.evaluate(theme=>{
+            localStorage.setItem('abelha-theme',theme)
+            document.documentElement.dataset.theme=theme
+          },theme)
+          assert.ok(await recipient.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1)
+          await recipient.screenshot({path:path.join(captureDirectory,'proposta-publica-'+width+'x'+height+'-'+theme+'.png')})
+        }
+      }
+      console.log('PASS responsividade do núcleo comercial: 56 estados entre desktop, notebook, tablet, celular e dois temas.')
+    }
+
     const page=await pageFor('beta@example.invalid',1440)
-    await page.getByRole('heading',{name:'Bom ter você por aqui, Beta.'}).waitFor()
+    await page.getByRole('heading',{name:'Visão geral',exact:true}).waitFor()
     const nav=page.getByRole('navigation',{name:'Navegação principal'})
-    for(const label of ['Clientes','Agenda','Financeiro','Entregas','Propostas','Calculadora']) {
+    for(const label of ['Clientes','Agenda','Financeiro','Projetos e tarefas','Configurações']) {
       await nav.getByRole('button',{name:label,exact:true}).waitFor()
     }
-    assert.equal(await nav.getByText(/Pipeline|Growth|Buscar leads|Conversas|Relatórios/).count(),0)
+    await page.locator('summary').getByText('Ferramentas',{exact:true}).click()
+    const tools=page.getByRole('navigation',{name:'Ferramentas comerciais'})
+    for(const label of ['Propostas e contratos','Calculadora']) {
+      await tools.getByRole('button',{name:label,exact:true}).waitFor()
+    }
+    assert.equal(await nav.getByText(/Pipeline|Growth|Conversas/).count(),0)
+    assert.equal(await tools.getByText(/Busca Lead|Indicadores/).count(),0)
     assert.equal(await page.getByRole('button',{name:'Meu plano'}).count(),0)
-    for(const route of ['/?view=pipeline','/?view=leads','/?space=personal&view=personal-prices','/admin']) {
+    await nav.getByRole('button',{name:'Agenda',exact:true}).click()
+    await page.getByRole('button',{name:'Semana',exact:true}).click()
+    assert.equal(await page.locator('.calendar-grid-week [data-agenda-day]').count(),7)
+    for(const route of ['/?view=pipeline','/?view=leads','/?view=growth','/admin']) {
       await page.goto(origin+route)
       await page.getByRole('heading',{name:'Acesso restrito'}).waitFor()
     }
+
+    await page.goto(origin+'/?space=personal&view=personal-prices')
+    await page.getByRole('heading',{name:'Meu dia',exact:true}).waitFor()
 
     const client=await write(page,'/api/v1/clients',{name:'Cliente sintético'})
     const draftInput={clientId:client.id,title:'Proposta sintética para excluir',briefing:'Escopo sintético',
       model:{version:1,name:'Modelo sintético',baseCents:10000,monthlyCents:0,discountBps:0,lines:[]},
       quantities:{},commercial:{serviceTypes:['site'],optionalItems:[],payment:{downPaymentCents:0,installments:1}}}
+
+    const betaDeal = (await pg.query(
+      "INSERT INTO opportunities(organization_id,client_id,title,amount,expected_close) VALUES($1,$2,'Negociação de teste Beta',250,'2027-01-15') RETURNING id",
+      [betaUser.organization_id,client.id],
+    )).rows[0]
+    const linkedBetaInput = {...draftInput,pipelineOpportunityId:betaDeal.id}
+    const tryLinked = () => page.request.post(origin+commercial+'/proposals',{data:linkedBetaInput,headers:{'X-Abelha-Client':'web'}})
+    assert.equal((await tryLinked()).status(),403)
+    assert.equal((await page.request.get(origin+proposalPath)).status(),404)
+    await pg.query("INSERT INTO saas_entitlement_overrides VALUES($1,'beta.pipeline','grant',NULL,NULL)",[betaUser.organization_id])
+    const linkedBeta = await tryLinked()
+    assert.equal(linkedBeta.status(),201)
+    const betaLinkedDraft = await linkedBeta.json()
+    await pg.query("DELETE FROM saas_entitlement_overrides WHERE organization_id=$1 AND feature_key='beta.pipeline'",[betaUser.organization_id])
+    assert.equal((await tryLinked()).status(),403)
+    await write(page,commercial+'/proposals/'+betaLinkedDraft.id,undefined,'DELETE')
+
     const draft=await write(page,commercial+'/proposals',draftInput)
     const publication=await write(page,commercial+'/proposals/'+draft.id+'/publish',{revision:1,validDays:7})
     await page.goto(origin+'/?view=proposals&record='+draft.id)
@@ -143,7 +369,7 @@ async function run() {
     await page.getByRole('button',{name:'Arquivar proposta',exact:true}).click()
     await dialog.getByRole('button',{name:'Arquivar proposta',exact:true}).click()
     await page.getByText('Proposta arquivada',{exact:true}).waitFor()
-    await page.getByRole('checkbox',{name:'Ver arquivadas'}).check()
+    await page.getByRole('button',{name:'Arquivadas',exact:true}).click()
     await page.getByText(signed.title,{exact:true}).waitFor()
     const archived=await (await page.request.get(origin+signedPath)).json()
     assert.ok(archived.archived_at&&archived.contract.has_evidence)
@@ -154,7 +380,7 @@ async function run() {
     const personal=origin+'/?space=personal&view=personal-overview'
     const refreshed=page.waitForResponse(res=>res.url().endsWith('/api/v1/personal/finance/reminder'))
     await page.goto(personal)
-    await page.getByRole('button',{name:'Registrar fatura'}).click()
+    await page.getByRole('button',{name:'Atualizar fatura',exact:true}).click()
     await page.getByLabel('Valor atual da fatura (R$)',{exact:true}).fill('100')
     await page.getByRole('button',{name:'Registrar fatura'}).click()
     await page.getByText(/Fatura registrada/).waitFor()
@@ -162,14 +388,16 @@ async function run() {
     const afterSave=page.waitForResponse(res=>res.url().endsWith('/api/v1/personal/finance/reminder'))
     await page.goto(personal)
     assert.deepEqual(await (await afterSave).json(),{due:false})
-    await page.getByRole('heading',{name:'Espaço para a sua vida.'}).waitFor()
-    assert.equal(await page.locator('.personal-morning').count(),0)
+    await page.getByRole('heading',{name:'Meu dia',exact:true}).waitFor()
+    await page.getByText('Sem lembrete pendente',{exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Atualizar fatura',exact:true}).count(),0)
     const phone=await pageFor('beta@example.invalid',390)
     const response=phone.waitForResponse(res=>res.url().endsWith('/api/v1/personal/finance/reminder'))
     await phone.goto(personal)
     assert.deepEqual(await (await response).json(),{due:false})
-    await phone.getByRole('heading',{name:'Espaço para a sua vida.'}).waitFor()
-    assert.equal(await phone.locator('.personal-morning').count(),0)
+    await phone.getByRole('heading',{name:'Meu dia',exact:true}).waitFor()
+    await phone.getByText('Sem lembrete pendente',{exact:true}).waitFor()
+    assert.equal(await phone.getByRole('button',{name:'Atualizar fatura',exact:true}).count(),0)
     assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
     assert.deepEqual(errors,[])
     console.log('PASS Chromium: Owner Admin, Beta desktop e mobile, rotas restritas, cancelamento/exclusão/link, arquivamento assinado e fatura entre sessões.')

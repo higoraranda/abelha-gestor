@@ -1,5 +1,10 @@
 # Briefing aprovado — reformulação do CRM pessoal Abelha
 
+## Direção do Abelha 2.0 — 07/12/2026
+
+A 2.0 adota o Solvik como referência de interação para profissionais individuais e parte da Beta Privada versionada. CRM, Personal e Admin compartilham a linguagem visual do Abelha, com dados e autorizações próprios. Abrir a nova navegação, consolidar a jornada comercial e refazer os módulos são entregas distintas. Os requisitos da Beta abaixo continuam determinando dados, permissões e descontinuações. [Discovery e arquitetura de informação](ABELHA-2-DISCOVERY.md)
+
+
 ## Requisitos vigentes da Beta Privada — 07/12/2026
 
 O Abelha oferece duas áreas. **CRM** concentra relacionamento com clientes, Pipeline, Busca Lead, Growth, cálculo de valores, propostas e contratos, projetos comerciais, tarefas, agenda e financeiro comercial. **Personal** reúne Meu dia, projetos e tarefas pessoais, faturas, metas, Assinaturas e preferências. Faturas pessoais, metas pessoais e assinaturas ficam no Personal.

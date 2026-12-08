@@ -36,7 +36,7 @@ export default function LeadOpportunity({ item, checked, busy, allowApproach, on
   const { data, score } = item
   const contact = data.evidence.some(evidence => evidence.kind === 'contact')
   const canDraft = Boolean(allowApproach && score && score.value >= 50 && score.priority !== 'potential')
-  return <li className="lead-result">
+  return <li className="lead-result" data-selected={checked || undefined}>
     <div className="lead-result-main">
       <input type="checkbox" aria-label={'Selecionar ' + data.name} checked={checked}
         disabled={busy || Boolean(item.client_id) || item.decision === 'dismissed'} onChange={onSelect}/>
@@ -47,7 +47,7 @@ export default function LeadOpportunity({ item, checked, busy, allowApproach, on
       </div>
       <div className="lead-result-state">
         {score && <span className="lead-score" data-priority={score.priority}>{score.qualification === 'potential' ? qualifications.potential : score.value + ' · ' + (qualifications[score.qualification ?? ''] || priorities[score.priority])}</span>}
-        {item.client_id && <span className="lead-muted">No CRM</span>}
+        {item.client_id && <span className="lead-score lead-imported">No CRM</span>}
       </div>
       <button type="button" className="button button-secondary lead-star" disabled={busy} aria-label={'Favoritar ' + data.name}
         aria-pressed={item.decision === 'favorite'} onClick={() => onFeedback(item.decision === 'favorite' ? null : 'favorite')}>

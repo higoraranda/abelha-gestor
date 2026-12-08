@@ -1,5 +1,20 @@
 # Fundação SaaS do Abelha
 
+## CRM 2.0.2
+
+O diretório comercial consulta projetos canônicos vinculados a contratos, calcula progresso pelas tarefas persistidas e pagina o resultado com filtros no servidor. O detalhe consulta marcos e atividades genéricas do próprio projeto. Configurações agrupa mecanismos da sessão, recuperação, avisos, modelos de preço, plano, tema e instalação.
+
+A formalização e a carteira financeira usam modelos distintos. O projeto encaminha à ficha financeira do cliente vinculado. As cobranças e a baixa continuam na agenda financeira do contrato cadastrado no CRM. Métricas de receitas, despesas e conversão usam o mês civil de São Paulo. [Definições e limites](ABELHA-2.0.2-CRM.md).
+
+## Vínculo do orçamento com o Pipeline
+
+A Calculadora aceita contextos autorizados de cliente e Pipeline. O campo pipelineOpportunityId usa a organização da sessão, bloqueia troca de cliente ou associação em um reenvio de rascunho e persiste na coluna existente de quote_proposals. A decisão pública mantém o snapshot. O contrato formalizado pode mover a oportunidade para Ganho e criar o projeto na mesma transação.
+
+## Workspace da 2.0
+
+O shell CRM e Personal preserva os parâmetros de rota de negócio. A barra superior recebe busca, criação e avisos conforme o escopo efetivo. Configurações do CRM consulta a identidade já carregada pela sessão e reaproveita os controles locais de tema, instalação e saída. A Agenda usa a API de lembretes existente para editar e reagendar registros que não são geridos pelo Growth. O resumo de Pipeline usa a API existente somente quando a visão Pipeline está liberada. [Discovery](ABELHA-2-DISCOVERY.md)
+
+
 ## Identidade e autorização
 
 O Auth.js valida a conta, organização, papel e versões de acesso a cada sessão. A suspensão global é separada da suspensão de convidados feita pelo emissor. A reativação exige novo login. O stream SSE revalida a sessão antes dos envios e durante o ping.

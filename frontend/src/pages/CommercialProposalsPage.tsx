@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Clipboard, FileText, Plus, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDownToLine, ArrowLeft, ArrowUpRight, Clipboard, FileText, History, Plus, RefreshCw, Search } from 'lucide-react'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import Modal from '@/components/ui/Modal'
 import CommercialPresentation, { ContractDocument } from '@/components/commercial/CommercialPresentation'
@@ -31,6 +31,8 @@ const nextSteps: Record<CommercialStatus, string> = {
   contract_draft: 'Revisar o contrato', contract_published: 'Registrar a formalização', formalized: 'Abrir o planejamento',
 }
 
+type ProposalDetails = CommercialDetail & { client_id?: string | null }
+
 type Feedback = { text: string; error: boolean }
 type Action = (label: string, action: () => Promise<void>) => Promise<void>
 
@@ -50,9 +52,15 @@ function Status({ status }: { status: CommercialStatus }) {
   return <span className={'commercial-status commercial-status--' + status}>{commercialStatusLabels[status]}</span>
 }
 
-function ProposalsIndex({ onOpen, onQuote, permissions }: { onOpen: (id: string) => void; onQuote: () => void; permissions: CommercialPermissions }) {
+function ProposalsIndex({ onOpen, onQuote, permissions, clientId }: {
+  onOpen: (id: string) => void; onQuote: () => void; permissions: CommercialPermissions; clientId?: string
+}) {
   const [archived, setArchived] = useState(false)
-  const list = useRemote<CommercialProposal[]>(proposalsEndpoint + (archived ? '?archived=true' : ''))
+  const params = new URLSearchParams()
+  if (archived) params.set('archived', 'true')
+  if (clientId) params.set('clientId', clientId)
+  const query = params.toString()
+  const list = useRemote<CommercialProposal[]>(query ? proposalsEndpoint + '?' + query : proposalsEndpoint)
   const [filter, setFilter] = useState<CommercialStatus | 'all'>('all')
   const [search, setSearch] = useState('')
   useActivityRefresh(list.reload)
@@ -60,42 +68,66 @@ function ProposalsIndex({ onOpen, onQuote, permissions }: { onOpen: (id: string)
   const canQuote = permissions.calculator && permissions.proposals
   const items = list.data?.filter(item => (filter === 'all' || item.status === filter)
     && (item.title + ' ' + item.client_name).toLocaleLowerCase('pt-BR').includes(term))
+  const clearFilters = filter === 'all' && !term
   return <section className="commercial-admin">
     <header className="commercial-admin-header">
-      <div><p className="commercial-kicker">CRM</p><h1>Propostas</h1><p>Acompanhe decisões, contratos e projetos contratados.</p></div>
+      <div><h1>Propostas</h1><p>Acompanhe decisões, contratos e projetos contratados.</p></div>
       {canQuote && <button type="button" className="button button-primary" onClick={onQuote}><Plus size={17} aria-hidden="true" /> Novo orçamento</button>}
     </header>
     {!permissions.proposals && <p className="personal-banner">Histórico de propostas disponível para consulta. Novas propostas e publicações exigem acesso ao recurso premium.</p>}
-    <div className="commercial-filters">
-      <label><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} /> Ver arquivadas</label>
-      <label className="login-field"><span>Buscar por cliente ou projeto</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
-      <label className="login-field"><span>Situação</span><select value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
-        <option value="all">Todas</option>
-        {Object.entries(commercialStatusLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
-      </select></label>
-      <button type="button" className="button button-secondary" onClick={list.reload} disabled={list.loading}><RefreshCw size={16} aria-hidden="true" /> Atualizar atividade</button>
-    </div>
-    {list.error ? <ErrorState message={list.error} retry={list.reload} /> : !items ? <LoadingState /> :
-      items.length === 0 ? <EmptyState title={filter === 'all' && !term ? 'Nenhuma proposta ainda' : 'Nenhuma proposta corresponde aos filtros'}
-        text={filter === 'all' && !term ? (canQuote ? 'Crie um orçamento para preparar a primeira apresentação comercial.' : 'A criação de orçamentos usa a Calculadora avançada.') : 'Ajuste a busca ou a situação.'} /> :
-        <ul className="commercial-list" aria-label="Propostas comerciais">{items.map(item => {
-          const latest = item.versions[0]
-          return <li key={item.id}>
-            <button type="button" className="commercial-item" onClick={() => onOpen(item.id)}>
-              <span className="commercial-item-title"><strong>{item.title}</strong><span>{item.client_name}</span></span>
-              <span className="commercial-item-investment"><strong>{commercialMoney(item.quote.oneTimeCents)}</strong>
-                {item.quote.monthlyCents > 0 && <span>{commercialMoney(item.quote.monthlyCents)} / mês</span>}</span>
-              <span className="commercial-item-meta"><Status status={item.status} />{permissions.proposals && <span>{nextSteps[item.status]}</span>}
-                {latest?.viewed_at && <span>Link aberto em {commercialDate(latest.viewed_at)}</span>}</span>
-              <span className="commercial-item-dates">
-                <span>Atividade · {commercialDate(item.updated_at, true)}</span>
-                {latest?.sent_at && <span>Envio · {commercialDate(latest.sent_at)}</span>}
-                {latest && <span>Validade · {commercialDate(latest.expires_at)}</span>}
-              </span>
-              <ArrowUpRight className="commercial-item-arrow" size={20} aria-hidden="true" />
-            </button>
-          </li>
-        })}</ul>}
+    <section className="commercial-registry" aria-label="Carteira de propostas">
+      <div className="commercial-list-top">
+        <div className="commercial-segment" role="group" aria-label="Arquivo de propostas">
+          <button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>Ativas</button>
+          <button type="button" aria-pressed={archived} onClick={() => setArchived(true)}>Arquivadas</button>
+        </div>
+        {clientId && <span className="commercial-client-scope">Cliente selecionado</span>}
+        <button type="button" className="button button-secondary commercial-refresh" onClick={list.reload} disabled={list.loading}>
+          <RefreshCw size={16} aria-hidden="true" /> Atualizar atividade
+        </button>
+      </div>
+      <div className="commercial-filters">
+        <label className="login-field"><span>Buscar por cliente ou projeto</span>
+          <span className="commercial-search"><Search size={17} aria-hidden="true" />
+            <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
+          </span>
+        </label>
+        <label className="login-field"><span>Situação</span><select value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
+          <option value="all">Todas</option>
+          {Object.entries(commercialStatusLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+        </select></label>
+      </div>
+      {list.error ? <ErrorState message={list.error} retry={list.reload} /> : !items ? <LoadingState /> :
+        items.length === 0 ? <EmptyState
+          title={!clearFilters ? 'Nenhuma proposta corresponde aos filtros' : archived ? 'Nenhuma proposta arquivada' : 'Nenhuma proposta ainda'}
+          text={!clearFilters ? 'Ajuste a busca ou a situação.' : archived ? 'As propostas arquivadas aparecem aqui.' : canQuote ? 'Crie um orçamento para preparar a primeira apresentação comercial.' : 'A criação de orçamentos usa a Calculadora avançada.'} /> :
+          <>
+            <div className="commercial-list-labels" aria-hidden="true">
+              <span>Proposta</span><span>Investimento</span><span>Situação</span><span>Atividade e datas</span>
+            </div>
+            <ul className="commercial-list" aria-label="Propostas comerciais">{items.map(item => {
+              const latest = item.versions[0]
+              return <li key={item.id}>
+                <button type="button" className="commercial-item" onClick={() => onOpen(item.id)}>
+                  <span className="commercial-item-name">
+                    <span className="commercial-item-icon"><FileText size={19} aria-hidden="true" /></span>
+                    <span className="commercial-item-title"><strong>{item.title}</strong><span>{item.client_name}</span></span>
+                  </span>
+                  <span className="commercial-item-investment"><strong>{commercialMoney(item.quote.oneTimeCents)}</strong>
+                    {item.quote.monthlyCents > 0 && <span>{commercialMoney(item.quote.monthlyCents)} / mês</span>}</span>
+                  <span className="commercial-item-meta"><Status status={item.status} />{permissions.proposals && <span>{nextSteps[item.status]}</span>}
+                    {latest?.viewed_at && <span>Link aberto em {commercialDate(latest.viewed_at)}</span>}</span>
+                  <span className="commercial-item-dates">
+                    <span>Atividade · {commercialDate(item.updated_at, true)}</span>
+                    {latest?.sent_at && <span>Envio · {commercialDate(latest.sent_at)}</span>}
+                    {latest && <span>Validade · {commercialDate(latest.expires_at)}</span>}
+                  </span>
+                  <ArrowUpRight className="commercial-item-arrow" size={18} aria-hidden="true" />
+                </button>
+              </li>
+            })}</ul>
+          </>}
+    </section>
   </section>
 }
 
@@ -123,7 +155,10 @@ function ProposalEditor({ proposal, busy, run, onDirty }: { proposal: Commercial
         onDirty(false)
       })
     }}>
-      <h2>Apresentação</h2>
+      <div className="commercial-panel-heading">
+        <div><h2>Apresentação</h2><p>Edite o conteúdo do rascunho e confira a prévia.</p></div>
+        <FileText className="commercial-panel-icon" size={21} aria-hidden="true" />
+      </div>
       <div className="commercial-editor-fields">
         {presentationFields.map(({ key, label, short, max }) => <label className={'login-field' + (short ? '' : ' commercial-field-wide')} key={key}>
           <span>{label}</span>{short ? <input value={presentation[key] || ''} maxLength={max}
@@ -162,7 +197,7 @@ function ContractEditor({ proposal, contract, accepted, run, busy, canEdit, canC
     <div className="commercial-panel-heading">
       <div><h2>Contrato</h2><p>Versão {contract.version} · {contract.status === 'draft' ? 'Em revisão' : contract.status === 'published' ? 'Disponível ao cliente' : 'Formalizado'}</p></div>
       <button type="button" className="button button-secondary" aria-expanded={preview} onClick={() => setPreview(current => !current)}>
-        {preview ? 'Fechar documento' : 'Visualizar documento'}
+        <FileText size={16} aria-hidden="true" />{preview ? 'Fechar documento' : 'Visualizar documento'}
       </button>
     </div>
     {contract.status === 'draft' && canEdit && <form className="commercial-stack" onSubmit={event => {
@@ -205,9 +240,11 @@ function ContractEditor({ proposal, contract, accepted, run, busy, canEdit, canC
   </section>
 }
 
-function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: string; onBack: () => void; onQuote: () => void; onProject: (id: string) => void; permissions: CommercialPermissions }) {
+function ProposalDetail({ id, onBack, onQuote, onProject, onClient, permissions }: {
+  id: string; onBack: () => void; onQuote: () => void; onProject: (id: string) => void; onClient?: (clientId: string) => void; permissions: CommercialPermissions
+}) {
   const path = proposalsEndpoint + '/' + id
-  const detail = useRemote<CommercialDetail>(path)
+  const detail = useRemote<ProposalDetails>(path)
   useActivityRefresh(detail.reload)
   const [busy, setBusy] = useState('')
   const [feedback, setFeedback] = useState<Feedback | null>(null)
@@ -216,12 +253,14 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
   const [validDays, setValidDays] = useState(14)
   const [revoking, setRevoking] = useState<CommercialVersion | null>(null)
   const [showVersion, setShowVersion] = useState<CommercialVersion | null>(null)
+  const previewRef = useRef<HTMLButtonElement>(null)
   const [share, setShare] = useState('')
   const proposal = detail.data
   const [unsavedRevision, setUnsavedRevision] = useState<number | null>(null)
   const unsaved = !!proposal && unsavedRevision === proposal.revision
   const accepted = proposal?.versions.find(version => (version.decision || version.status) === 'accepted')
-  const acceptedDetail = useRemote<CommercialVersion>(proposal?.contract && accepted ? path + '/versions/' + accepted.id : null)
+  const acceptedDetail = useRemote<CommercialVersion>(accepted && !accepted.snapshot ? path + '/versions/' + accepted.id : null)
+  useEffect(() => { if (showVersion) previewRef.current?.focus() }, [showVersion])
   const locked = !!proposal?.contract || !!accepted || proposal?.stored_status === 'approved'
 
   const run: Action = async (label, action) => {
@@ -249,17 +288,29 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
   }
 
   const acceptedSnapshot = accepted?.snapshot || acceptedDetail.data?.snapshot
+  const latest = proposal?.versions[0]
+  const quote = accepted ? acceptedSnapshot?.quote : proposal?.quote
+  const proposalClientId = proposal?.client_id
   let content: ReactNode
   if (detail.error) content = <ErrorState message={detail.error} retry={detail.reload} />
   else if (!proposal) content = <LoadingState />
   else content = <>
-    <header className="commercial-admin-header">
-      <div><p className="commercial-kicker">{acceptedSnapshot?.client_name || proposal.client_name}</p><h1>{acceptedSnapshot?.title || proposal.title}</h1>
-        <Status status={proposal.status} /></div>
+    <header className="commercial-admin-header commercial-detail-header">
+      <div className="commercial-detail-heading">
+        <div className="commercial-detail-status">
+          <Status status={proposal.status} />
+          {proposal.archived_at && <span className="commercial-status">Arquivada</span>}
+        </div>
+        <h1>{acceptedSnapshot?.title || proposal.title}</h1>
+        {onClient && proposalClientId && (!acceptedSnapshot || acceptedSnapshot.client_name === proposal.client_name)
+          ? <button type="button" className="commercial-client-link" onClick={() => onClient(proposalClientId)}>
+            {proposal.client_name}<ArrowUpRight size={15} aria-hidden="true" />
+          </button>
+          : <p>{acceptedSnapshot?.client_name || proposal.client_name}</p>}
+      </div>
       <div className="commercial-actions">
         {permissions.proposals && !proposal.archived_at && <button className={'button ' + (locked ? 'button-secondary' : 'button-danger-ghost')}
           disabled={!!busy} onClick={() => { setFeedback(null); setDisposition(locked ? 'archive' : 'delete') }}>{locked ? 'Arquivar proposta' : 'Excluir proposta'}</button>}
-        {proposal.archived_at && <span className="status-pill">Arquivada</span>}
         {proposal.project_id && <button className="button button-primary" onClick={() => onProject(proposal.project_id!)}>Abrir planejamento</button>}
         {!locked && permissions.calculator && permissions.proposals && <button className="button button-secondary" onClick={onQuote} disabled={unsaved || !!busy}>Editar orçamento</button>}
         {!locked && permissions.proposals && (!proposal.versions.length || proposal.versions[0].draft_revision !== proposal.revision) && <button className="button button-primary" onClick={() => { setValidDays(proposal.commercial.validDays ?? 15); setPublishing(true) }} disabled={unsaved || !!busy}>
@@ -275,53 +326,71 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
       <a className="button button-secondary" href={share} target="_blank" rel="noopener noreferrer">Abrir link <ArrowUpRight size={16} aria-hidden="true" /></a>
       <button type="button" className="button button-secondary" onClick={() => setShare('')}>Fechar link</button>
     </div>}
-    {proposal.contract && (acceptedSnapshot ?
-      <ContractEditor key={proposal.contract.id + ':' + proposal.contract.version} proposal={proposal} contract={proposal.contract} accepted={acceptedSnapshot} busy={busy} run={run} canEdit={permissions.contracts} canConvert={permissions.conversion} /> :
-      acceptedDetail.error ? <ErrorState message={acceptedDetail.error} retry={acceptedDetail.reload} /> : <LoadingState />)}
-    {!locked && permissions.proposals && <ProposalEditor proposal={proposal} key={proposal.revision} run={run} busy={busy}
-      onDirty={value => setUnsavedRevision(value ? proposal.revision : null)} />}
-    {!locked && !permissions.proposals && !proposal.versions.length && <details className="commercial-panel">
-      <summary>Consultar rascunho</summary><CommercialPresentation snapshot={proposal} preview />
-    </details>}
-    {proposal.versions.length > 0 && <section className="commercial-panel">
-      <h2>Versões publicadas</h2>
-      <ul className="commercial-version-list">
-        {proposal.versions.map(version => <li key={version.id}>
-          <div className="commercial-version-label">
-            <strong>Versão {version.number} · {versionNames[version.decision === 'accepted' ? 'accepted' : version.status]}</strong>
-            {version.link_state && version.link_state !== 'active' && <span>Link {version.link_state === 'expired' ? 'expirado' : 'revogado'}</span>}
-            <span>Publicação · {commercialDate(version.published_at, true)}</span>
-            <span>Validade · {commercialDate(version.expires_at, true)}</span>
-            {version.viewed_at && <span>Primeira abertura do link · {commercialDate(version.viewed_at, true)}</span>}
-            {version.sent_at && <span>Envio registrado · {commercialDate(version.sent_at, true)}</span>}
-          </div>
-          <div className="commercial-actions">
-            <button className="button button-secondary" disabled={!!busy} onClick={() => void run('Versão carregada', async () => {
-              const result = await api.get<CommercialVersion>(path + '/versions/' + version.id)
-              setShowVersion(result)
-            })}>Ver versão</button>
-            {permissions.proposals && (version.link_state === 'active' || (!version.link_state && ['published', 'accepted'].includes(version.status))) &&
-              <button className="button button-secondary" disabled={!!busy} onClick={() => void getLink(version.id)}>Obter link</button>}
-            {permissions.proposals && version.status === 'published' && version.link_state !== 'expired' && !version.sent_at && <button className="button button-secondary" disabled={!!busy}
-              onClick={() => void run('Envio registrado', async () => { await api.post(path + '/versions/' + version.id + '/sent', {}) })}>Registrar envio</button>}
-            {(version.link_state === 'active' || (!version.link_state && ['published', 'accepted'].includes(version.status))) &&
-              <button className="button button-danger-ghost" disabled={!!busy} onClick={() => setRevoking(version)}>Revogar link</button>}
-          </div>
-        </li>)}
-      </ul>
-    </section>}
+    <div className="commercial-detail-layout">
+      <div className="commercial-detail-main">
+        {proposal.contract && (acceptedSnapshot ?
+          <ContractEditor key={proposal.contract.id + ':' + proposal.contract.version} proposal={proposal} contract={proposal.contract} accepted={acceptedSnapshot} busy={busy} run={run} canEdit={permissions.contracts} canConvert={permissions.conversion} /> :
+          acceptedDetail.error ? <ErrorState message={acceptedDetail.error} retry={acceptedDetail.reload} /> : <LoadingState />)}
+        {!locked && permissions.proposals && <ProposalEditor proposal={proposal} key={proposal.revision} run={run} busy={busy}
+          onDirty={value => setUnsavedRevision(value ? proposal.revision : null)} />}
+        {!locked && !permissions.proposals && !proposal.versions.length && <details className="commercial-panel">
+          <summary>Consultar rascunho</summary><CommercialPresentation snapshot={proposal} preview />
+        </details>}
+        {proposal.versions.length > 0 && <section className="commercial-panel">
+          <h2>Versões publicadas</h2>
+          <ul className="commercial-version-list">
+            {proposal.versions.map(version => <li key={version.id}>
+              <div className="commercial-version-label">
+                <strong><FileText size={16} aria-hidden="true" /> Versão {version.number} <span className="commercial-version-state">{versionNames[version.decision === 'accepted' ? 'accepted' : version.status]}</span></strong>
+                {version.link_state && version.link_state !== 'active' && <span>Link {version.link_state === 'expired' ? 'expirado' : 'revogado'}</span>}
+                <span>Publicação · {commercialDate(version.published_at, true)}</span>
+                <span>Validade · {commercialDate(version.expires_at, true)}</span>
+                {version.viewed_at && <span>Primeira abertura do link · {commercialDate(version.viewed_at, true)}</span>}
+                {version.sent_at && <span>Envio registrado · {commercialDate(version.sent_at, true)}</span>}
+              </div>
+              <div className="commercial-actions">
+                <button className="button button-secondary" disabled={!!busy} onClick={() => void run('Versão carregada', async () => {
+                  const result = await api.get<CommercialVersion>(path + '/versions/' + version.id)
+                  setShowVersion(result)
+                })}>Ver versão</button>
+                {permissions.proposals && (version.link_state === 'active' || (!version.link_state && ['published', 'accepted'].includes(version.status))) &&
+                  <button className="button button-secondary" disabled={!!busy} onClick={() => void getLink(version.id)}>Obter link</button>}
+                {permissions.proposals && version.status === 'published' && version.link_state !== 'expired' && !version.sent_at && <button className="button button-secondary" disabled={!!busy}
+                  onClick={() => void run('Envio registrado', async () => { await api.post(path + '/versions/' + version.id + '/sent', {}) })}>Registrar envio</button>}
+                {(version.link_state === 'active' || (!version.link_state && ['published', 'accepted'].includes(version.status))) &&
+                  <button className="button button-danger-ghost" disabled={!!busy} onClick={() => setRevoking(version)}>Revogar link</button>}
+              </div>
+            </li>)}
+          </ul>
+        </section>}
+      </div>
+      <aside className="commercial-detail-aside" aria-label="Resumo e histórico">
+        <section className="commercial-panel commercial-overview">
+          <h2>Resumo comercial</h2>
+          {quote && <dl className="commercial-overview-values">
+            <div><dt>Implementação</dt><dd>{commercialMoney(quote.oneTimeCents)}</dd></div>
+            {quote.monthlyCents > 0 && <div><dt>Recorrência mensal</dt><dd>{commercialMoney(quote.monthlyCents)}</dd></div>}
+          </dl>}
+          <dl className="commercial-overview-meta">
+            <div><dt>Última atividade</dt><dd>{commercialDate(proposal.updated_at, true)}</dd></div>
+            {latest && <div><dt>Validade da última versão</dt><dd>{commercialDate(latest.expires_at, true)}</dd></div>}
+            {permissions.proposals && <div><dt>Próxima ação</dt><dd>{nextSteps[proposal.status]}</dd></div>}
+          </dl>
+        </section>
+        {proposal.events.length > 0 && <section className="commercial-panel">
+          <div className="commercial-panel-heading"><h2>Histórico comercial</h2><History className="commercial-panel-icon" size={20} aria-hidden="true" /></div>
+          <ol className="commercial-events">{proposal.events.map((event, index) => <li key={event.type + event.at + index}>
+            <strong>{eventNames[event.type] || event.type}{event.details?.representativeName && ' · ' + event.details.representativeName}</strong>
+            <time dateTime={event.at}>{commercialDate(event.at, true)}</time>
+            {event.details?.reason && <span className="commercial-event-detail">{event.details.reason}</span>}
+          </li>)}</ol>
+        </section>}
+      </aside>
+    </div>
     {showVersion && <div className="commercial-stack commercial-version-print">
-      <button type="button" className="button button-secondary commercial-self-start commercial-version-print-controls" onClick={() => setShowVersion(null)}>Fechar versão</button>
+      <button ref={previewRef} type="button" className="button button-secondary commercial-self-start commercial-version-print-controls" onClick={() => setShowVersion(null)}>Fechar versão</button>
       <CommercialPresentation snapshot={showVersion.snapshot} expiresAt={showVersion.expires_at} version={showVersion.number} preview printPreview />
     </div>}
-    {proposal.events.length > 0 && <section className="commercial-panel">
-      <h2>Histórico comercial</h2>
-      <ul className="commercial-events">{proposal.events.map((event, index) => <li key={event.type + event.at + index}>
-        <span>{eventNames[event.type] || event.type}{event.details?.representativeName && ' · ' + event.details.representativeName}
-          {event.details?.reason && <span className="commercial-event-detail">{event.details.reason}</span>}</span>
-        <time dateTime={event.at}>{commercialDate(event.at, true)}</time>
-      </li>)}</ul>
-    </section>}
     {disposition && <Modal title={disposition === 'delete' ? 'Excluir proposta' : 'Arquivar proposta'} onClose={() => { if (!busy) setDisposition(null) }}>
       <div className="commercial-stack">
         <p><strong>{proposal.title}</strong> · {proposal.client_name}</p>
@@ -362,14 +431,15 @@ function ProposalDetail({ id, onBack, onQuote, onProject, permissions }: { id: s
   </>
 
   return <section className="commercial-admin">
-    <button type="button" className="button button-secondary commercial-self-start" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Propostas</button>
+    <button type="button" className="button button-secondary commercial-self-start" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Voltar às propostas</button>
     {content}
   </section>
 }
 
-export default function CommercialProposalsPage({ proposalId, onOpen, onQuote, onProject, permissions }: {
-  proposalId?: string; onOpen: (id?: string) => void; onQuote: (id?: string) => void; onProject: (id: string) => void; permissions: CommercialPermissions
+export default function CommercialProposalsPage({ proposalId, clientId, onOpen, onQuote, onProject, onClient, permissions }: {
+  proposalId?: string; clientId?: string; onOpen: (id?: string) => void; onQuote: (id?: string) => void
+  onProject: (id: string) => void; onClient?: (clientId: string) => void; permissions: CommercialPermissions
 }) {
-  return proposalId ? <ProposalDetail key={proposalId} id={proposalId} onBack={() => onOpen()} onQuote={() => onQuote(proposalId)} onProject={onProject} permissions={permissions} /> :
-    <ProposalsIndex onOpen={onOpen} onQuote={() => onQuote()} permissions={permissions} />
+  return proposalId ? <ProposalDetail key={proposalId} id={proposalId} onBack={() => onOpen()} onQuote={() => onQuote(proposalId)} onProject={onProject} onClient={onClient} permissions={permissions} /> :
+    <ProposalsIndex onOpen={onOpen} onQuote={() => onQuote()} permissions={permissions} clientId={clientId} />
 }

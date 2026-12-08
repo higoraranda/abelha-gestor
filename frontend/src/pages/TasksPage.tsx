@@ -1,17 +1,50 @@
-import { useId, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { Plus, Search, TriangleAlert, X } from 'lucide-react'
+import { useId, useRef, useState, type DragEvent, type FormEvent, type Ref } from 'react'
+import { ArrowLeft, ArrowUpRight, Plus, Search, TriangleAlert, X } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/DataState'
 import { useRemote } from '@/hooks/useRemote'
 import { api } from '@/lib/api'
 import { TASK_LABELS, civilDate } from '@/types/crm'
 import type { ContractOption, DeliveryTask, TaskPage, TaskStatus } from '@/types/crm'
+import CommercialProjectsDirectory from './CommercialProjectsDirectory'
 
 const pageSize = 60
 const statuses = Object.keys(TASK_LABELS) as TaskStatus[]
 const priorityLabels = { high: 'alta', normal: 'normal', low: 'baixa' }
 
-export default function TasksPage({ focusId, contractId, projectId }: { focusId?: string; contractId?: string; projectId?: string }) {
+type TasksPageProps = {
+  focusId?: string
+  contractId?: string
+  projectId?: string
+  initialView?: 'projects' | 'tasks'
+  onOpenProject?: (id: string) => void
+  onOpenProposals?: () => void
+  onDirectory?: () => void
+  canManage?: boolean
+}
+
+export default function TasksPage({ initialView, onOpenProject, onOpenProposals, onDirectory, ...scope }: TasksPageProps) {
+  const scoped = Boolean(scope.focusId || scope.contractId || scope.projectId)
+  const [view, setView] = useState(scoped ? 'tasks' : initialView ?? (onOpenProject ? 'projects' : 'tasks'))
+  const focusHeading = useRef(false)
+  function show(next: 'projects' | 'tasks') {
+    focusHeading.current = true
+    setView(next)
+  }
+  function headingRef(element: HTMLHeadingElement | null) {
+    if (element && focusHeading.current) {
+      focusHeading.current = false
+      element.focus()
+    }
+  }
+  if (view === 'projects' && onOpenProject && !scoped) {
+    return <CommercialProjectsDirectory onOpenProject={onOpenProject} onOpenTasks={() => show('tasks')} onOpenProposals={onOpenProposals} headingRef={headingRef}/>
+  }
+  return <TaskBoard {...scope} onOpenProject={onOpenProject} headingRef={headingRef}
+    onDirectory={onDirectory ?? (onOpenProject && !scoped ? () => show('projects') : undefined)}/>
+}
+
+function TaskBoard({ focusId, contractId, projectId, onOpenProject, onDirectory, canManage = true, headingRef }: Omit<TasksPageProps, 'initialView' | 'onOpenProposals'> & { headingRef: Ref<HTMLHeadingElement> }) {
   const [layout, setLayout] = useState<'board' | 'checklist'>('board')
   const [contract, setContract] = useState(contractId || '')
   const [search, setSearch] = useState('')
@@ -37,7 +70,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
   const selectedTask = editing && editing !== 'new' ? (items.find(task => task.id === editing.id) ?? editing) : undefined
 
   async function move(task: DeliveryTask, status: TaskStatus | 'reopen') {
-    if (updating.current || status === task.status) return
+    if (!canManage || updating.current || status === task.status) return
     updating.current = true
     setBusy(true)
     setError('')
@@ -65,8 +98,14 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
 
   return <div className="module-page">
     <header className="page-heading">
-      <div><h1>{projectId ? 'Entregas do projeto' : 'Projetos e tarefas'}</h1><p className="page-subtitle">{projectId ? items[0]?.service_name : 'Tarefas de clientes e projetos.'}</p></div>
-      <button className="button button-primary" onClick={() => setEditing('new')}><Plus size={17} aria-hidden="true"/> Nova tarefa</button>
+      <div><h1 ref={headingRef} tabIndex={-1}>{projectId ? 'Entregas do projeto' : 'Quadro de tarefas'}</h1><p className="page-subtitle">{projectId ? items[0]?.service_name : 'Tarefas de clientes e projetos.'}</p></div>
+      <div className="commercial-task-heading-actions">
+        {projectId && onOpenProject && <button type="button" className="button button-secondary" onClick={() => onOpenProject(projectId)}>
+          <ArrowUpRight size={17} aria-hidden="true"/> Ver projeto
+        </button>}
+        {onDirectory && <button type="button" className="button button-secondary" onClick={onDirectory}><ArrowLeft size={17} aria-hidden="true"/> Projetos</button>}
+        {canManage && <button type="button" className="button button-primary" onClick={() => setEditing('new')}><Plus size={17} aria-hidden="true"/> Nova tarefa</button>}
+      </div>
     </header>
     <div className="crm-toolbar tasks-toolbar">
       <Search size={18} aria-hidden="true"/>
@@ -86,7 +125,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
     {error && <p className="form-error" role="alert">{error}</p>}
     {tasks.loading && !tasks.data ? <LoadingState/> : tasks.error ? <ErrorState message={tasks.error} retry={tasks.reload}/> : <>
       {layout === 'board' ? <>
-        <p className="page-subtitle">Arraste um cartão ou use o seletor de situação.</p>
+        {canManage && <p className="page-subtitle">Arraste um cartão ou use o seletor de situação.</p>}
         <div className="tasks-board kanban-columns" role="region" aria-label="Quadro de tarefas" tabIndex={0}>
           {statuses.map(status => {
             const cards = items.filter(task => task.status === status)
@@ -105,7 +144,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
               onDrop={event => drop(event, status)}>
               <h2>{TASK_LABELS[status]} <span>{cards.length}</span></h2>
               {cards.length ? <div className="kanban-cards" role="group" aria-label={'Tarefas em ' + TASK_LABELS[status]} tabIndex={0}>
-                {cards.map(task => <article key={task.id} draggable={!busy} className={'board-card' + (status === 'done' ? ' is-done' : '')}
+                {cards.map(task => <article key={task.id} draggable={canManage && !busy} className={'board-card' + (status === 'done' ? ' is-done' : '')}
                   onDragStart={event => {
                     dragging.current = task
                     event.dataTransfer.effectAllowed = 'move'
@@ -115,6 +154,10 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
                   <header>
                     {task.client_name && <p>{task.client_name}</p>}
                     <h3><button type="button" className="text-button task-title" onClick={() => { setError(''); setEditing(task) }}>{task.title}</button></h3>
+                    {!projectId && task.project_id && onOpenProject && <button type="button" className="task-project-link"
+                      onClick={() => { if (task.project_id) onOpenProject(task.project_id) }}>
+                      <ArrowUpRight size={14} aria-hidden="true"/> {task.service_name || 'Ver projeto'}
+                    </button>}
                   </header>
                   {(task.priority || task.blocked) && <p className="task-flags">
                     {task.priority && <span>Prioridade {priorityLabels[task.priority]}</span>}
@@ -122,9 +165,9 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
                   </p>}
                   <footer>
                     <small>{civilDate(task.due_date)}</small>
-                    <select disabled={busy} aria-label={'Situação de ' + task.title} value={task.status} onChange={event => void move(task, event.target.value as TaskStatus)}>
+                    {canManage ? <select disabled={busy} aria-label={'Situação de ' + task.title} value={task.status} onChange={event => void move(task, event.target.value as TaskStatus)}>
                       {statuses.map(option => <option key={option} value={option}>{TASK_LABELS[option]}</option>)}
-                    </select>
+                    </select> : <span className="status-pill">{TASK_LABELS[task.status]}</span>}
                   </footer>
                 </article>)}
               </div> : <p className="task-column-empty">Nenhuma tarefa nesta etapa.</p>}
@@ -134,7 +177,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
         {!items.length && (search || contract || focus) && <p className="page-subtitle" role="status">Nenhuma tarefa corresponde aos filtros.</p>}
       </> : items.length > 0 ? <section className="crm-panel" aria-label="Checklist das entregas">
         {items.map(task => <label className="checklist-row" key={task.id}>
-          <input type="checkbox" checked={task.status === 'done'} disabled={busy} onChange={event => void move(task, event.target.checked ? 'done' : 'reopen')}/>
+          <input type="checkbox" checked={task.status === 'done'} disabled={!canManage || busy} onChange={event => void move(task, event.target.checked ? 'done' : 'reopen')}/>
           <span><strong>{task.title}</strong><small>{[task.client_name, task.service_name, civilDate(task.due_date)].filter(Boolean).join(' · ')}</small></span>
           <span className="status-pill">{TASK_LABELS[task.status]}</span>
         </label>)}
@@ -147,6 +190,7 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
     </>}
     {editing && <TaskEditor
       task={selectedTask}
+      canManage={canManage}
       relatedTasks={selectedTask ? items.filter(task => task.parent_id === selectedTask.id) : []}
       dependency={selectedTask?.dependency_id ? items.find(task => task.id === selectedTask.dependency_id) : undefined}
       relatedBusy={busy}
@@ -162,8 +206,9 @@ export default function TasksPage({ focusId, contractId, projectId }: { focusId?
   </div>
 }
 
-function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError, statusMessage, onToggleTask, projectId, defaultContract, contracts, contractsError, onClose, onSaved }: {
+function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError, statusMessage, onToggleTask, projectId, defaultContract, contracts, contractsError, onClose, onSaved, canManage }: {
   task?: DeliveryTask
+  canManage: boolean
   relatedTasks: DeliveryTask[]
   dependency?: DeliveryTask
   relatedBusy: boolean
@@ -196,7 +241,7 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (!canManage || busy) return
     const title = form.title.trim()
     if (!title) { setError('Informe o nome da tarefa.'); titleInput.current?.focus(); return }
     if (!task && !projectId && !contractId) { setError('Selecione o contrato da tarefa.'); contractInput.current?.focus(); return }
@@ -216,8 +261,8 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
   }
 
   const details = <>
-    <label>Descrição<textarea rows={3} maxLength={10000} disabled={busy} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })}/></label>
-    <label>Prazo<input type="date" disabled={busy} value={form.due_date} onChange={event => setForm({ ...form, due_date: event.target.value })}/></label>
+    <label>Descrição<textarea rows={3} maxLength={10000} disabled={!canManage || busy} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })}/></label>
+    <label>Prazo<input type="date" disabled={!canManage || busy} value={form.due_date} onChange={event => setForm({ ...form, due_date: event.target.value })}/></label>
   </>
 
   return <Modal title={task ? 'Detalhes da tarefa' : 'Nova tarefa'} onClose={() => { if (!busy) onClose() }}>
@@ -226,13 +271,13 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
     </p>}
     {task && <div className="task-editor-status">
       <span className="status-pill">{TASK_LABELS[task.status]}</span>
-      <button type="button" className="button button-secondary" disabled={relatedBusy || busy} onClick={() => onToggleTask(task, task.status !== 'done')}>
+      {canManage && <button type="button" className="button button-secondary" disabled={relatedBusy || busy} onClick={() => onToggleTask(task, task.status !== 'done')}>
         {relatedBusy ? 'Atualizando…' : task.status === 'done' ? 'Reabrir tarefa' : 'Concluir tarefa'}
-      </button>
+      </button>}
       <span className="sr-only" role="status">{statusMessage}</span>
     </div>}
     {relatedError && <p className="form-error" role="alert">{relatedError}</p>}
-    {relatedTasks.length > 0 && <fieldset className="task-edit-checklist" disabled={relatedBusy || busy}>
+    {relatedTasks.length > 0 && <fieldset className="task-edit-checklist" disabled={!canManage || relatedBusy || busy}>
       <legend>Subtarefas</legend>
       {relatedTasks.map(child => <label key={child.id}>
         <input type="checkbox" checked={child.status === 'done'} onChange={event => onToggleTask(child, event.target.checked)}/>
@@ -240,9 +285,9 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
       </label>)}
     </fieldset>}
     <form className="crm-form" noValidate aria-busy={busy} onSubmit={save}>
-      <label>Tarefa<input ref={titleInput} autoFocus required maxLength={240} disabled={busy} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })}/></label>
+      <label>Tarefa<input ref={titleInput} autoFocus required maxLength={240} disabled={!canManage || busy} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })}/></label>
       {task && !task.contract_id && <p className="page-subtitle">{task.service_name}</p>}
-      {projectTask && <label>Prioridade<select value={priority} disabled={busy} onChange={event => setPriority(event.target.value as typeof priority)}>
+      {projectTask && <label>Prioridade<select value={priority} disabled={!canManage || busy} onChange={event => setPriority(event.target.value as typeof priority)}>
         {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>}
       {!projectTask && (!task || task.contract_id) && <>
@@ -256,8 +301,8 @@ function TaskEditor({ task, relatedTasks, dependency, relatedBusy, relatedError,
       {task ? details : <details className="task-edit-notes"><summary>Adicionar descrição e prazo</summary>{details}</details>}
       {error && <p role="alert" className="form-error">{error}</p>}
       <footer>
-        <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancelar</button>
-        <button className="button button-primary" disabled={busy || relatedBusy || (!task && !projectId && !contractOptions.length)}>{busy ? 'Salvando…' : 'Salvar tarefa'}</button>
+        <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>{canManage ? 'Cancelar' : 'Fechar'}</button>
+        {canManage && <button className="button button-primary" disabled={busy || relatedBusy || (!task && !projectId && !contractOptions.length)}>{busy ? 'Salvando…' : 'Salvar tarefa'}</button>}
       </footer>
     </form>
   </Modal>

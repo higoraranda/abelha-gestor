@@ -49,6 +49,9 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerOrB
   }))
   router.get('/tasks',endpoint(async(req,res)=>{
     const org=req.organizationId!; const p=pagination(req); const contract=req.query.contractId ? id(req.query.contractId) : null; const search=String(req.query.search||'').trim()
+    const pendingOnly = req.query.scope === 'pending'
+    const pendingFilter = pendingOnly ? sql`AND t.status <> 'done'` : sql``
+    const dueFirst = pendingOnly ? sql`t.due_date ASC NULLS LAST,` : sql``
     const user = await projectUser(req), project = req.query.projectId ? id(req.query.projectId) : null
     if (project && !user) throw new HttpError(404,'Projeto contratado não encontrado')
     if (user) {
@@ -63,17 +66,17 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerOrB
         LEFT JOIN quote_proposals q ON q.id=v.proposal_id AND q.organization_id=v.organization_id AND q.user_id=v.user_id
         LEFT JOIN clients cl ON cl.id=COALESCE(cc.client_id,q.client_id) AND cl.organization_id=t.organization_id
         LEFT JOIN delivery_tasks d ON d.id=t.dependency_id AND d.project_id=t.project_id AND d.organization_id=t.organization_id
-        WHERE t.organization_id=${org} AND (t.contract_id IS NOT NULL OR t.project_user_id=${user})
+        WHERE t.organization_id=${org} AND (t.contract_id IS NOT NULL OR t.project_user_id=${user}) ${pendingFilter}
           ${project?sql`AND t.project_id=${project}`:sql``}
           ${contract?sql`AND t.contract_id=${contract}`:sql``}
           ${req.query.taskId?sql`AND t.id=${id(req.query.taskId)}`:sql``}
           ${search?sql`AND (t.title ILIKE ${'%'+search+'%'} OR COALESCE(cl.name,q.client_name) ILIKE ${'%'+search+'%'})`:sql``}
-        ORDER BY t.created_at DESC,t.position,t.id LIMIT ${p.limit} OFFSET ${p.offset}
+        ORDER BY ${dueFirst} t.created_at DESC,t.position,t.id LIMIT ${p.limit} OFFSET ${p.offset}
       `
       res.json({items:rows,total:rows[0]?.total_count||0})
       return
     }
-    const rows=await sql`SELECT t.*,cc.service_name,cc.client_id,cl.name AS client_name,count(*) OVER()::int AS total_count FROM delivery_tasks t JOIN client_contracts cc ON cc.id=t.contract_id AND cc.organization_id=t.organization_id JOIN clients cl ON cl.id=cc.client_id AND cl.organization_id=t.organization_id WHERE t.organization_id=${org} ${contract?sql`AND t.contract_id=${contract}`:sql``} ${req.query.taskId?sql`AND t.id=${id(req.query.taskId)}`:sql``} ${search?sql`AND (t.title ILIKE ${'%'+search+'%'} OR cl.name ILIKE ${'%'+search+'%'})`:sql``} ORDER BY t.created_at DESC,t.id LIMIT ${p.limit} OFFSET ${p.offset}`
+    const rows=await sql`SELECT t.*,cc.service_name,cc.client_id,cl.name AS client_name,count(*) OVER()::int AS total_count FROM delivery_tasks t JOIN client_contracts cc ON cc.id=t.contract_id AND cc.organization_id=t.organization_id JOIN clients cl ON cl.id=cc.client_id AND cl.organization_id=t.organization_id WHERE t.organization_id=${org} ${pendingFilter} ${contract?sql`AND t.contract_id=${contract}`:sql``} ${req.query.taskId?sql`AND t.id=${id(req.query.taskId)}`:sql``} ${search?sql`AND (t.title ILIKE ${'%'+search+'%'} OR cl.name ILIKE ${'%'+search+'%'})`:sql``} ORDER BY ${dueFirst} t.created_at DESC,t.id LIMIT ${p.limit} OFFSET ${p.offset}`
     res.json({items:rows,total:rows[0]?.total_count||0})
   }))
   router.post('/tasks',endpoint(async(req,res)=>{
@@ -145,15 +148,59 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerOrB
   }))
 
   router.get('/opportunities',endpoint(async(req,res)=>{
-    const org=req.organizationId!; const p=pagination(req); const search=String(req.query.search||'').trim(); const stage=req.query.stage ? String(req.query.stage) : null; if (stage) probability(stage)
-    const where=sql`o.organization_id=${org}
-      ${req.query.opportunityId?sql`AND o.id=${id(req.query.opportunityId)}`:sql``}
-      ${req.query.clientId?sql`AND o.client_id=${id(req.query.clientId)}`:sql``}
-      ${search?sql`AND (o.title ILIKE ${'%'+search+'%'} OR cl.name ILIKE ${'%'+search+'%'})`:sql``}
-      ${stage?sql`AND o.stage=${stage}`:sql``}`
-    const rows=await sql`SELECT o.*,cl.name AS client_name,count(*) OVER()::int AS total_count FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id WHERE ${where} ORDER BY o.created_at DESC,o.id LIMIT ${p.limit} OFFSET ${p.offset}`
-    const [summary]=await sql`SELECT count(*) FILTER(WHERE o.stage NOT IN ('won','lost'))::int AS open_count,COALESCE(sum(o.amount) FILTER(WHERE o.stage NOT IN ('won','lost')),0) AS open_value,COALESCE(sum(round(o.amount * CASE o.stage WHEN 'qualification' THEN .2 WHEN 'proposal' THEN .4 WHEN 'negotiation' THEN .7 WHEN 'closing' THEN .9 ELSE 0 END,2)),0) AS weighted_value FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id WHERE ${where}`
-    res.json({items:rows.map((r:any)=>({...r,amount:Number(r.amount),probability:probability(r.stage),weighted_value:weightedValue(Number(r.amount),r.stage)})),total:rows[0]?.total_count||0,summary:{open_count:summary.open_count,open_value:Number(summary.open_value),weighted_value:Number(summary.weighted_value)}})
+    const org = req.organizationId!
+    const page = pagination(req)
+    const search = String(req.query.search || '').trim()
+    const stage = req.query.stage ? String(req.query.stage) : null
+    if (stage) probability(stage)
+    const openOnly = req.query.scope === 'open'
+    const order = req.query.sort === 'closing' ? sql`o.expected_close ASC, o.created_at DESC, o.id`
+      : req.query.sort === 'amount' ? sql`o.amount DESC, o.created_at DESC, o.id`
+        : sql`o.created_at DESC, o.id`
+    const where = sql`o.organization_id=${org}
+      ${openOnly ? sql`AND o.stage NOT IN ('won','lost')` : sql``}
+      ${req.query.opportunityId ? sql`AND o.id=${id(req.query.opportunityId)}` : sql``}
+      ${req.query.clientId ? sql`AND o.client_id=${id(req.query.clientId)}` : sql``}
+      ${search ? sql`AND (o.title ILIKE ${'%' + search + '%'} OR cl.name ILIKE ${'%' + search + '%'})` : sql``}
+      ${stage ? sql`AND o.stage=${stage}` : sql``}`
+    const rows = await sql`SELECT o.*,cl.name AS client_name,count(*) OVER()::int AS total_count
+      FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id
+      WHERE ${where} ORDER BY ${order} LIMIT ${page.limit} OFFSET ${page.offset}`
+    const [summary] = await sql`SELECT count(*)::int AS total,
+      count(*) FILTER(WHERE o.stage NOT IN ('won','lost'))::int AS open_count,
+      COALESCE(sum(o.amount) FILTER(WHERE o.stage NOT IN ('won','lost')),0) AS open_value,
+      COALESCE(sum(round(o.amount * CASE o.stage WHEN 'qualification' THEN .2 WHEN 'proposal' THEN .4 WHEN 'negotiation' THEN .7 WHEN 'closing' THEN .9 ELSE 0 END,2)),0) AS weighted_value
+      FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id WHERE ${where}`
+    const stageRows = openOnly ? await sql`SELECT o.stage,count(*)::int AS count,sum(o.amount) AS value
+      FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id
+      WHERE ${where} GROUP BY o.stage` : null
+    const dashboard = openOnly && req.query.dashboard === 'true'
+    const today = dashboard ? businessDay() : ''
+    const month = today.slice(0, 7) + '-01'
+    const dashboardData = dashboard ? await Promise.all([
+      sql`SELECT count(*) FILTER (WHERE stage='won')::int AS won,
+        count(*) FILTER (WHERE stage='lost')::int AS lost
+        FROM opportunities
+        WHERE organization_id=${org} AND stage IN ('won','lost')
+          AND closed_at >= (${month}::date::timestamp AT TIME ZONE 'America/Sao_Paulo')
+          AND closed_at < ((${month}::date + interval '1 month') AT TIME ZONE 'America/Sao_Paulo')`,
+      sql`SELECT o.id,o.title,o.amount,o.stage,o.expected_close,cl.name AS client_name
+        FROM opportunities o JOIN clients cl ON cl.id=o.client_id AND cl.organization_id=o.organization_id
+        WHERE ${where} AND o.expected_close >= ${today}::date
+        ORDER BY o.expected_close ASC,o.amount DESC,o.id LIMIT 4`,
+    ]) : null
+    res.json({
+      items:rows.map((row:any)=>({...row,amount:Number(row.amount),probability:probability(row.stage),weighted_value:weightedValue(Number(row.amount),row.stage)})),
+      total:summary.total,
+      summary:{
+        open_count:summary.open_count,open_value:Number(summary.open_value),weighted_value:Number(summary.weighted_value),
+        ...(stageRows ? {stages:Object.fromEntries(stageRows.map((row:any)=>[row.stage,{count:row.count,value:Number(row.value)}]))} : {}),
+        ...(dashboardData ? {
+          conversion:dashboardData[0][0],
+          upcoming:dashboardData[1].map((row:any)=>({...row,amount:Number(row.amount)})),
+        } : {}),
+      },
+    })
   }))
   router.post('/opportunities',endpoint(async(req,res)=>{
     const org=req.organizationId!; const clientId=id(req.body.client_id); await clientExists(sql,org,clientId); const stage=req.body.stage||'qualification'; probability(stage); if (['won','lost'].includes(stage)) throw new HttpError(400,'Cadastre a oportunidade em uma etapa aberta')

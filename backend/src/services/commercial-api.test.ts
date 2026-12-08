@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -27,6 +28,7 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
       'migrations/20261125_account_invites.sql', 'migrations/20261127_managed_accounts.sql',
       'migrations/20261129_quote_proposal_workflow.sql', 'migrations/20261130_commercial_flow.sql',
       'migrations/20261130_saas_foundation.sql', 'migrations/20261206_private_beta.sql',
+      'migrations/20261130_saas_lead_intelligence.sql', 'migrations/20261201_saas_growth.sql',
     ]) {
       if (file.includes('account_invites')) await pg.exec("WITH o AS (INSERT INTO organizations(name) VALUES('Legacy') RETURNING id) INSERT INTO users(organization_id,email) SELECT id,'legacy@example.invalid' FROM o")
       await pg.exec(readFileSync('src/db/' + file, 'utf8'))
@@ -131,6 +133,20 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
     assert.ok(project.data.tasks.some((task: any) => task.title.includes('site')))
     assert.ok(project.data.tasks.some((task: any) => task.title.includes('automação')))
     assert.match(project.data.next_action.title, /materiais/i)
+    assert.ok(project.data.milestones.length > 0)
+    assert.ok(project.data.formalized_at)
+    const catalog = (await request('/projects?status=planned&limit=1')).data
+    assert.equal(catalog.total, 1)
+    assert.equal(catalog.items[0].id, formalized.data.project_id)
+    assert.equal(catalog.items[0].total_steps, project.data.tasks.length)
+    assert.equal(catalog.items[0].next_action.id, project.data.next_action.id)
+    assert.deepEqual((await request('/projects?page=2&limit=1')).data.items, [])
+    assert.deepEqual((await request('/projects?search=ausente')).data.items, [])
+    for (const actor of ['other','external']) {
+      const separate = (await request('/projects','GET',undefined,actor)).data
+      assert.deepEqual(separate.items, [])
+      assert.equal(separate.summary.total, 0)
+    }
     assert.equal((await request(projectPath, 'GET', undefined, 'other')).status, 404)
     const board = await request('/crm/tasks?projectId=' + formalized.data.project_id)
     assert.equal(board.status, 200, JSON.stringify(board))
@@ -232,6 +248,57 @@ test('commercial snapshots, decisions, contract evidence and contracted work sta
       assert.equal((await request('/public/read','POST',{token:race.data.token},'')).status,404)
       assert.equal((await request('/public/decision','POST',acceptInput,'')).status,404)
     } else assert.ok((await request(racePath)).data.contract)
+
+    const [{ id: extraClient }] = await db.query("INSERT INTO clients(organization_id,name) VALUES($1,'Outro cliente sintético') RETURNING id", [org])
+    const [{ id: externalClient }] = await db.query("INSERT INTO clients(organization_id,name) VALUES($1,'Cliente de outra carteira') RETURNING id", [external])
+    const opportunity = async (clientId: string, amount: number, expectedClose: string, title: string) =>
+      (await request('/crm/opportunities','POST',{client_id:clientId,title,amount,expected_close:expectedClose})).data
+    const firstDeal = await opportunity(client, 1500, '2027-03-15', 'Oportunidade principal')
+    const secondDeal = await opportunity(extraClient, 3000, '2027-04-01', 'Outra negociação')
+    const lostDeal = await opportunity(client, 5000, '2027-04-20', 'Oportunidade perdida')
+    await request('/crm/opportunities/' + lostDeal.id, 'PATCH', {stage:'lost'})
+    const boardPage = (await request('/crm/opportunities?scope=open&sort=amount&limit=1')).data
+    assert.equal(boardPage.total, 2)
+    assert.equal(boardPage.items[0].id, secondDeal.id)
+    assert.deepEqual(boardPage.summary.stages.qualification, { count: 2, value: 4500 })
+    assert.equal((await request('/crm/opportunities?scope=open&sort=closing&limit=1')).data.items[0].id, firstDeal.id)
+    const [{ id: foreignDeal }] = await db.query(
+      "INSERT INTO opportunities(organization_id,client_id,title,amount,expected_close) VALUES($1,$2,'Oportunidade externa',500,(now() AT TIME ZONE 'America/Sao_Paulo')::date) RETURNING id",
+      [external,externalClient],
+    )
+    const linkedInput = { ...draft, pipelineOpportunityId:firstDeal.id, draftKey:randomUUID() }
+    assert.equal((await request('/proposals','POST',{ ...linkedInput, pipelineOpportunityId:foreignDeal })).status, 404)
+    assert.equal((await request('/proposals','POST',{ ...linkedInput, pipelineOpportunityId:lostDeal.id })).status, 409)
+    assert.equal((await request('/proposals','POST',{ ...linkedInput, clientId:extraClient })).status, 409)
+    const linked = await request('/proposals','POST',linkedInput)
+    assert.equal(linked.status,201)
+    assert.equal((await request('/proposals/' + linked.data.id)).data.opportunity_id, firstDeal.id)
+    assert.equal((await request('/proposals','POST',linkedInput)).data.id, linked.data.id)
+    assert.equal((await request('/proposals','POST',{ ...linkedInput, pipelineOpportunityId:undefined })).status,409)
+    const otherDraft = await request('/proposals','POST',{ ...draft, clientId:extraClient })
+    assert.equal(otherDraft.status,201)
+    const forClient = await request('/proposals?clientId=' + client)
+    assert.ok(forClient.data.some((row: any) => row.id === linked.data.id))
+    assert.ok(forClient.data.every((row: any) => row.client_id === client))
+    assert.deepEqual((await request('/proposals?clientId=' + externalClient)).data, [])
+    assert.deepEqual((await request('/proposals?clientId=' + client, 'GET', undefined, 'other')).data, [])
+
+    await db.query("UPDATE opportunities SET expected_close=(now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE organization_id=$1 AND id=$2", [org,firstDeal.id])
+    await db.query("UPDATE opportunities SET stage='won',closed_at=now() WHERE organization_id=$1 AND id=$2", [org,secondDeal.id])
+    const dashboard = (await request('/crm/opportunities?scope=open&dashboard=true&limit=1')).data
+    assert.deepEqual(dashboard.summary.conversion, { won:1, lost:1 })
+    assert.deepEqual(dashboard.summary.upcoming.map((item: any) => item.id), [firstDeal.id])
+    assert.equal(dashboard.summary.open_count,1)
+    const isolatedDashboard = (await request('/crm/opportunities?scope=open&dashboard=true&limit=1','GET',undefined,'external')).data
+    assert.deepEqual(isolatedDashboard.summary.conversion, { won:0, lost:0 })
+    assert.deepEqual(isolatedDashboard.summary.upcoming.map((item: any) => item.id), [foreignDeal])
+
+    const pendingTask = await request('/crm/tasks?scope=pending&projectId='+formalized.data.project_id)
+    assert.ok(pendingTask.data.items.some((task: any) => task.id === custom.data.id))
+    await request(taskPath,'PATCH',{status:'done'})
+    const afterDone = await request('/crm/tasks?scope=pending&projectId='+formalized.data.project_id)
+    assert.ok(afterDone.data.items.every((task: any) => task.status !== 'done'))
+    assert.equal(afterDone.data.total,pendingTask.data.total-1)
   } finally {
     await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve())
     await sql?.end({ timeout: 1 })

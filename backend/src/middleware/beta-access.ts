@@ -77,6 +77,7 @@ const rules: Record<string, Rule[]> = {
     [['POST'], new RegExp(`^/proposals/${id}/contract/publish$`), ...commercial],
     [['POST'], new RegExp(`^/proposals/${id}/contract/formalize$`), ...commercial,'commercial.project_conversion'],
     [read, new RegExp(`^/proposals/${id}/contract/evidence$`), ...commercial],
+    [read, /^\/projects$/, ...commercial,'commercial.project_conversion'],
     [read, new RegExp(`^/projects/${id}$`), ...commercial,'commercial.project_conversion'],
   ],
 }

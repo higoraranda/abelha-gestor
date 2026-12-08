@@ -10,3 +10,41 @@ export function localDateTimeToIso(value:string):string {
   for(let i=0;i<3;i++) {const parts=Object.fromEntries(formatter.formatToParts(new Date(timestamp)).map(p=>[p.type,p.value]));const represented=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute));timestamp+=civil-represented}
   return new Date(timestamp).toISOString()
 }
+
+const dayInSaoPaulo = new Intl.DateTimeFormat('en-CA', {
+  timeZone: APP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+})
+const timeInSaoPaulo = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: APP_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+export function agendaDate(instant: string | Date) {
+  const parts = dayInSaoPaulo.formatToParts(typeof instant === 'string' ? new Date(instant) : instant)
+  const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, part.value]))
+  return year + '-' + month + '-' + day
+}
+
+export function agendaTime(instant: string) {
+  const parts = timeInSaoPaulo.formatToParts(new Date(instant))
+  const { hour, minute } = Object.fromEntries(parts.map(part => [part.type, part.value]))
+  return hour + ':' + minute
+}
+
+export function rescheduledAgendaTime(instant: string, day: string) {
+  const original = new Date(instant)
+  const updated = new Date(localDateTimeToIso(day + 'T' + agendaTime(instant)))
+  updated.setUTCSeconds(original.getUTCSeconds(), original.getUTCMilliseconds())
+  return updated.toISOString()
+}
+
+export function shiftAgendaDate(day: string, offset: number) {
+  const date = new Date(day + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + offset)
+  return date.toISOString().slice(0, 10)
+}
+
+export function weekDateKeys(day: string) {
+  const weekday = new Date(day + 'T00:00:00Z').getUTCDay()
+  const mondayOffset = (weekday + 6) % 7
+  return Array.from({ length: 7 }, (_, index) => shiftAgendaDate(day, index - mondayOffset))
+}

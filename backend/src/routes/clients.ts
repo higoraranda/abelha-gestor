@@ -30,11 +30,16 @@ function mapClient(row: Record<string, any>) {
 router.get("/", async (req, res) => {
   const orgId = req.organizationId!
   const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1)
-  const limit = Math.min(100, Number.parseInt(String(req.query.limit ?? "50"), 10) || 50)
+  const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? "50"), 10) || 50))
   const offset = (page - 1) * limit
   const search = String(req.query.search ?? "").trim()
   const service = String(req.query.service ?? '').trim()
   const financial = String(req.query.financial ?? '')
+  const sort = req.query.sort
+  const order = sort === 'name_asc' ? db`lower(cl.name) ASC NULLS LAST, cl.id`
+    : sort === 'name_desc' ? db`lower(cl.name) DESC NULLS LAST, cl.id`
+      : sort === 'renewal' ? db`current_contract.contract_end_date ASC NULLS LAST, cl.id`
+        : db`cl.created_at DESC, cl.id`
   if (!['','open','overdue','paid','none'].includes(financial)) return res.status(400).json({error:'Filtro financeiro inválido'})
 
   try {
@@ -82,7 +87,7 @@ router.get("/", async (req, res) => {
               AND sc.service_name ILIKE ${`%${search}%`}
           )
         )` : db``}
-      ORDER BY cl.created_at DESC
+      ORDER BY ${order}
       LIMIT ${limit} OFFSET ${offset}
     `
     res.json(rows.map(mapClient))

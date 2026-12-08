@@ -64,14 +64,16 @@ function inspect() {
   async function closeModal() { await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'}) }
   const menuTrigger = page.locator('.workspace-mobile-bar [aria-label="Abrir menu"]')
   async function openSidebar() { if(await menuTrigger.isVisible())await menuTrigger.click() }
-  async function dialog(button,name,restoreFocus=button) {
+  async function dialog(button,name,restoreFocus=button,dialogName) {
     const opener=await restoreFocus.elementHandle()
     await button.click()
-    await page.getByRole('dialog').filter({hasNot:page.getByRole('heading',{name:'Menu do Abelha'})}).waitFor()
+    const target=page.getByRole('dialog',dialogName?{name:dialogName,exact:true}:undefined).filter({hasNot:page.getByRole('heading',{name:'Menu do Abelha'})})
+    await target.waitFor()
     await capture(name)
     await page.keyboard.press('Tab')
-    assert.equal(await page.evaluate(()=>document.querySelector('[role=dialog]').contains(document.activeElement)),true)
-    await closeModal()
+    assert.equal(await target.evaluate(element=>element.contains(document.activeElement)),true)
+    await page.keyboard.press('Escape')
+    await target.waitFor({state:'hidden'})
     await page.waitForFunction(element=>element===document.activeElement,opener,{timeout:1500})
   }
   try {
@@ -80,8 +82,11 @@ function inspect() {
       for(const view of views) { await open(view);await capture(view+'-'+device) }
       await open('clients','&record='+fixtures.client.id);await page.getByRole('heading',{name:fixtures.client.name,exact:true}).waitFor();await capture('client-detail-'+device)
       await dialog(page.getByRole('button',{name:'Contrato',exact:true}),'contract-modal-'+device)
+      await open('finance')
+      await dialog(page.getByRole('button',{name:'Etapa de desenvolvimento',exact:true}),'finance-charge-'+device,undefined,'Detalhe da cobrança')
       await open('finance','&record='+fixtures.client.id);await page.getByRole('button',{name:'Extrato / imprimir'}).waitFor();await capture('finance-detail-'+device)
-      await dialog(page.getByRole('button',{name:'Extrato / imprimir'}),'statement-'+device)
+      await dialog(page.getByRole('button',{name:'Extrato / imprimir'}),'statement-'+device,undefined,'Extrato do cliente')
+      await closeModal()
       await page.getByRole('tab',{name:'Gastos',exact:true}).click();await page.getByText('Ferramenta de design',{exact:true}).waitFor();await capture('expenses-'+device)
       await dialog(page.getByRole('button',{name:'Registrar gasto',exact:true}).first(),'expense-modal-'+device)
       await open('agenda');if(device==='mobile')assert.equal(await page.locator('.calendar-panel').evaluate(element=>element.scrollWidth<=element.clientWidth),true,'Full calendar including toolbar fits mobile');await dialog(page.getByRole('button',{name:'Novo compromisso',exact:true}),'appointment-modal-'+device)
@@ -113,7 +118,7 @@ function inspect() {
     })
     assert.deepEqual((await page.evaluate(inspect)).contrast,[],'Printed statement contrast')
     await page.screenshot({path:path.join(output,'statement-print.png'),fullPage:true})
-    await page.emulateMedia({media:'screen'});await closeModal();checks.push('statement dark on screen, light on paper')
+    await page.emulateMedia({media:'screen'});await page.keyboard.press('Escape');await page.getByRole('dialog',{name:'Extrato do cliente'}).waitFor({state:'hidden'});await closeModal();checks.push('statement dark on screen, light on paper')
     await open('reports');const date=page.getByLabel('Início do período');await date.focus();await page.keyboard.press('ArrowLeft');await page.keyboard.press('Escape');assert.equal(await date.inputValue()!== '',true)
     await open('deliveries');const select=page.getByLabel('Filtrar por contrato');await select.selectOption({index:1});await select.focus();await page.keyboard.press('Alt+ArrowDown');await page.screenshot({path:path.join(output,'native-select-open.png')});await page.keyboard.press('Escape');checks.push('native date and select keyboard; dark color-scheme')
     await open('overview');await page.keyboard.press('Tab');const focusButton=page.getByRole('button',{name:'Visão geral',exact:true});await focusButton.focus();assert.equal(await focusButton.evaluate(element=>getComputedStyle(element).outlineColor),'rgb(244, 210, 47)');await page.screenshot({path:path.join(output,'keyboard-focus.png')});checks.push('reduced motion and yellow keyboard focus')

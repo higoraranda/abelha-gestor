@@ -165,10 +165,10 @@ function QuoteModelLibrary({legacy=true,onCalculator,planName,hidePrompt=false}:
   </div>
 }
 
-export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;leadId?:string;opportunityId?:string;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string;hideLegacy?:boolean}
+export type QuoteCalculatorProps={capability?:boolean;draftId?:string|null;leadId?:string;opportunityId?:string;pipelineOpportunityId?:string;clientId?:string;onProposal?:(id:string)=>void;proposalsEnabled?:boolean;planName?:string;hideLegacy?:boolean;initialLibrary?:boolean}
 
-export default function QuoteModelsPage({capability=false,draftId,leadId,opportunityId,onProposal,proposalsEnabled=false,planName,hideLegacy=false}:QuoteCalculatorProps){
-  const [library,setLibrary]=useState(false)
+export default function QuoteModelsPage({capability=false,draftId,leadId,opportunityId,pipelineOpportunityId,clientId,onProposal,proposalsEnabled=false,planName,hideLegacy=false,initialLibrary=false}:QuoteCalculatorProps){
+  const [library,setLibrary]=useState(initialLibrary)
   const [archive,setArchive]=useState(false)
   if(!capability)return <QuoteModelLibrary planName={planName}/>
   return <>
@@ -178,14 +178,14 @@ export default function QuoteModelsPage({capability=false,draftId,leadId,opportu
     <QuoteProposals simulation={null} archive/>
   </div>}
   <div className="module-page quote-page quote-workspace" hidden={library||archive}>
-    <header className="page-heading">
-      <h1>Calculadora de valores</h1>
+    <header className="page-heading quote-workspace-heading">
+      <div><h1>Calculadora de valores</h1><p className="page-subtitle">Precifique serviços e revise o orçamento antes de gerar a proposta.</p></div>
       <div className="quote-actions">
         {!hideLegacy&&<button type="button" className="button button-secondary" onClick={()=>setArchive(true)}>Orçamentos anteriores</button>}
         <button type="button" className="button button-secondary" onClick={()=>setLibrary(true)}><Layers size={17} aria-hidden="true"/> Modelos de preço</button>
       </div>
     </header>
-    <CommercialCalculator {...{draftId,leadId,opportunityId,onProposal,proposalsEnabled}}/>
+    <CommercialCalculator {...{draftId,leadId,opportunityId,pipelineOpportunityId,clientId,onProposal,proposalsEnabled}}/>
   </div>
   </>
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, FileText } from 'lucide-react'
+import { ArrowLeft, Check, Printer } from 'lucide-react'
 import { ErrorState, LoadingState } from '@/components/ui/DataState'
+import ThemeToggle from '@/components/ui/ThemeToggle'
 import CommercialPresentation, { ContractDocument } from '@/components/commercial/CommercialPresentation'
 import { commercialDate, commercialMoney, printCommercialPage, publicCommercial, type CommercialContract, type CommercialVersion } from '@/lib/commercial'
 
@@ -36,7 +37,7 @@ function ProposalResponse({ proposal, token, onChange, onContract }: {
 
   if (version.status === 'refused') return <p role="status">Recusa registrada. Obrigado pelo retorno.</p>
   if (version.status === 'accepted') return <div className="offer-response">
-    <p role="status"><Check size={18} aria-hidden="true" /> Proposta aceita{version.decided_at ? ' em ' + commercialDate(version.decided_at, true) : ''}.</p>
+    <p className="offer-response-status" role="status"><Check size={18} aria-hidden="true" /> Proposta aceita{version.decided_at ? ' em ' + commercialDate(version.decided_at, true) : ''}.</p>
     {contract ? <button type="button" className="button button-primary" onClick={onContract}>Ver contrato</button> :
       <p>O responsável está preparando o contrato. Use este link para consultá-lo quando estiver disponível.</p>}
   </div>
@@ -49,7 +50,7 @@ function ProposalResponse({ proposal, token, onChange, onContract }: {
   </div>
 
   return <div className="offer-response">
-    <p><strong>{version.snapshot.presentation.title || version.snapshot.title}</strong> · versão {version.number}</p>
+    <p className="offer-response-reference"><strong>{version.snapshot.presentation.title || version.snapshot.title}</strong> · versão {version.number}</p>
     {decision === 'accept' && <p>Implementação {commercialMoney(version.snapshot.quote.oneTimeCents)}
       {version.snapshot.quote.monthlyCents > 0 && ' · ' + commercialMoney(version.snapshot.quote.monthlyCents) + ' por mês'}</p>}
     <form onSubmit={event => { event.preventDefault(); void submit() }}>
@@ -95,13 +96,21 @@ function PublicContract({ proposal, token, onChange, onBack }: {
   }
 
   return <main className="offer offer--public offer-print-contract">
-    <div className="offer-contract">
-      <div className="offer-action-row offer-contract-controls">
-        <button type="button" className="button button-secondary" onClick={onBack}>Voltar à proposta</button>
-        <button type="button" className="button button-secondary" onClick={printCommercialPage}><FileText size={16} aria-hidden="true" /> Salvar contrato em PDF</button>
+    <header className="offer-toolbar offer-contract-controls">
+      <div className="offer-toolbar-inner">
+        <button type="button" className="offer-print" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" /> Voltar à proposta</button>
+        <div className="offer-controls">
+          <button type="button" className="offer-print" aria-label="Salvar contrato em PDF" onClick={printCommercialPage}>
+            <Printer size={17} aria-hidden="true" /><span>Salvar contrato em PDF</span>
+          </button>
+          <ThemeToggle />
+        </div>
       </div>
-      <ContractDocument contract={contract} snapshot={version.snapshot} />
-      <div className="offer-response offer-contract-controls">
+    </header>
+    <div className="offer-contract">
+      <ContractDocument contract={contract} snapshot={version.snapshot} primary />
+      <aside className="offer-response offer-contract-controls offer-contract-response" aria-labelledby="contract-response-title">
+        <h2 id="contract-response-title">Ciência e formalização</h2>
         {contract.status === 'formalized' ? <p role="status">Formalização registrada mediante evidência externa.</p> :
           contract.acknowledged_at ? <p role="status">Ciência registrada. Aguarde as instruções para assinatura externa.</p> :
             proposal.canAcknowledge === false ? <p role="status">Este contrato está disponível para consulta. Fale com o responsável para registrar a ciência.</p> :
@@ -112,7 +121,7 @@ function PublicContract({ proposal, token, onChange, onBack }: {
               {error && <p role="alert">{error}</p>}
               <div><button className="button button-primary" disabled={!confirmed || busy}>{busy ? 'Registrando…' : 'Registrar ciência'}</button></div>
             </form>}
-      </div>
+      </aside>
     </div>
   </main>
 }

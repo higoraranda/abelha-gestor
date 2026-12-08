@@ -1,5 +1,20 @@
 # Abelha | Inventário de autorização por rota
 
+## Experiência comercial 2.0.2
+
+`GET /api/v1/commercial/projects` e o detalhe compartilham o escopo de organização e titular da sessão e a capacidade de conversão comercial. A leitura histórica do Owner segue a regra vigente. A Beta precisa das capacidades comerciais e de conversão. As mutações do checklist continuam nas rotas CRM de tarefas. O detalhe oferece marcos e somente os tipos genéricos de atividade `decision` e `milestone`.
+
+Conversão e próximos fechamentos usam o endpoint de oportunidades com os mesmos requisitos de leitura do Pipeline. A Visão geral só consulta projetos e tarefas quando exibe os respectivos módulos autorizados. As abas de Configurações encaminham para ações autorizadas já existentes.
+
+## Jornada comercial 2.0.1
+
+O vínculo entre proposta e oportunidade usa as permissões existentes. Para Beta, a origem Pipeline exige concessão efetiva de Pipeline, CRM básico e acesso comercial, inclusive na formalização que alteraria a oportunidade. Propostas independentes, contratos e Calculadora continuam acessíveis pelos caminhos autorizados. A carteira de propostas mantém os escopos de organização e usuário ao filtrar por cliente.
+
+## Navegação e Configurações na 2.0
+
+Configurações do CRM usa os dados da sessão vigente para identificação, tema local, PWA e saída. Essa entrada não acrescenta grants nem faz operações administrativas. A Visão geral só consulta o resumo de Pipeline quando a visão Pipeline está disponível ao perfil efetivo. Edição e reagendamento na Agenda usam as permissões vigentes do endpoint de lembretes. O tratamento de vínculos com Growth permanece no fluxo existente.
+
+
 ## Matriz vigente após a simplificação da Beta Privada
 
 | Área | Owner | Beta Tester |

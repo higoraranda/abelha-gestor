@@ -87,6 +87,7 @@ function LeadsWorkspace({ onClient, onQuote, onGrowth, criteria }: LeadsProps & 
   const smart = form.mode === 'smart'
   const automated = smart ? availability.data?.smart : availability.data?.local
   const busy = Boolean(working)
+  const imported = results?.items.filter(item => item.client_id).length ?? 0
   const eligible = (item: Opportunity) => !item.client_id && item.decision !== 'dismissed'
   const visible = (results?.items ?? []).filter(item => {
     if (!item.data.name.toLocaleLowerCase('pt-BR').includes(filter.toLocaleLowerCase('pt-BR'))) return false
@@ -191,10 +192,13 @@ function LeadsWorkspace({ onClient, onQuote, onGrowth, criteria }: LeadsProps & 
     {availability.error && <ErrorState message={availability.error} retry={availability.reload}/>}
     {availability.data && <>
       <section className="crm-panel lead-console" aria-label="Configuração da pesquisa">
-        <div className="lead-mode" role="group" aria-label="Modo de busca">
-          <button type="button" aria-pressed={!smart} disabled={busy} onClick={() => field('mode', 'local')}><MapPin size={18} aria-hidden="true"/>Busca local</button>
-          <button type="button" aria-pressed={smart} disabled={busy} onClick={() => field('mode', 'smart')}><Sparkles size={18} aria-hidden="true"/>Busca inteligente</button>
-        </div>
+        <header className="lead-console-heading">
+          <h2>Critérios de busca</h2>
+          <div className="lead-mode" role="group" aria-label="Modo de busca">
+            <button type="button" aria-pressed={!smart} disabled={busy} onClick={() => field('mode', 'local')}><MapPin size={18} aria-hidden="true"/>Busca local</button>
+            <button type="button" aria-pressed={smart} disabled={busy} onClick={() => field('mode', 'smart')}><Sparkles size={18} aria-hidden="true"/>Busca inteligente</button>
+          </div>
+        </header>
         <form className="crm-form lead-search" onSubmit={event => { event.preventDefault(); void search(form) }}>
           <fieldset disabled={busy}>
             <div className="lead-form-grid lead-essential">
@@ -251,6 +255,11 @@ function LeadsWorkspace({ onClient, onQuote, onGrowth, criteria }: LeadsProps & 
           {!results && <EmptyState title="Sua lista começa aqui" text="Pesquise uma região, registre uma oportunidade ou abra uma pesquisa anterior."/>}
           {results?.detail && <p className="lead-muted" role="status">{results.detail}</p>}
           {!!results?.items.length && <>
+            <dl className="lead-result-summary" aria-label="Resumo da pesquisa">
+              <div><dt>Encontradas</dt><dd>{results.items.length}</dd></div>
+              <div><dt>Já no CRM</dt><dd>{imported}</dd></div>
+              <div><dt>No filtro atual</dt><dd>{visible.length}</dd></div>
+            </dl>
             <div className="lead-toolbar crm-form">
               <label>Filtrar por nome<input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Nome da empresa"/></label>
               <label>Mostrar<select value={view} onChange={event => { setView(event.target.value); setSelected([]) }}>

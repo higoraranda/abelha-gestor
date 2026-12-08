@@ -14,7 +14,6 @@ type Props = {
   onOpportunity:(id?:string,tool?:GrowthTool)=>void;onPipeline:(id?:string)=>void;onAgenda:(id?:string)=>void;onClient:(id:string)=>void
   onSearch:(profile?:string)=>void;onProposal?:(id:string)=>void;onQuote?:(id:string)=>void;canPropose:boolean
 }
-const indicators = [['reply','Respostas'],['meeting','Reuniões'],['won','Contratações'],['lost','Oportunidades perdidas']] as const
 const growthTabs = ['Plano de ação', 'Biblioteca', 'Indicadores'] as const
 type MetricsRow = { opportunity_id:string;kinds:string[];niche:string|null;service:string|null;strategy:string|null }
 type Metrics = { rows:MetricsRow[];pending:number;summary?: {
@@ -34,6 +33,15 @@ function GrowthMetrics(){
   const rows=remote.data?.rows??[]
   const count=(kind:string)=>rows.filter(row=>row.kinds.includes(kind)).length
   const countPair=(base:string,event:string)=>rows.filter(row=>row.kinds.includes(base)&&row.kinds.includes(event)).length
+  const activity = [
+    { label:'Abordadas', value:summary?.contacted ?? count('sent') },
+    { label:'Respostas', value:count('reply') },
+    { label:'Reuniões', value:count('meeting') },
+    { label:'Propostas enviadas', value:summary?.sentProposals ?? count('proposal') },
+    { label:'Contratações', value:count('won') },
+    { label:'Oportunidades perdidas', value:count('lost') },
+  ]
+  const peak = Math.max(...activity.map(item=>item.value),1)
   const groups=new Map<string,MetricsRow[]>()
   for(const row of rows){
     const key=row[dimension]||'Sem classificação'
@@ -50,16 +58,24 @@ function GrowthMetrics(){
     </div>
     {remote.error?<ErrorState message={remote.error} retry={remote.reload}/>:remote.loading&&!remote.data?<LoadingState/>:remote.data&&<>
       <dl className="crm-panel growth-metrics">{[
-        ['Novas oportunidades',summary?.added ?? count('added')],['Oportunidades abordadas',summary?.contacted ?? count('sent')],
+        ['Novas oportunidades',summary?.added ?? count('added')],
         ['Negociações em andamento',summary?.active ?? '—'],['Follow-ups pendentes',summary?.pending ?? remote.data.pending],
-        ['Propostas enviadas',summary?.sentProposals ?? count('proposal')],['Propostas aceitas',summary?.acceptedProposals ?? '—'],
+        ['Propostas aceitas',summary?.acceptedProposals ?? '—'],
         ['Valor em aberto',summary ? money(summary.opportunityValue) : '—'],['Valor dos ganhos',summary ? money(summary.wonValue) : '—'],
         ['Taxa de conversão',summary?.conversionRate == null ? '—' : asPercent(summary.conversionRate,100)],
         ['Taxa de resposta',asPercent(countPair('sent','reply'),count('sent'))],
-        ...indicators.map(([key,label])=>[label,count(key)]),
       ].map(([label,value])=>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <div className="crm-panel crm-form growth-editor"><h2>Conversão por grupo</h2>
+      <div className="growth-report-grid">
+        <section className="crm-panel growth-editor">
+          <h2>Atividade comercial</h2>
+          <p>Oportunidades com cada tipo de atividade no período.</p>
+          <ul className="growth-activity">{activity.map((item,index)=><li key={item.label}>
+            <span>{item.label}</span><i aria-hidden="true" data-series={index < 3 ? 'contact' : 'result'}><b style={{ width: item.value / peak * 100 + '%' }}/></i>
+            <strong>{item.value}</strong>
+          </li>)}</ul>
+        </section>
+        <section className="crm-panel crm-form growth-editor"><h2>Conversão por grupo</h2>
         <p>A taxa geral de conversão considera negócios ganhos sobre ganhos e perdidos no período. A taxa de resposta considera abordagens e respostas registradas no mesmo período. Em cada grupo, a conversão acompanha as oportunidades criadas e ganhas no intervalo.</p>
         <label>Agrupar por<select value={dimension} onChange={e=>setDimension(e.target.value as typeof dimension)}><option value="service">Serviço</option><option value="niche">Nicho</option><option value="strategy">Estratégia</option></select></label>
         {[...groups].map(([name,group])=>{
@@ -68,6 +84,7 @@ function GrowthMetrics(){
           return <div className="growth-row" key={name}><strong>{name}</strong><span>{won} de {base.length} · {asPercent(won,base.length)}</span></div>
         })}
         {!groups.size&&<p>Sem oportunidades com atividade no período.</p>}
+        </section>
       </div>
     </>}
   </section>

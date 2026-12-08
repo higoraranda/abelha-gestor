@@ -1,24 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import * as Tabs from '@radix-ui/react-tabs'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  CalendarCheck,
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUpRight,
   Check,
   ChevronRight,
-  CircleDollarSign,
+  FileText,
   Mail,
   MessageCircle,
+  Pencil,
   Plus,
   ReceiptText,
+  Repeat2,
   Search,
   Undo2,
-  UserRound,
-  WalletCards,
+  UsersRound,
+  Wallet,
+  X,
 } from 'lucide-react'
-import Modal from '@/components/ui/Modal'
-import { ErrorState } from '@/components/ui/DataState'
-import { today } from '@/types/crm'
-import { api } from '@/lib/api'
 import ExpenseModal from '@/components/finance/ExpenseModal'
 import StatementModal from '@/components/finance/StatementModal'
+import { ErrorState, LoadingState } from '@/components/ui/DataState'
+import { useRemote } from '@/hooks/useRemote'
+import { api } from '@/lib/api'
+import { today } from '@/types/crm'
 import type {
   Expense,
   ExpenseCategory,
@@ -29,11 +36,15 @@ import type {
   Receivable,
   ReceivableStatus,
 } from '@/types'
+import './FinancePage.css'
 
+const BASE = '/api/v1/finance'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const compactCurrency = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' })
 const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' })
-const RECEIVABLE_LABELS: Record<ReceivableStatus, string> = { open: 'Em aberto', paid: 'Pago', overdue: 'Atrasado', cancelled: 'Cancelado' }
+const currentMonthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const RECEIVABLE_LABELS: Record<ReceivableStatus, string> = { open: 'A vencer', paid: 'Paga', overdue: 'Atrasada', cancelled: 'Cancelada' }
 const EXPENSE_LABELS: Record<ExpenseCategory, string> = {
   subscriptions: 'Assinaturas',
   ads: 'Anúncios',
@@ -43,248 +54,495 @@ const EXPENSE_LABELS: Record<ExpenseCategory, string> = {
   infrastructure: 'Infraestrutura',
   other: 'Outros',
 }
+const CHARGE_FILTERS = [
+  ['all', 'Todas'], ['open', 'A vencer'], ['overdue', 'Atrasadas'], ['paid', 'Pagas'], ['cancelled', 'Canceladas'],
+] as const
+const CASH_SERIES = [
+  { key: 'received', label: 'Recebido' },
+  { key: 'projected', label: 'Projetado' },
+  { key: 'expenses', label: 'Gastos pagos' },
+] as const
+
+
+type Section = 'receivables' | 'clients' | 'expenses'
+type ChargeFilter = ReceivableStatus | 'all'
+type ChargeAction = 'receive' | 'edit' | 'reopen'
+
+function civilDate(value: string) {
+  return new Date(value.slice(0, 10) + 'T00:00:00Z')
+}
 
 function formatDate(value: string | null | undefined) {
-  return value ? dateFormat.format(new Date(`${value.slice(0, 10)}T00:00:00Z`)) : '—'
+  return value ? dateFormat.format(civilDate(value)) : '—'
 }
 
-function FinancialStatus({ client }: { client: FinanceClientSummary }) {
-  if (client.overdueAmount > 0) return <span className="status-pill status-overdue">Atrasado</span>
-  if (client.remainingAmount > 0) return <span className="status-pill status-open">Em aberto</span>
-  return <span className="status-pill status-paid">Em dia</span>
+function useDebouncedSearch(value: string) {
+  const [query, setQuery] = useState(value)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(value.trim()), 240)
+    return () => window.clearTimeout(timer)
+  }, [value])
+  return query
 }
 
-export default function FinancePage({focusId}:{focusId?:string}) {
-  const [summary, setSummary] = useState<FinanceSummary | null>(null)
-  const [section, setSection] = useState<'clients' | 'expenses'>('clients')
-  const [clients, setClients] = useState<FinanceClientSummary[]>([])
+function Status({ type, children }: { type: string; children: ReactNode }) {
+  return <span className={'finance-status status-' + type}><i aria-hidden="true" />{children}</span>
+}
+
+function chargeKind(item: Receivable) {
+  return item.kind === 'monthly_fee' ? 'Mensalidade recorrente' : item.installmentNumber ? 'Parcela ' + item.installmentNumber : 'Parcela de implantação'
+}
+
+function FinanceSearch({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="finance-input-search">
+    <Search size={17} aria-hidden="true" />
+    <input type="search" aria-label={label} placeholder={label} value={value} onChange={event => onChange(event.target.value)} />
+  </label>
+}
+
+function ChargeFilters({ value, onChange }: { value: ChargeFilter; onChange: (value: ChargeFilter) => void }) {
+  return <div className="finance-filter-chips" role="group" aria-label="Situação da cobrança">
+    {CHARGE_FILTERS.map(([key, label]) => <button type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)}>{label}</button>)}
+  </div>
+}
+
+function EmptyList({ title, message, children }: { title: string; message: string; children?: ReactNode }) {
+  return <div className="finance-empty">
+    <span><ReceiptText size={21} aria-hidden="true" /></span>
+    <strong>{title}</strong>
+    <p>{message}</p>
+    {children}
+  </div>
+}
+
+function FinancialSummary({ data, error, retry }: { data: FinanceSummary | null; error: string | null; retry: () => void }) {
+  const metrics = [
+    { label: 'Recebido no mês', amount: data?.receivedMonth, icon: ArrowDownLeft, color: 'received' },
+    { label: 'Gastos no mês', amount: data?.expensesMonth, icon: ArrowUpRight, color: 'expenses' },
+    { label: 'Saldo do mês', amount: data?.balanceMonth, icon: Wallet, color: 'balance' },
+    { label: 'MRR ativo', amount: data?.activeMrr, icon: Repeat2, color: 'mrr' },
+  ]
+  const month = data?.monthly.at(-1)?.month
+  return <>
+    {error && <ErrorState message={error} retry={retry} />}
+    <section className="finance-indicators" aria-label="Resumo financeiro" aria-busy={!data && !error}>
+      {metrics.map(({ label, amount, icon: Icon, color }) => <article className={'finance-indicator is-' + color} key={label}>
+        <span className="finance-indicator-icon"><Icon size={20} aria-hidden="true" /></span>
+        <div><p>{label}</p><strong>{amount !== undefined ? currency.format(amount) : '—'}</strong></div>
+      </article>)}
+    </section>
+    <div className="finance-analytics">
+      <CashFlow data={data} loading={!data && !error} />
+      <ExpenseBreakdown data={data} loading={!data && !error} month={month} />
+    </div>
+  </>
+}
+
+function CashFlow({ data, loading }: { data: FinanceSummary | null; loading: boolean }) {
+  const monthly = data?.monthly ?? []
+  const series = monthly.some(item => item.expenses !== undefined) ? CASH_SERIES : CASH_SERIES.slice(0, 2)
+  const maximum = Math.max(0, ...monthly.flatMap(item => series.map(({ key }) => item[key] ?? 0)))
+  const scale = maximum > 0 ? 10 ** Math.floor(Math.log10(maximum)) : 1
+  const ceiling = maximum > 0 ? Math.ceil(maximum / scale) * scale : 1
+  return <section className="finance-card finance-cash">
+    <div className="finance-card-heading"><h2>Fluxo de caixa</h2><span className="finance-period">Últimos 6 meses</span></div>
+    <div className="finance-cash-legend" role="group" aria-label="Legenda">
+      {series.map(({ key, label }) => <span key={key}><i className={'is-' + key} aria-hidden="true" />{label}</span>)}
+    </div>
+    {loading && <div className="finance-analytics-loading"><LoadingState /></div>}
+    {!loading && !data && <div className="finance-analytics-loading">Resumo indisponível.</div>}
+    {data && maximum === 0 && <div className="finance-analytics-loading">Nenhuma movimentação nos últimos 6 meses.</div>}
+    {data && maximum > 0 && <div className="finance-chart">
+      <div className="finance-axis" aria-hidden="true">
+        {[1, 2 / 3, 1 / 3, 0].map(fraction => <span key={fraction}>{compactCurrency.format(ceiling * fraction)}</span>)}
+      </div>
+      <ul className="finance-chart-months" aria-label="Movimentações mensais em reais">
+        {monthly.map(item => {
+          const month = monthFormat.format(civilDate(item.month)).replace('.', '')
+          const label = currentMonthFormat.format(civilDate(item.month))
+          return <li key={item.month}>
+            <div className="finance-chart-bars" aria-hidden="true">
+              {series.map(({ key, label }) => <span
+                key={key}
+                className={'is-' + key}
+                style={{ height: `${(item[key] ?? 0) / ceiling * 100}%` }}
+                title={label + ' · ' + currency.format(item[key] ?? 0)}
+              />)}
+            </div>
+            <span className="finance-chart-month" aria-hidden="true">{month}</span>
+            <span className="finance-sr-only">{label}. {series.map(({ key, label }) => label + ' ' + currency.format(item[key] ?? 0)).join('. ')}.</span>
+          </li>
+        })}
+      </ul>
+    </div>}
+  </section>
+}
+
+function ExpenseBreakdown({ data, loading, month }: { data: FinanceSummary | null; loading: boolean; month?: string }) {
+  const categories = data?.expenseCategories
+  return <section className="finance-card finance-breakdown">
+    <div className="finance-card-heading"><h2>Gastos por categoria</h2>{month && <span className="finance-period">{currentMonthFormat.format(civilDate(month))}</span>}</div>
+    {loading && <div className="finance-analytics-loading"><LoadingState /></div>}
+    {!loading && !categories && <div className="finance-analytics-loading">Distribuição indisponível.</div>}
+    {categories?.length === 0 && <div className="finance-analytics-loading">Nenhum gasto pago neste mês.</div>}
+    {!!categories?.length && data && <ul className="finance-categories">
+      {categories.map(({ category, amount }) => {
+        const share = data.expensesMonth > 0 ? amount / data.expensesMonth : 0
+        return <li key={category}>
+          <div><strong>{EXPENSE_LABELS[category]}</strong><span>{currency.format(amount)}</span></div>
+          <div className="finance-category-track" aria-hidden="true"><span style={{ width: `${share * 100}%` }} /></div>
+        </li>
+      })}
+    </ul>}
+  </section>
+}
+
+function ChargeTable({ items, onOpen, accessibleName }: { items: Receivable[]; onOpen: (value: Receivable) => void; accessibleName: string }) {
+  return <div className="finance-table-scroll">
+    <table className="finance-table finance-charge-table" aria-label={accessibleName}>
+      <thead><tr><th scope="col">Cobrança</th><th scope="col">Cliente</th><th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Situação</th><th scope="col"><span className="finance-sr-only">Detalhe</span></th></tr></thead>
+      <tbody>{items.map(item => <tr key={item.id}>
+        <td><button className="finance-text-button" type="button" onClick={() => onOpen(item)}>{item.description || item.serviceName || 'Cobrança'}</button><small>{chargeKind(item)}{item.serviceName && ' · ' + item.serviceName}</small></td>
+        <td>{item.clientName || 'Cliente sem nome'}</td>
+        <td>{formatDate(item.dueDate)}</td>
+        <td className="finance-table-amount">{currency.format(item.amount)}</td>
+        <td><Status type={item.status}>{RECEIVABLE_LABELS[item.status]}</Status></td>
+        <td><button type="button" className="finance-row-action" onClick={() => onOpen(item)} aria-label={'Ver detalhes de ' + item.description}><ChevronRight size={17} aria-hidden="true" /></button></td>
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function ClientTable({ clients, onOpen }: { clients: FinanceClientSummary[]; onOpen: (id: string) => void }) {
+  return <div className="finance-table-scroll"><table className="finance-table" aria-label="Clientes com contratos">
+    <thead><tr><th scope="col">Cliente e serviço</th><th scope="col">Vencimento</th><th scope="col">Falta receber</th><th scope="col">Situação</th><th scope="col"><span className="finance-sr-only">Ficha</span></th></tr></thead>
+    <tbody>{clients.map(client => <tr key={client.clientId}>
+      <td><div className="finance-client-cell">
+        <span className="finance-avatar" aria-hidden="true">{(client.clientName || '?').slice(0, 2).toUpperCase()}</span>
+        <span><button className="finance-text-button" type="button" onClick={() => onOpen(client.clientId)}>{client.clientName || 'Cliente sem nome'}</button><small>{client.serviceNames || 'Sem serviço ativo'}</small></span>
+      </div></td>
+      <td>{formatDate(client.nextDueDate)}</td>
+      <td className="finance-table-amount">{currency.format(client.remainingAmount)}</td>
+      <td>{client.overdueAmount > 0 ? <Status type="overdue">Em atraso</Status> : client.remainingAmount > 0 ? <Status type="open">Em aberto</Status> : <Status type="paid">Em dia</Status>}</td>
+      <td><button type="button" className="finance-row-action" onClick={() => onOpen(client.clientId)} aria-label={'Abrir ficha de ' + (client.clientName || 'cliente sem nome')}><ChevronRight size={17} aria-hidden="true" /></button></td>
+    </tr>)}</tbody>
+  </table></div>
+}
+
+function ExpenseTable({ expenses, savingId, onUpdate }: { expenses: Expense[]; savingId: string | null; onUpdate: (item: Expense, status: ExpenseStatus) => void }) {
+  return <div className="finance-table-scroll"><table className="finance-table" aria-label="Gastos registrados">
+    <thead><tr><th scope="col">Gasto</th><th scope="col">Categoria</th><th scope="col">Data</th><th scope="col">Valor</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
+    <tbody>{expenses.map(expense => <tr key={expense.id}>
+      <td><strong>{expense.description}</strong>{expense.notes && <small>{expense.notes}</small>}</td>
+      <td>{EXPENSE_LABELS[expense.category]}</td>
+      <td>{formatDate(expense.expenseDate)}</td>
+      <td className="finance-table-amount">{currency.format(expense.amount)}</td>
+      <td><Status type={expense.status}>{expense.status === 'paid' ? 'Pago' : 'Planejado'}</Status></td>
+      <td>{expense.status === 'paid'
+        ? <button type="button" className="button button-quiet button-small" disabled={!!savingId} onClick={() => onUpdate(expense, 'planned')}><Undo2 size={14} aria-hidden="true" /> {savingId === expense.id ? 'Salvando…' : 'Reabrir'}</button>
+        : <button type="button" className="button button-secondary button-small" disabled={!!savingId} onClick={() => onUpdate(expense, 'paid')}><Check size={14} aria-hidden="true" /> {savingId === expense.id ? 'Salvando…' : 'Marcar pago'}</button>}
+      </td>
+    </tr>)}</tbody>
+  </table></div>
+}
+
+function FinanceDrawer({ title, children, onClose, onBack, busy }: {
+  title: string
+  children: ReactNode
+  onClose: () => void
+  onBack?: () => void
+  busy: boolean
+}) {
+  const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose() }}>
+    <Dialog.Portal>
+      <Dialog.Overlay className="crm-modal-overlay finance-drawer-overlay" />
+      <Dialog.Content
+        className="finance-drawer"
+        aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          if (opener?.isConnected) {
+            event.preventDefault()
+            opener.focus({ preventScroll: true })
+          }
+        }}
+      >
+        <header className="finance-drawer-header">
+          <div>{onBack && <button type="button" className="finance-row-action" aria-label="Voltar para a ficha financeira" onClick={onBack} disabled={busy}><ArrowLeft size={18} aria-hidden="true" /></button>}<Dialog.Title>{title}</Dialog.Title></div>
+          <Dialog.Close className="finance-row-action" aria-label="Fechar" disabled={busy}><X size={20} aria-hidden="true" /></Dialog.Close>
+        </header>
+        <div className="finance-drawer-body">{children}</div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>
+}
+
+function ClientRecord({ detail, onOpenCharge, onStatement, onOpenClient }: {
+  detail: FinanceClientDetail
+  onOpenCharge: (value: Receivable) => void
+  onStatement: () => void
+  onOpenClient?: (id: string) => void
+}) {
+  const [filter, setFilter] = useState<ChargeFilter>('all')
+  const charges = detail.receivables.filter(item => filter === 'all' || item.status === filter)
+  return <>
+    <div className="finance-client-summary-heading">
+      <span className="finance-avatar" aria-hidden="true">{(detail.clientName || '?').slice(0, 2).toUpperCase()}</span>
+      <div><h3>{detail.clientName || 'Cliente sem nome'}</h3><p>{detail.serviceNames || 'Sem serviço ativo'}</p></div>
+    </div>
+    <div className="finance-contact">
+      {detail.whatsapp && <span><MessageCircle size={15} aria-hidden="true" />{detail.whatsapp}</span>}
+      {detail.email && <span><Mail size={15} aria-hidden="true" />{detail.email}</span>}
+      {onOpenClient && <button type="button" className="button button-secondary button-small" onClick={() => onOpenClient(detail.clientId)}>Abrir cadastro <ArrowUpRight size={14} aria-hidden="true" /></button>}
+    </div>
+    <dl className="finance-client-balances">
+      <div><dt>Falta receber</dt><dd>{currency.format(detail.remainingAmount)}</dd><small>{detail.nextDueDate ? 'Próximo vencimento em ' + formatDate(detail.nextDueDate) : 'Sem pendências'}</small></div>
+      <div><dt>Recebido</dt><dd>{currency.format(detail.paidAmount)}</dd><small>de {currency.format(detail.totalAmount)} previstos</small></div>
+      <div><dt>Em atraso</dt><dd>{currency.format(detail.overdueAmount)}</dd></div>
+      <div><dt>MRR ativo</dt><dd>{currency.format(detail.activeMrr)}</dd></div>
+    </dl>
+    <div className="finance-record-heading">
+      <h3>Cobranças do cliente</h3>
+      <button type="button" className="button button-secondary button-small" onClick={onStatement}><FileText size={15} aria-hidden="true" /> Extrato / imprimir</button>
+    </div>
+    <ChargeFilters value={filter} onChange={setFilter} />
+    {charges.length ? <ul className="finance-client-charges">
+      {charges.map(item => <li key={item.id}>
+        <button type="button" onClick={() => onOpenCharge(item)}>
+          <span><strong>{item.description || item.serviceName || 'Cobrança'}</strong><small>{formatDate(item.dueDate)} · {chargeKind(item)}</small></span>
+          <span><strong>{currency.format(item.amount)}</strong><Status type={item.status}>{RECEIVABLE_LABELS[item.status]}</Status></span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </li>)}
+    </ul> : <EmptyList title="Nenhuma cobrança neste filtro" message="Selecione outra situação para consultar as cobranças do cliente." />}
+  </>
+}
+
+function ChargeRecord({ charge, action, paidAt, saving, error, notice, onDate, onAction, onSave, onShowClient, onOpenClient }: {
+  charge: Receivable
+  action: ChargeAction | null
+  paidAt: string
+  saving: boolean
+  error: string | null
+  notice: string | null
+  onDate: (value: string) => void
+  onAction: (value: ChargeAction | null) => void
+  onSave: (event: FormEvent<HTMLFormElement>) => void
+  onShowClient: () => void
+  onOpenClient?: (id: string, contractId?: string) => void
+}) {
+  const actionHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (action) actionHeading.current?.focus() }, [action])
+  const actionLabel = action === 'reopen' ? 'Reabrir cobrança' : action === 'edit' ? 'Salvar recebimento' : 'Confirmar pagamento'
+  return <>
+    <section className="finance-charge-document" aria-label="Dados da cobrança">
+      <div className="finance-document-top"><span><ReceiptText size={20} aria-hidden="true" /></span><Status type={charge.status}>{RECEIVABLE_LABELS[charge.status]}</Status></div>
+      <h3>{charge.description || charge.serviceName || 'Cobrança'}</h3>
+      <strong className="finance-document-amount">{currency.format(charge.amount)}</strong>
+      <dl>
+        <div><dt>Cliente</dt><dd>{charge.clientName || 'Cliente sem nome'}</dd></div>
+        <div><dt>Vencimento</dt><dd>{formatDate(charge.dueDate)}</dd></div>
+        <div><dt>Serviço</dt><dd>{charge.serviceName || '—'}</dd></div>
+        <div><dt>Tipo</dt><dd>{chargeKind(charge)}</dd></div>
+        {charge.paidAt && <div><dt>Recebido em</dt><dd>{formatDate(charge.paidAt)}</dd></div>}
+      </dl>
+    </section>
+    {notice && <p className="finance-notice" role="status"><Check size={17} aria-hidden="true" />{notice}</p>}
+    {action ? <form className="finance-charge-form" onSubmit={onSave}>
+      <h3 ref={actionHeading} tabIndex={-1}>{action === 'reopen' ? 'Reabrir cobrança?' : action === 'edit' ? 'Editar recebimento' : 'Registrar recebimento'}</h3>
+      {action === 'reopen' ? <p>A cobrança voltará para as pendências do cliente.</p> : <label className="form-field"><span>Data do pagamento</span><input type="date" required value={paidAt} onChange={event => onDate(event.target.value)} /></label>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="finance-drawer-actions">
+        <button type="submit" className="button button-primary" disabled={saving || (action !== 'reopen' && !paidAt)}>{saving ? 'Salvando…' : actionLabel}</button>
+        <button type="button" className="button button-secondary" disabled={saving} onClick={() => onAction(null)}>Cancelar</button>
+      </div>
+    </form> : <div className="finance-drawer-actions">
+      {charge.status === 'paid' && <>
+        <button type="button" className="button button-primary" onClick={() => onAction('edit')}><Pencil size={15} aria-hidden="true" /> Editar recebimento</button>
+        <button type="button" className="button button-secondary" onClick={() => onAction('reopen')}><Undo2 size={15} aria-hidden="true" /> Reabrir</button>
+      </>}
+      {(charge.status === 'open' || charge.status === 'overdue') && <button type="button" className="button button-primary" onClick={() => onAction('receive')}><Check size={16} aria-hidden="true" /> Dar baixa</button>}
+    </div>}
+    <div className="finance-drawer-links">
+      <button type="button" className="button button-quiet" onClick={onShowClient} disabled={saving}><UsersRound size={16} aria-hidden="true" /> Ver ficha financeira</button>
+      {onOpenClient && <button type="button" className="button button-quiet" onClick={() => onOpenClient(charge.clientId, charge.contractId)} disabled={saving}>Ver contrato <ArrowUpRight size={15} aria-hidden="true" /></button>}
+    </div>
+  </>
+}
+
+export default function FinancePage({ focusId, onOpenClient }: {
+  focusId?: string
+  onOpenClient?: (id: string, contractId?: string) => void
+}) {
+  const [section, setSection] = useState<Section>(focusId ? 'clients' : 'receivables')
+  const [chargeFilter, setChargeFilter] = useState<ChargeFilter>('all')
+  const [chargeSearch, setChargeSearch] = useState('')
   const [clientSearch, setClientSearch] = useState('')
-  const [clientsLoading, setClientsLoading] = useState(true)
-  const [selectedId, setSelectedId] = useState<string | null>(focusId||null)
-  const [detail, setDetail] = useState<FinanceClientDetail | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [expenses, setExpenses] = useState<Expense[]>([])
   const [expenseSearch, setExpenseSearch] = useState('')
-  const [expenseCategory, setExpenseCategory] = useState<'all' | ExpenseCategory>('all')
-  const [expenseStatus, setExpenseStatus] = useState<'all' | ExpenseStatus>('all')
-  const [expensesLoading, setExpensesLoading] = useState(false)
+  const [expenseCategory, setExpenseCategory] = useState('all')
+  const [expenseStatus, setExpenseStatus] = useState('all')
+  const [clientId, setClientId] = useState<string | null>(focusId ?? null)
+  const [charge, setCharge] = useState<Receivable | null>(null)
+  const [action, setAction] = useState<ChargeAction | null>(null)
+  const [paidAt, setPaidAt] = useState(today)
+  const [savingCharge, setSavingCharge] = useState(false)
+  const [savingExpense, setSavingExpense] = useState<string | null>(null)
+  const [chargeError, setChargeError] = useState<string | null>(null)
+  const [chargeNotice, setChargeNotice] = useState<string | null>(null)
+  const [expenseError, setExpenseError] = useState<string | null>(null)
+  const [expenseNotice, setExpenseNotice] = useState<string | null>(null)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [paying, setPaying] = useState<Receivable | null>(null)
-  const [paidAt, setPaidAt] = useState(() => today())
-  const [saving, setSaving] = useState(false)
-  const [reopening,setReopening]=useState<Receivable|null>(null)
-  const [summaryError,setSummaryError]=useState<string|null>(null)
-  const [clientsError,setClientsError]=useState<string|null>(null)
-  const [detailError,setDetailError]=useState<string|null>(null)
-  const [expensesError,setExpensesError]=useState<string|null>(null)
-  const [chargeStatus, setChargeStatus] = useState('all')
   const [showStatement, setShowStatement] = useState(false)
+  const chargeQuery = useDebouncedSearch(chargeSearch)
+  const clientQuery = useDebouncedSearch(clientSearch)
+  const expenseQuery = useDebouncedSearch(expenseSearch)
 
-  const loadSummary = useCallback(async () => {
-    try{setSummary(await api.get<FinanceSummary>('/api/v1/finance/summary'));setSummaryError(null)}catch(caught){setSummary(null);setSummaryError(caught instanceof Error?caught.message:'Não foi possível carregar o resumo.')}
-  }, [])
+  const summary = useRemote<FinanceSummary>(BASE + '/summary')
+  const charges = useRemote<Receivable[]>(section === 'receivables' ? BASE + '/receivables?' + new URLSearchParams({ status: chargeFilter, search: chargeQuery }) : null)
+  const clients = useRemote<FinanceClientSummary[]>(section === 'clients' ? BASE + '/clients?' + new URLSearchParams({ search: clientQuery }) : null)
+  const expenses = useRemote<Expense[]>(section === 'expenses' ? BASE + '/expenses?' + new URLSearchParams({ category: expenseCategory, status: expenseStatus, search: expenseQuery }) : null)
+  const detail = useRemote<FinanceClientDetail>(clientId ? BASE + '/clients/' + clientId : null)
+  const month = summary.data?.monthly.at(-1)?.month
+  const expensesTotal = expenses.data?.reduce((sum, expense) => sum + expense.amount, 0) ?? 0
 
-  const loadClients = useCallback(async (query: string) => {
-    setClientsLoading(true)
-    try {
-      const suffix = query.trim() ? `?search=${encodeURIComponent(query.trim())}` : ''
-      setClients(await api.get<FinanceClientSummary[]>(`/api/v1/finance/clients${suffix}`))
-      setClientsError(null)
-    } catch (caught) {
-      setClients([]);setClientsError(caught instanceof Error ? caught.message : 'Não foi possível carregar os clientes.')
-    } finally {
-      setClientsLoading(false)
-    }
-  }, [])
-
-  const loadDetail = useCallback(async (clientId: string) => {
-    setDetailLoading(true)
-    try {
-      setDetail(await api.get<FinanceClientDetail>(`/api/v1/finance/clients/${clientId}`))
-      setDetailError(null)
-    } catch (caught) {
-      setDetail(null)
-      setDetailError(caught instanceof Error ? caught.message : 'Não foi possível carregar a ficha financeira.')
-    } finally {
-      setDetailLoading(false)
-    }
-  }, [])
-
-  const loadExpenses = useCallback(async () => {
-    const params = new URLSearchParams({ category: expenseCategory, status: expenseStatus })
-    if (expenseSearch.trim()) params.set('search', expenseSearch.trim())
-    setExpensesLoading(true)
-    try {
-      setExpenses(await api.get<Expense[]>(`/api/v1/finance/expenses?${params}`))
-      setExpensesError(null)
-    } catch (caught) {
-      setExpenses([]);setExpensesError(caught instanceof Error ? caught.message : 'Não foi possível carregar os gastos.')
-    } finally {
-      setExpensesLoading(false)
-    }
-  }, [expenseCategory, expenseSearch, expenseStatus])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadSummary().catch((caught) => setError(caught instanceof Error ? caught.message : 'Não foi possível carregar o resumo.'))
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [loadSummary])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void loadClients(clientSearch) }, 250)
-    return () => window.clearTimeout(timer)
-  }, [clientSearch, loadClients])
-
-  useEffect(() => {
-    if (section !== 'expenses') return
-    const timer = window.setTimeout(() => { void loadExpenses() }, 250)
-    return () => window.clearTimeout(timer)
-  }, [loadExpenses, section])
-
-  useEffect(() => { if (!focusId) return; const timer=window.setTimeout(()=>{void loadDetail(focusId)},0); return ()=>window.clearTimeout(timer) }, [focusId,loadDetail])
-  const maxChart = useMemo(() => Math.max(1, ...(summary?.monthly.flatMap((item) => [item.projected, item.received]) ?? [1])), [summary])
-  const expensesTotal = useMemo(() => expenses.reduce((sum, expense) => sum + expense.amount, 0), [expenses])
-
-  async function refreshClient(clientId: string) {
-    await Promise.all([loadSummary(), loadClients(clientSearch), loadDetail(clientId)])
+  function chooseCharge(item: Receivable | null) {
+    setCharge(item)
+    setAction(null)
+    setChargeError(null)
+    setChargeNotice(null)
   }
 
-  async function markPaid() {
-    if (!paying || saving) return
-    setSaving(true)
-    try {
-      await api.patch(`/api/v1/finance/receivables/${paying.id}`, { status: 'paid', paidAt })
-      const clientId = paying.clientId
-      setPaying(null)
-      await refreshClient(clientId)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível dar baixa.')
-    } finally {
-      setSaving(false)
-    }
+  function chooseAction(nextAction: ChargeAction | null) {
+    setAction(nextAction)
+    setChargeError(null)
+    setChargeNotice(null)
+    if (nextAction === 'receive') setPaidAt(today())
+    if (nextAction === 'edit') setPaidAt(charge?.paidAt?.slice(0, 10) || today())
   }
 
-  async function reopenReceivable(item: Receivable) {
-    if(saving)return
-    setSaving(true)
+  async function saveCharge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!charge || !action || savingCharge || (action !== 'reopen' && !paidAt)) return
+    setSavingCharge(true)
+    setChargeError(null)
     try {
-      await api.patch(`/api/v1/finance/receivables/${item.id}`, { status: 'open' })
-      await refreshClient(item.clientId);setReopening(null)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível reabrir a cobrança.')
-    } finally {setSaving(false)}
+      const updated = await api.patch<Receivable>(BASE + '/receivables/' + charge.id, action === 'reopen' ? { status: 'open' } : { status: 'paid', paidAt })
+      setCharge(updated)
+      setAction(null)
+      setChargeNotice(action === 'reopen' ? 'Cobrança reaberta.' : action === 'edit' ? 'Recebimento atualizado.' : 'Recebimento registrado.')
+    } catch (error) {
+      setChargeError(error instanceof Error ? error.message : 'Não foi possível atualizar a cobrança.')
+    } finally {
+      setSavingCharge(false)
+    }
   }
 
   async function updateExpense(expense: Expense, status: ExpenseStatus) {
+    if (savingExpense) return
+    setSavingExpense(expense.id)
+    setExpenseError(null)
+    setExpenseNotice(null)
     try {
-      await api.patch(`/api/v1/finance/expenses/${expense.id}`, { status, paidAt: today() })
-      await Promise.all([loadSummary(), loadExpenses()])
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível atualizar o gasto.')
+      await api.patch(BASE + '/expenses/' + expense.id, { status, paidAt: today() })
+      setExpenseNotice(status === 'paid' ? 'Gasto marcado como pago.' : 'Gasto reaberto.')
+    } catch (error) {
+      setExpenseError(error instanceof Error ? error.message : 'Não foi possível atualizar o gasto.')
+    } finally {
+      setSavingExpense(null)
     }
   }
 
-  function handleExpenseSaved() {
-    setShowExpenseModal(false)
-    setSection('expenses')
-    void Promise.all([loadSummary(), loadExpenses()])
+  function closeDrawer() {
+    setClientId(null)
+    chooseCharge(null)
   }
 
-  const metrics = [
-    { label: 'Recebido no mês', value: summary?.receivedMonth ?? 0, note: 'Baixas registradas', icon: CalendarCheck, className: 'received' },
-    { label: 'Gastos no mês', value: summary?.expensesMonth ?? 0, note: 'Despesas pagas', icon: ReceiptText, className: 'expenses' },
-    { label: 'Saldo do mês', value: summary?.balanceMonth ?? 0, note: 'Recebido menos gastos', icon: CircleDollarSign, className: 'balance' },
-    { label: 'MRR ativo', value: summary?.activeMrr ?? 0, note: 'Mensalidades recorrentes', icon: WalletCards, className: 'mrr' },
-  ]
-
-  return (
-    <div className="module-page finance-page-live">
-      <header className="page-heading finance-page-heading">
-        <div><p className="eyebrow">Gestão financeira</p><h1>Financeiro</h1><p className="page-subtitle">Abra a ficha de cada cliente para acompanhar valores e registre as saídas do negócio.</p></div>
+  return <div className="module-page finance-hub">
+    <header className="finance-hero">
+      <div><h1>Financeiro</h1><p>Receitas, cobranças e gastos do negócio</p></div>
+      <div className="finance-hero-actions">
+        {month && <span className="finance-month">{currentMonthFormat.format(civilDate(month))}</span>}
         <button type="button" className="button button-primary" onClick={() => setShowExpenseModal(true)}><Plus size={17} aria-hidden="true" /> Registrar gasto</button>
-      </header>
-      {error ? <div className="module-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>Fechar</button></div> : null}
-
-      {summaryError&&<ErrorState message={summaryError} retry={()=>void loadSummary()}/>}
-      <section className="finance-metrics" aria-label="Resumo financeiro">
-        {metrics.map(({ label, value, note, icon: Icon, className }) => (
-          <article className={`finance-live-metric is-${className}`} key={label}><span className="finance-icon"><Icon size={18} aria-hidden="true" /></span><p>{label}</p><strong>{summary ? currency.format(value) : summaryError?'Indisponível':'Carregando…'}</strong><small>{note}</small></article>
-        ))}
-      </section>
-
-      <section className="finance-chart-live">
-        <div className="panel-heading"><div><p className="panel-kicker">Visão mensal</p><h2>Recebido e projetado</h2></div><div className="chart-legend"><span><i className="received" /> Recebido</span><span><i className="projected" /> Projetado</span></div></div>
-        <div className="bar-chart" aria-label="Gráfico dos últimos seis meses">
-          {(summary?.monthly ?? []).map((item) => (
-            <div className="bar-chart-column" key={item.month}><div className="bar-chart-bars"><span className="bar-projected" style={{ transform: `scaleY(${item.projected / maxChart})` }} title={`Projetado: ${currency.format(item.projected)}`} /><span className="bar-received" style={{ transform: `scaleY(${item.received / maxChart})` }} title={`Recebido: ${currency.format(item.received)}`} /></div><small>{monthFormat.format(new Date(`${item.month.slice(0, 10)}T00:00:00Z`)).replace('.', '')}</small></div>
-          ))}
-          {!summary && !summaryError ? Array.from({ length: 6 }, (_, index) => <div className="skeleton chart-skeleton" key={index} />) : null}
-        </div>
-      </section>
-
-      <div className="finance-section-tabs" role="tablist" aria-label="Áreas do financeiro">
-        <button type="button" className={section === 'clients' ? 'is-active' : ''} onClick={() => setSection('clients')} role="tab" aria-selected={section === 'clients'}>Clientes</button>
-        <button type="button" className={section === 'expenses' ? 'is-active' : ''} onClick={() => setSection('expenses')} role="tab" aria-selected={section === 'expenses'}>Gastos</button>
       </div>
+    </header>
 
-      {section === 'clients' ? (
-        <section className="finance-directory-section">
-          <label className="directory-search finance-directory-search"><Search size={17} aria-hidden="true" /><input value={clientSearch} onChange={(event) => setClientSearch(event.target.value)} placeholder="Pesquisar cliente, contato ou serviço" />{!clientsLoading ? <span>{clients.length} {clients.length === 1 ? 'cliente' : 'clientes'}</span> : null}</label>
-          <div className="finance-directory-layout">
-            <div className="finance-client-list" aria-label="Clientes com contratos">
-              {clientsError&&<ErrorState message={clientsError} retry={()=>void loadClients(clientSearch)}/>}<div className="finance-client-list-head"><span>Cliente e serviço</span><span>Falta receber</span><span>Situação</span><span /></div>
-              {clientsLoading ? Array.from({ length: 6 }, (_, index) => <div className="skeleton finance-client-row-skeleton" key={index} />) : null}
-              {!clientsLoading && clients.map((client) => (
-                <button type="button" className={`finance-directory-client${selectedId === client.clientId ? ' is-selected' : ''}`} onClick={() => { setSelectedId(client.clientId); void loadDetail(client.clientId) }} key={client.clientId}>
-                  <span className="finance-directory-person"><span className="client-initial">{(client.clientName ?? '?').slice(0, 1).toUpperCase()}</span><span><strong>{client.clientName ?? 'Cliente sem nome'}</strong><small>{client.serviceNames || 'Sem serviço ativo'}</small></span></span>
-                  <span className="finance-directory-remaining"><strong>{currency.format(client.remainingAmount)}</strong><small>{client.nextDueDate ? `próximo ${formatDate(client.nextDueDate)}` : 'sem pendências'}</small></span>
-                  <FinancialStatus client={client} />
-                  <ChevronRight size={17} aria-hidden="true" />
-                </button>
-              ))}
-              {!clientsError && !clientsLoading && clients.length === 0 ? <div className="panel-empty finance-directory-empty"><span className="empty-icon"><UserRound size={21} aria-hidden="true" /></span><strong>Nenhum cliente financeiro</strong><p>Clientes com contratos aparecerão aqui.</p></div> : null}
-            </div>
+    <FinancialSummary data={summary.data} error={summary.error} retry={summary.reload} />
 
-            <div className="finance-record-panel" aria-label="Ficha financeira do cliente">
-              {detailLoading ? <div className="finance-record-loading"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div> : null}
-              {detailError&&<ErrorState message={detailError} retry={()=>{if(selectedId)void loadDetail(selectedId)}}/>}{!detailError && !detailLoading && !detail ? <div className="panel-empty finance-record-empty"><span className="empty-icon"><CircleDollarSign size={22} aria-hidden="true" /></span><strong>Abra um cliente</strong><p>O total recebido, o valor que falta e cada cobrança aparecerão aqui.</p></div> : null}
-              {!detailLoading && detail ? (
-                <>
-                  <header className="finance-record-header"><div><span className="client-record-avatar">{(detail.clientName ?? '?').slice(0, 2).toUpperCase()}</span><div><p>Ficha financeira</p><h2>{detail.clientName ?? 'Cliente sem nome'}</h2><small>{detail.serviceNames || 'Sem serviço ativo'}</small></div></div><div className="finance-record-contact"><span><MessageCircle size={14} aria-hidden="true" />{detail.whatsapp ?? 'Sem WhatsApp'}</span><span><Mail size={14} aria-hidden="true" />{detail.email ?? 'Sem email'}</span></div></header>
-                  <div className="finance-client-summary">
-                    <div className="is-primary"><small>Falta receber</small><strong>{currency.format(detail.remainingAmount)}</strong><span>{detail.nextDueDate ? `Próximo vencimento em ${formatDate(detail.nextDueDate)}` : 'Nenhuma cobrança pendente'}</span></div>
-                    <div><small>Já recebido</small><strong>{currency.format(detail.paidAmount)}</strong><span>de {currency.format(detail.totalAmount)} previstos</span></div>
-                    <div className={detail.overdueAmount > 0 ? 'is-overdue' : ''}><small>Em atraso</small><strong>{currency.format(detail.overdueAmount)}</strong><span>{detail.overdueAmount > 0 ? 'Requer acompanhamento' : 'Cliente em dia'}</span></div>
-                    <div><small>MRR ativo</small><strong>{currency.format(detail.activeMrr)}</strong><span>Mensalidade recorrente</span></div>
-                  </div>
-                  <div className="finance-record-title"><div><p className="panel-kicker">Histórico</p><h3>Cobranças do cliente</h3></div><button className="button button-secondary button-small" onClick={()=>setShowStatement(true)}>Extrato / imprimir</button></div>
-                  <div className="crm-tabs" role="group" aria-label="Filtrar cobranças">{[['all','Todas'],['open','A vencer'],['overdue','Atrasadas'],['paid','Pagas']].map(([key,label])=><button key={key} aria-pressed={chargeStatus===key} onClick={()=>setChargeStatus(key)}>{label}</button>)}</div>
-                  <div className="finance-record-receivables">
-                    <div className="finance-record-receivable-head"><span>Serviço e cobrança</span><span>Vencimento</span><span>Valor</span><span>Situação</span><span>Ação</span></div>
-                    {detail.receivables.filter(item=>chargeStatus==='all'||item.status===chargeStatus).map((item) => (
-                      <div className="finance-record-receivable-row" key={item.id}><span><strong>{item.serviceName}</strong><small>{item.kind === 'monthly_fee' ? 'Mensalidade recorrente' : item.description}</small></span><span>{formatDate(item.dueDate)}</span><strong>{currency.format(item.amount)}</strong><span className={`status-pill status-${item.status}`}>{RECEIVABLE_LABELS[item.status]}</span><span>{item.status === 'paid' ? <button type="button" className="button button-quiet button-small" onClick={() => {setError(null);setReopening(item)}}><Undo2 size={14} aria-hidden="true" /> Reabrir</button> : item.status !== 'cancelled' ? <button type="button" className="button button-primary button-small" onClick={() => { setError(null);setPaying(item); setPaidAt(today()) }}><Check size={14} aria-hidden="true" /> Dar baixa</button> : '—'}</span></div>
-                    ))}
-                    {detail.receivables.filter(item=>chargeStatus==='all'||item.status===chargeStatus).length === 0 ? <div className="panel-empty finance-record-no-charges"><strong>Nenhuma cobrança neste filtro</strong><p>Selecione outra situação para consultar as cobranças.</p></div> : null}
-                  </div>
-                </>
-              ) : null}
-            </div>
+    <Tabs.Root className="finance-card finance-operations" value={section} onValueChange={value => setSection(value as Section)}>
+      <Tabs.List className="finance-operations-tabs" aria-label="Áreas do financeiro">
+        <Tabs.Trigger value="receivables"><ReceiptText size={17} aria-hidden="true" /> Cobranças</Tabs.Trigger>
+        <Tabs.Trigger value="clients"><UsersRound size={17} aria-hidden="true" /> Clientes</Tabs.Trigger>
+        <Tabs.Trigger value="expenses"><Wallet size={17} aria-hidden="true" /> Gastos</Tabs.Trigger>
+      </Tabs.List>
+
+      <Tabs.Content value="receivables">
+        <div className="finance-hub-toolbar">
+          <ChargeFilters value={chargeFilter} onChange={setChargeFilter} />
+          <FinanceSearch label="Pesquisar cobranças" value={chargeSearch} onChange={setChargeSearch} />
+        </div>
+        <div className="finance-list-caption">
+          {charges.data && <span>{charges.data.length} {charges.data.length === 1 ? 'cobrança' : 'cobranças'}</span>}
+          {summary.data && <div><span>A vencer <strong>{currency.format(summary.data.openAmount)}</strong></span><span>Em atraso <strong>{currency.format(summary.data.overdueAmount)}</strong></span></div>}
+        </div>
+        {charges.error && <ErrorState message={charges.error} retry={charges.reload} />}
+        {charges.loading && !charges.data && <LoadingState />}
+        {!!charges.data?.length && <ChargeTable items={charges.data} onOpen={chooseCharge} accessibleName="Cobranças do negócio" />}
+        {charges.data?.length === 0 && <EmptyList title="Nenhuma cobrança encontrada" message={chargeFilter !== 'all' || chargeQuery ? 'Ajuste a pesquisa ou selecione outra situação.' : 'As cobranças geradas nos contratos dos clientes aparecem aqui.'} />}
+      </Tabs.Content>
+
+      <Tabs.Content value="clients">
+        <div className="finance-hub-toolbar">
+          <strong>Clientes com contratos</strong>
+          <FinanceSearch label="Pesquisar clientes" value={clientSearch} onChange={setClientSearch} />
+        </div>
+        {clients.error && <ErrorState message={clients.error} retry={clients.reload} />}
+        {clients.loading && !clients.data && <LoadingState />}
+        {!!clients.data?.length && <ClientTable clients={clients.data} onOpen={setClientId} />}
+        {clients.data?.length === 0 && <EmptyList title="Nenhum cliente encontrado" message={clientQuery ? 'Tente outro nome, contato ou serviço.' : 'Os clientes aparecem aqui após o cadastro de um contrato.'} />}
+      </Tabs.Content>
+
+      <Tabs.Content value="expenses">
+        <div className="finance-hub-toolbar">
+          <div className="finance-expense-filters">
+            <label><span>Categoria</span><select value={expenseCategory} onChange={event => setExpenseCategory(event.target.value)}>
+              <option value="all">Todas</option>
+              {Object.entries(EXPENSE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></label>
+            <label><span>Situação</span><select value={expenseStatus} onChange={event => setExpenseStatus(event.target.value)}>
+              <option value="all">Todas</option><option value="paid">Pagos</option><option value="planned">Planejados</option>
+            </select></label>
           </div>
-        </section>
-      ) : (
-        <section className="finance-expenses-section">
-          <div className="finance-table-title"><div><p className="panel-kicker">Saídas</p><h2>Gastos registrados</h2></div><span>{expensesError ? 'Indisponível' : currency.format(expensesTotal)} no filtro atual</span></div>
-          {expensesError&&<ErrorState message={expensesError} retry={()=>void loadExpenses()}/>}<div className="expense-toolbar"><label className="finance-search"><Search size={16} aria-hidden="true" /><input value={expenseSearch} onChange={(event) => setExpenseSearch(event.target.value)} placeholder="Buscar gasto" /></label><label><span>Categoria</span><select value={expenseCategory} onChange={(event) => setExpenseCategory(event.target.value as 'all' | ExpenseCategory)}><option value="all">Todas</option>{Object.entries(EXPENSE_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label><span>Situação</span><select value={expenseStatus} onChange={(event) => setExpenseStatus(event.target.value as 'all' | ExpenseStatus)}><option value="all">Todas</option><option value="paid">Pagos</option><option value="planned">Planejados</option></select></label></div>
-          <div className="expense-list"><div className="expense-list-head"><span>Gasto</span><span>Categoria</span><span>Data</span><span>Valor</span><span>Situação</span><span>Ação</span></div>{expensesLoading ? Array.from({ length: 5 }, (_, index) => <div className="skeleton expense-row-skeleton" key={index} />) : null}{!expensesLoading && expenses.map((expense) => <div className="expense-row" key={expense.id}><span><strong>{expense.description}</strong><small>{expense.notes || 'Sem observações'}</small></span><span>{EXPENSE_LABELS[expense.category]}</span><span>{formatDate(expense.expenseDate)}</span><strong>{currency.format(expense.amount)}</strong><span className={`status-pill expense-status-${expense.status}`}>{expense.status === 'paid' ? 'Pago' : 'Planejado'}</span><span>{expense.status === 'paid' ? <button type="button" className="button button-quiet button-small" onClick={() => updateExpense(expense, 'planned')}><Undo2 size={14} aria-hidden="true" /> Reabrir</button> : <button type="button" className="button button-primary button-small" onClick={() => updateExpense(expense, 'paid')}><Check size={14} aria-hidden="true" /> Marcar pago</button>}</span></div>)}{!expensesError && !expensesLoading && expenses.length === 0 ? <div className="panel-empty finance-list-empty"><span className="empty-icon"><ReceiptText size={21} aria-hidden="true" /></span><strong>Nenhum gasto encontrado</strong><p>Registre assinaturas, anúncios e outras saídas para acompanhar o saldo real.</p><button type="button" className="button button-secondary" onClick={() => setShowExpenseModal(true)}>Registrar primeiro gasto</button></div> : null}</div>
-        </section>
-      )}
+          <FinanceSearch label="Pesquisar gastos" value={expenseSearch} onChange={setExpenseSearch} />
+        </div>
+        {expenses.data && <div className="finance-list-caption"><span>{currency.format(expensesTotal)} no filtro atual</span></div>}
+        {expenseError && <p className="finance-notice is-error" role="alert">{expenseError}</p>}
+        {expenseNotice && <p className="finance-notice" role="status"><Check size={17} aria-hidden="true" />{expenseNotice}</p>}
+        {expenses.error && <ErrorState message={expenses.error} retry={expenses.reload} />}
+        {expenses.loading && !expenses.data && <LoadingState />}
+        {!!expenses.data?.length && <ExpenseTable expenses={expenses.data} savingId={savingExpense} onUpdate={updateExpense} />}
+        {expenses.data?.length === 0 && <EmptyList title="Nenhum gasto encontrado" message={expenseSearch || expenseCategory !== 'all' || expenseStatus !== 'all' ? 'Ajuste a pesquisa ou selecione outro filtro.' : 'Registre as saídas do negócio para acompanhar o saldo.'}>
+          <button type="button" className="button button-secondary button-small" onClick={() => setShowExpenseModal(true)}><Plus size={15} aria-hidden="true" /> Registrar gasto</button>
+        </EmptyList>}
+      </Tabs.Content>
+    </Tabs.Root>
 
-      {showStatement && detail ? <StatementModal detail={detail} onClose={()=>setShowStatement(false)}/> : null}
-      {paying && <Modal title="Registrar recebimento" description="Confirme a baixa integral desta cobrança." onClose={()=>{if(!saving)setPaying(null)}}>{error&&<p className="form-error" role="alert">{error}</p>}<div className="payment-modal-summary"><span>{paying.clientName}</span><strong>{currency.format(paying.amount)}</strong><small>{paying.description}</small></div><label className="form-field"><span>Data do pagamento</span><input type="date" value={paidAt} onChange={event=>setPaidAt(event.target.value)}/></label><div className="modal-actions"><button className="button button-secondary" disabled={saving} onClick={()=>setPaying(null)}>Cancelar</button><button className="button button-primary" onClick={()=>void markPaid()} disabled={!paidAt||saving}>{saving?'Salvando…':'Confirmar pagamento'}</button></div></Modal>}
-      {reopening && <Modal title="Reabrir cobrança?" description={reopening.description} onClose={()=>{if(!saving)setReopening(null)}}><p>A cobrança voltará para as pendências do cliente.</p>{error&&<p className="form-error" role="alert">{error}</p>}<div className="modal-actions"><button className="button button-secondary" disabled={saving} onClick={()=>setReopening(null)}>Cancelar</button><button className="button button-primary" disabled={saving} onClick={()=>void reopenReceivable(reopening)}>{saving?'Salvando…':'Reabrir cobrança'}</button></div></Modal>}
-      {showExpenseModal ? <ExpenseModal onClose={() => setShowExpenseModal(false)} onSaved={handleExpenseSaved} /> : null}
-    </div>
-  )
+    {(charge || clientId) && <FinanceDrawer title={charge ? 'Detalhe da cobrança' : 'Ficha financeira'} onClose={closeDrawer} onBack={charge && clientId ? () => chooseCharge(null) : undefined} busy={savingCharge}>
+      {charge ? <ChargeRecord charge={charge} action={action} paidAt={paidAt} saving={savingCharge} error={chargeError} notice={chargeNotice} onDate={setPaidAt} onAction={chooseAction} onSave={saveCharge} onOpenClient={onOpenClient} onShowClient={() => {
+        setClientId(charge.clientId)
+        chooseCharge(null)
+      }} /> : <>
+        {detail.error && <ErrorState message={detail.error} retry={detail.reload} />}
+        {detail.loading && !detail.data && <LoadingState />}
+        {detail.data && <ClientRecord key={detail.data.clientId} detail={detail.data} onOpenCharge={chooseCharge} onOpenClient={onOpenClient} onStatement={() => setShowStatement(true)} />}
+      </>}
+    </FinanceDrawer>}
+
+    {showStatement && detail.data && <StatementModal detail={detail.data} onClose={() => setShowStatement(false)} />}
+    {showExpenseModal && <ExpenseModal onClose={() => setShowExpenseModal(false)} onSaved={() => {
+      setShowExpenseModal(false)
+      setExpenseError(null)
+      setExpenseNotice('Gasto registrado.')
+      setSection('expenses')
+    }} />}
+  </div>
 }

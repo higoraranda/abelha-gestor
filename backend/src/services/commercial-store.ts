@@ -63,13 +63,14 @@ function commercialState(proposal: Row, versions: Row[], contract: Row | undefin
   return latest.status
 }
 
-export async function listCommercialProposals(db: Database, scope: CommercialScope, archived = false) {
+export async function listCommercialProposals(db: Database, scope: CommercialScope, archived = false, clientId: string | null = null) {
   const drafts = await db.query(`
     WITH drafts AS (
       SELECT id, organization_id, user_id, client_id, client_name, title, quote, revision, created_at, updated_at
       FROM quote_proposals WHERE organization_id=$1 AND user_id=$2 AND commercial IS NOT NULL
         AND to_jsonb(quote_proposals)->>'deleted_at' IS NULL
         AND (to_jsonb(quote_proposals)->>'archived_at' IS NOT NULL)=$3
+        AND ($4::uuid IS NULL OR client_id=$4::uuid)
       ORDER BY updated_at DESC, id LIMIT 100
     )
     SELECT d.id, d.client_id, coalesce(contract.accepted_client, d.client_name) AS client_name,
@@ -91,7 +92,7 @@ export async function listCommercialProposals(db: Database, scope: CommercialSco
       WHERE v.organization_id=d.organization_id AND v.user_id=d.user_id AND v.proposal_id=d.id AND v.status='accepted'
     ) contract ON true
     ORDER BY d.updated_at DESC, d.id
-  `, [...scopeParams(scope),archived])
+  `, [...scopeParams(scope),archived,clientId])
   return drafts.map(({ latest, contract, ...draft }) => {
     const versions = latest ? [latest] : []
     return { ...draft, status: commercialState(draft, versions, contract), versions, contract, project_id: contract?.project_id ?? null }
@@ -238,18 +239,98 @@ export async function createContractedProject(db: Database, scope: CommercialSco
   return id as string
 }
 
+const projectJoins = `
+  FROM personal_projects p
+  JOIN commercial_contracts c ON (c.organization_id,c.user_id,c.project_id)=(p.organization_id,p.user_id,p.id)
+  JOIN commercial_proposal_versions v ON (v.organization_id,v.user_id,v.id)=(c.organization_id,c.user_id,c.proposal_version_id)
+  JOIN quote_proposals q ON (q.organization_id,q.user_id,q.id)=(v.organization_id,v.user_id,v.proposal_id)
+  WHERE p.organization_id=$1 AND p.user_id=$2`
+const taskOrder = "CASE t.priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END,t.position,t.id"
+const taskDependency = `LEFT JOIN delivery_tasks d
+  ON (d.organization_id,d.project_user_id,d.project_id,d.id)=(t.organization_id,t.project_user_id,t.project_id,t.dependency_id)`
+const taskAvailable = `
+  t.status<>'done' AND (d.id IS NULL OR d.status='done')
+  AND (t.status<>'in_progress' OR NOT EXISTS (
+    SELECT 1 FROM delivery_tasks child
+    WHERE (child.organization_id,child.project_user_id,child.project_id,child.parent_id)=(t.organization_id,t.project_user_id,t.project_id,t.id)
+      AND child.status<>'done'
+  ))`
+
+export async function listContractedProjects(db: Database, scope: CommercialScope, filters: {
+  page: number; limit: number; search: string; status: string
+}) {
+  const [result] = await db.query<{
+    items: Row[]
+    total: number
+    summary: { active: number; total: number; completed_steps: number; total_steps: number; due_soon: number }
+  }>(`
+    WITH projects AS (
+      SELECT p.id,p.name,p.status,c.id AS contract_id,v.proposal_id,p.updated_at,
+        v.snapshot->>'client_name' AS client_name
+      ${projectJoins}
+    ), business_day AS (
+      SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS today
+    ), task_progress AS (
+      SELECT t.project_id,
+        count(*)::int AS total_steps,
+        count(*) FILTER (WHERE t.status='done')::int AS completed_steps,
+        bool_or(t.status='in_progress') AS started,
+        min(t.due_date) FILTER (WHERE t.status<>'done')::text AS due_date,
+        bool_or(t.status<>'done' AND t.due_date BETWEEN today AND today+14) AS due_soon
+      FROM delivery_tasks t JOIN projects p ON p.id=t.project_id CROSS JOIN business_day
+      WHERE t.organization_id=$1 AND t.project_user_id=$2
+      GROUP BY t.project_id
+    ), progress AS (
+      SELECT p.id,p.name,p.client_name,p.contract_id,p.proposal_id,p.updated_at,
+        coalesce(t.total_steps,0) AS total_steps, coalesce(t.completed_steps,0) AS completed_steps,
+        t.due_date,t.due_soon,
+        CASE WHEN p.status='done' OR (t.total_steps>0 AND t.total_steps=t.completed_steps) THEN 'done'
+             WHEN p.status='paused' THEN 'paused'
+             WHEN p.status='active' OR t.started OR t.completed_steps>0 THEN 'active'
+             ELSE 'planned' END AS status
+      FROM projects p LEFT JOIN task_progress t ON t.project_id=p.id
+    ), matches AS (
+      SELECT * FROM progress
+      WHERE ($3::text='' OR strpos(lower(name),lower($3))>0 OR strpos(lower(client_name),lower($3))>0)
+        AND ($4::text='' OR status=$4)
+    ), picked AS (
+      SELECT * FROM matches ORDER BY updated_at DESC,id LIMIT $5 OFFSET $6
+    )
+    SELECT coalesce((
+      SELECT jsonb_agg(to_jsonb(p)-'due_soon'-'updated_at' || jsonb_build_object('next_action',to_jsonb(next_task))
+        ORDER BY p.updated_at DESC,p.id)
+      FROM picked p
+      LEFT JOIN LATERAL (
+        SELECT t.id,t.title,t.due_date::text AS due_date
+        FROM delivery_tasks t ${taskDependency}
+        WHERE t.organization_id=$1 AND t.project_user_id=$2 AND t.project_id=p.id AND ${taskAvailable}
+        ORDER BY ${taskOrder} LIMIT 1
+      ) next_task ON true
+    ),'[]'::jsonb) AS items,
+    (SELECT count(*)::int FROM matches) AS total,
+    (SELECT jsonb_build_object(
+      'total',count(*)::int,
+      'active',count(*) FILTER (WHERE status IN ('planned','active'))::int,
+      'completed_steps',coalesce(sum(completed_steps),0)::int,
+      'total_steps',coalesce(sum(total_steps),0)::int,
+      'due_soon',count(*) FILTER (WHERE status<>'done' AND due_soon)::int
+    ) FROM progress) AS summary
+  `, [...scopeParams(scope), filters.search, filters.status, filters.limit, (filters.page - 1) * filters.limit])
+  return result
+}
+
 export async function contractedProject(db: Database, scope: CommercialScope, projectId: string, lock = false) {
   const params = [...scopeParams(scope), projectId]
-  const [row] = await db.query<{ id: string; name: string; description: string; status: string; contract_id: string; supplier_name: string; proposal_id: string; snapshot: Snapshot; client_id: string | null }>('SELECT p.id,p.name,p.description,p.status,c.id AS contract_id,c.supplier_name,v.proposal_id,v.snapshot,q.client_id FROM personal_projects p ' +
-    'JOIN commercial_contracts c ON c.organization_id=p.organization_id AND c.user_id=p.user_id AND c.project_id=p.id ' +
-    'JOIN commercial_proposal_versions v ON v.organization_id=c.organization_id AND v.user_id=c.user_id AND v.id=c.proposal_version_id ' +
-    'JOIN quote_proposals q ON q.organization_id=v.organization_id AND q.user_id=v.user_id AND q.id=v.proposal_id ' +
-    'WHERE p.organization_id=$1 AND p.user_id=$2 AND p.id=$3' + (lock ? ' FOR UPDATE OF p' : ''), params)
+  const [row] = await db.query<{ id: string; name: string; description: string; status: string; contract_id: string; supplier_name: string; proposal_id: string; snapshot: Snapshot; client_id: string | null; formalized_at: string }>(
+    'SELECT p.id,p.name,p.description,p.status,c.id AS contract_id,c.supplier_name,v.proposal_id,v.snapshot,q.client_id,c.formalized_at ' +
+    projectJoins + ' AND p.id=$3' + (lock ? ' FOR UPDATE OF p' : ''), params)
   if (!row) throw new InputError('Projeto contratado não encontrado nesta conta.', 404)
-  const tasks = await db.query('SELECT ' + taskColumns + ", CASE WHEN d.id IS NOT NULL AND d.status<>'done' THEN true ELSE false END AS blocked, d.title AS blocker " +
-    'FROM delivery_tasks t LEFT JOIN delivery_tasks d ON d.organization_id=t.organization_id AND d.project_id=t.project_id AND d.id=t.dependency_id ' +
-    "WHERE t.organization_id=$1 AND t.project_user_id=$2 AND t.project_id=$3 ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END,t.position,t.id", params)
-  const next = tasks.find(task => task.status !== 'done' && !task.blocked && !(task.status === 'in_progress' &&
-    tasks.some(child => child.parent_id === task.id && child.status !== 'done'))) ?? null
+  const storedTasks = await db.query(`
+    SELECT ${taskColumns}, (d.id IS NOT NULL AND d.status<>'done') AS blocked, d.title AS blocker,
+      (${taskAvailable}) AS available
+    FROM delivery_tasks t ${taskDependency}
+    WHERE t.organization_id=$1 AND t.project_user_id=$2 AND t.project_id=$3 ORDER BY ${taskOrder}`, params)
+  const tasks = storedTasks.map(({ available: _available, ...task }) => task)
+  const next = tasks[storedTasks.findIndex(task => task.available)] ?? null
   return { ...row, tasks, next_action: next }
 }

@@ -24,6 +24,7 @@ import { SearchPanel, NotificationsPanel, ExportPanel } from '@/components/layou
 import { ErrorState, LoadingState } from '@/components/ui/DataState'
 import NewClientModal from '@/components/clients/NewClientModal'
 import DashboardPage from './DashboardPage'
+import WorkspaceSettingsPage from './WorkspaceSettingsPage'
 import ClientsPage from './ClientsPage'
 import TasksPage from './TasksPage'
 import PipelinePage from './PipelinePage'
@@ -51,6 +52,9 @@ export default function AppPage() {
   const permissions=commercialPermissions(access)
   const allowed=(target:AppView)=>!beta || betaViewAllowed(target,access?.features)
   const commercialEnabled=beta?allowed('proposals'):permissions.proposals || access?.commercialHistory===true
+  const canOpenCommercialProjects=commercialEnabled&&(!beta||permissions.conversion)
+  const canQuoteForClient=permissions.calculator && allowed('clients') && allowed('quote-models')
+  const canCreateProposal=permissions.proposals && (!beta || commercialEnabled && allowed('clients'))
   const betaCrmNotices=allowed('overview') && allowed('deliveries')
   const canUseCrmTools=allowed('clients') && allowed('deliveries')
   const betaPersonalNotices=allowed('personal-finance') || allowed('personal-subscriptions')
@@ -58,10 +62,14 @@ export default function AppPage() {
   const commercialProject=params.get('commercialProject')
   const quoteLead=params.get('lead')||undefined
   const opportunity=params.get('opportunity')||undefined
+  const pipelineOpportunity=params.get('pipelineOpportunity')||undefined
+  const clientContext=params.get('client')||undefined
   const growthProfile=params.get('profile')||undefined
   const growthTool=growthTools.find(tool=>tool===params.get('growthTool'))
   const growthEnabled=isOwner && !!access?.plan && access.plan.code!=='free' && access.features['crm.basic']?.allowed===true && access.features['growth.outreach']?.allowed===true
   const taskProject=params.get('project')||undefined
+  const tasksSection=params.get('section')==='tasks'
+  const modelLibrary=params.get('settings')==='models'
   const [panel,setPanel]=useState<'search'|'notifications'|'export'|'plan'|null>(null);const [showClient,setShowClient]=useState(false)
   const agendaVisible=view==='agenda'&&allowed('agenda')
   const clients=useRemote<Client[]>(agendaVisible?'/api/v1/clients?limit=100':null);const reminders=useRemote<Reminder[]>(agendaVisible?'/api/v1/reminders':null);const notices=useRemote<Notice[]>(space==='crm'&&showNotices?'/api/v1/crm/notifications':null)
@@ -73,6 +81,8 @@ export default function AppPage() {
   function openGrowth(id?:string,tool?:GrowthTool,lead?:string,profile?:string){
     setParams({view:'growth',...(id?{record:id}:{}),...(tool?{growthTool:tool}:{}),...(lead?{lead}:{}),...(profile?{profile}:{})})
   }
+  function openClientProposals(id:string) { setParams({view:'proposals',client:id}) }
+  function openClientQuote(id:string) { setParams({view:'quote-models',client:id}) }
   function changeSpace(next:AppSpace){setPanel(null);open(next==='personal'?'personal-overview':'overview')}
   async function signOut(){try{
     try{if('serviceWorker' in navigator){const registration=await navigator.serviceWorker.getRegistration();const subscription=await registration?.pushManager?.getSubscription();if(subscription){try{await api.delete('/api/v1/personal/push-subscriptions',{endpoint:subscription.endpoint})}catch{/* Browser revocation still prevents further delivery to this subscription. */}await subscription.unsubscribe()}}}catch{/* Push failures must not prevent the existing sign-out flow. */}
@@ -81,7 +91,7 @@ export default function AppPage() {
   let content:React.ReactNode
   if(beta&&saas.loading&&!access)content=<LoadingState/>
   else if(beta&&saas.error&&!access)content=<ErrorState retry={saas.reload} message={saas.error}/>
-  else if(!allowed(view)||beta&&((view==='quote-models'&&(quoteLead||opportunity)) || (view==='proposals'&&commercialProject&&!permissions.conversion)))content=<section className="module-page"><h1>Acesso restrito</h1><p>Este recurso não está disponível para sua conta.</p></section>
+  else if(!allowed(view)||beta&&((view==='quote-models'&&(quoteLead||opportunity||pipelineOpportunity&&!allowed('pipeline')||clientContext&&!allowed('clients'))) || (view==='proposals'&&commercialProject&&!permissions.conversion)))content=<section className="module-page"><h1>Acesso restrito</h1><p>Este recurso não está disponível para sua conta.</p></section>
   else if(view==='personal-overview')content=<PersonalHome onOpen={open} onNotices={showNotices?()=>setPanel('notifications'):undefined} canProjects={allowed('personal-projects')} canFinance={allowed('personal-finance')} canSubscriptions={allowed('personal-subscriptions')}/>
   else if(view==='personal-projects')content=<PersonalProjects beta={beta} key={record} focusId={record} onOpen={id=>open('personal-projects',id)}/>
   else if(view==='personal-finance')content=<PersonalFinance/>
@@ -97,8 +107,10 @@ export default function AppPage() {
     onGrowth={growthEnabled?(client,lead)=>setParams(growthProfile?{view:'pipeline',client,lead,profile:growthProfile}:{view:'pipeline',client,lead}):undefined}
     onQuote={permissions.calculator ? id=>setParams({view:'quote-models',lead:id}) : undefined}/>
   else if(view==='quote-models')content=saas.loading&&!access?<LoadingState/>:
-    <QuoteModelsPage key={record||quoteLead||opportunity||view} hideLegacy={beta} opportunityId={opportunity} capability={permissions.calculator} draftId={permissions.proposals ? record : null} leadId={record ? undefined : quoteLead}
-      planName={beta?undefined:access?.plan?.name} proposalsEnabled={permissions.proposals&&(!beta||commercialEnabled&&allowed('clients'))} onProposal={id=>open('proposals',id)}/>
+    <QuoteModelsPage key={modelLibrary?'model-library':record||pipelineOpportunity||opportunity||quoteLead||clientContext||view} hideLegacy={beta} initialLibrary={modelLibrary}
+      opportunityId={!pipelineOpportunity?opportunity:undefined} pipelineOpportunityId={pipelineOpportunity} clientId={!opportunity&&!quoteLead?clientContext:undefined}
+      capability={permissions.calculator} draftId={permissions.proposals ? record : null} leadId={record||pipelineOpportunity ? undefined : quoteLead}
+      planName={beta?undefined:access?.plan?.name} proposalsEnabled={canCreateProposal} onProposal={id=>open('proposals',id)}/>
   else if(view==='proposals')content=saas.loading&&!access?<LoadingState/>:
     saas.error?<ErrorState message={saas.error} retry={saas.reload}/>:
     !commercialEnabled?<section className="module-page"><header className="page-heading"><h1>Propostas</h1></header>
@@ -107,20 +119,48 @@ export default function AppPage() {
     </section>:
     commercialProject?<CommercialProjectPage key={commercialProject} id={commercialProject}
       onProposal={id=>open('proposals',id)} onProject={allowed('personal-projects')?()=>open('personal-projects',commercialProject):undefined}
-      onTasks={allowed('deliveries')?()=>setParams({view:'deliveries',project:commercialProject}):undefined}/>:
-    <CommercialProposalsPage proposalId={record} permissions={permissions} onOpen={id=>open('proposals',id)} onQuote={id=>open('quote-models',id)}
+      onTasks={allowed('deliveries')?id=>setParams({view:'deliveries',project:commercialProject,...(id?{record:id}:{})}):undefined}
+      onDirectory={allowed('deliveries')&&canOpenCommercialProjects?()=>open('deliveries'):undefined}
+      onFinance={allowed('finance')?id=>open('finance',id):undefined}
+      canManageTasks={allowed('deliveries')&&permissions.conversion}/>:
+    <CommercialProposalsPage proposalId={record} clientId={clientContext} permissions={permissions}
+      onOpen={id=>clientContext?setParams({view:'proposals',client:clientContext,...(id?{record:id}:{})}):open('proposals',id)}
+      onQuote={id=>!id&&clientContext?openClientQuote(clientContext):open('quote-models',id)}
+      onClient={allowed('clients')?id=>open('clients',id):undefined}
       onProject={id=>setParams({view:'proposals',commercialProject:id})}/>
-  else if(view==='overview')content=<DashboardPage name={user?.name?.split(' ')[0]} beta={beta} onNewClient={()=>setShowClient(true)} onOpenClients={id=>open('clients',id)} onOpenFinance={()=>open('finance')} onOpenReminders={()=>open('agenda')}/>
-  else if(view==='clients')content=<ClientsPage key={record} focusId={record} onOpenTasks={allowed('deliveries')?id=>open('deliveries',undefined,id):undefined}
-    onOpenPipeline={growthEnabled||beta&&allowed('pipeline')?id=>setParams({view:'pipeline',client:id}):undefined}/>
-  else if(view==='deliveries')content=<TasksPage key={(record||'')+(contract||'')+(taskProject||'')} focusId={record} contractId={contract} projectId={taskProject}/>
+  else if(view==='settings')content=<WorkspaceSettingsPage name={user?.name} email={user?.email} pwa={pwa} onSignOut={personalAccess?undefined:signOut}
+    onNotifications={showNotices?()=>{setPanel('notifications');notices.reload()}:undefined} unreadNotices={notices.data?.filter(n=>!n.read).length}
+    onModels={permissions.calculator&&allowed('quote-models')?()=>setParams({view:'quote-models',settings:'models'}):undefined}
+    onPlan={!beta&&access?.plan?()=>setPanel('plan'):undefined}/>
+  else if(view==='overview')content=<DashboardPage name={user?.name?.split(' ')[0]} onOpenClients={id=>open('clients',id)} onOpenFinance={()=>open('finance')} onOpenReminders={id=>open('agenda',id)} onOpenPipeline={allowed('pipeline')?id=>open('pipeline',id):undefined}
+    onOpenTasks={allowed('deliveries')?id=>id?open('deliveries',id):setParams({view:'deliveries',section:'tasks'}):undefined}
+    onOpenProjects={allowed('deliveries')&&canOpenCommercialProjects?()=>open('deliveries'):undefined}/>
+  else if(view==='clients')content=<ClientsPage key={(record||'')+(contract||'')} focusId={record} focusContractId={contract} onOpenTasks={allowed('deliveries')?id=>open('deliveries',undefined,id):undefined}
+    onOpenPipeline={allowed('pipeline')?id=>setParams({view:'pipeline',client:id}):undefined}
+    onQuote={canQuoteForClient?openClientQuote:undefined}
+    onOpenProposals={commercialEnabled?openClientProposals:undefined}
+    onOpenProposal={commercialEnabled?id=>open('proposals',id):undefined}
+    onOpenCommercialProject={canOpenCommercialProjects?id=>setParams({view:'proposals',commercialProject:id}):undefined}
+    canUseRelationships={!beta||allowed('agenda')}
+    onOpenAgenda={allowed('agenda')?id=>open('agenda',id):undefined}
+    onOpenFinance={allowed('finance')?id=>open('finance',id):undefined}
+    onCloseProfile={record?()=>open('clients'):undefined}/>
+  else if(view==='deliveries')content=<TasksPage key={(record||'')+(contract||'')+(taskProject||'')+(tasksSection?'tasks':'projects')} focusId={record} contractId={contract} projectId={taskProject}
+    initialView={tasksSection?'tasks':'projects'} canManage={!taskProject||permissions.conversion}
+    onOpenProject={canOpenCommercialProjects?id=>setParams({view:'proposals',commercialProject:id}):undefined}
+    onDirectory={canOpenCommercialProjects&&(record||contract||taskProject||tasksSection)?()=>open('deliveries'):undefined}
+    onOpenProposals={commercialEnabled?()=>open('proposals'):undefined}/>
   else if(view==='pipeline')content=<PipelinePage key={record||params.get('client')} focusId={record} initialClient={params.get('client')||undefined} onClearClient={()=>open('pipeline')}
-    onGrowth={growthEnabled?id=>openGrowth(id,undefined,quoteLead,growthProfile):undefined}/>
+    onGrowth={growthEnabled?id=>openGrowth(id,undefined,quoteLead,growthProfile):undefined}
+    onQuote={canQuoteForClient&&canCreateProposal?deal=>setParams({view:'quote-models',pipelineOpportunity:deal.id}):undefined}
+    onClient={allowed('clients')?id=>open('clients',id):undefined}
+    onProposals={commercialEnabled?openClientProposals:undefined}
+    onAgenda={allowed('agenda')&&allowed('clients')?id=>open('agenda',id):undefined}/>
   else if(view==='reports')content=<ReportsPage/>
-  else if(view==='finance')content=<FinancePage key={record} focusId={record}/>
+  else if(view==='finance')content=<FinancePage key={record} focusId={record} onOpenClient={allowed('clients')?(id,contractId)=>open('clients',id,contractId):undefined}/>
   else content=(clients.loading&&!clients.data)||(reminders.loading&&!reminders.data)?<LoadingState/>:clients.error||reminders.error?<ErrorState message={clients.error||reminders.error||''} retry={()=>{clients.reload();reminders.reload()}}/>:<AgendaPage key={record} focusId={record} clients={clients.data||[]} reminders={reminders.data||[]} onRemindersChange={reminders.reload}
     onGrowth={growthEnabled?id=>openGrowth(id,'Acompanhamento'):undefined}/>
-  return <div className="app-shell" data-pwa-worker={pwa.registration?.active?.state}><a className="skip-link" href="#main">Ir para o conteúdo</a><AppSidebar space={space} onSpace={changeSpace} activeView={view} onChange={next=>open(next)} commercialEnabled={commercialEnabled} growthEnabled={growthEnabled} pendingReminders={space==='crm'?notices.data?.filter(n=>!n.read).length||0:personalNotices.data?.filter(n=>!n.read_at).length||0} onLogout={personalAccess?undefined:signOut} viewAllowed={beta?allowed:undefined} onSearch={canUseCrmTools?()=>setPanel('search'):undefined} onNotifications={showNotices?()=>{setPanel('notifications');if(space==='crm')notices.reload();else personalNotices.reload()}:undefined} onExport={canUseCrmTools?()=>setPanel('export'):undefined} onCreate={allowed('clients')?()=>setShowClient(true):undefined} onAdmin={access?.platformAdmin===true?()=>navigate('/admin'):undefined} onPlan={!beta&&access?.plan?()=>setPanel('plan'):undefined}/><main className="app-main" id="main"><Toaster/><div className="app-view">{!pwa.online&&<p className="personal-banner" role="status">Você está offline. Reconecte para consultar ou salvar dados. Nenhuma gravação será enviada em segundo plano.</p>}{pwa.waiting&&<div className="personal-banner" role="status"><span>Uma atualização está disponível. Salve seu trabalho antes de recarregar.</span><button className="button button-secondary" onClick={pwa.update}>Atualizar e recarregar</button></div>}{pwa.failure&&<p className="personal-banner" role="status">{pwa.failure}</p>}<AreaContent key={view}>{content}</AreaContent></div></main>
+  return <div className="app-shell" data-pwa-worker={pwa.registration?.active?.state}><a className="skip-link" href="#main">Ir para o conteúdo</a><AppSidebar space={space} onSpace={changeSpace} activeView={view} onChange={next=>open(next)} commercialEnabled={commercialEnabled} growthEnabled={growthEnabled} pendingReminders={space==='crm'?notices.data?.filter(n=>!n.read).length||0:personalNotices.data?.filter(n=>!n.read_at).length||0} onLogout={personalAccess?undefined:signOut} viewAllowed={beta?allowed:undefined} onSearch={canUseCrmTools?()=>setPanel('search'):undefined} onNotifications={showNotices?()=>{setPanel('notifications');if(space==='crm')notices.reload();else personalNotices.reload()}:undefined} onExport={canUseCrmTools?()=>setPanel('export'):undefined} onCreate={view!=='clients'&&allowed('clients')?()=>setShowClient(true):undefined} onAdmin={access?.platformAdmin===true?()=>navigate('/admin'):undefined} onPlan={!beta&&access?.plan?()=>setPanel('plan'):undefined}/><main className="app-main" id="main"><Toaster/><div className="app-view">{!pwa.online&&<p className="personal-banner" role="status">Você está offline. Reconecte para consultar ou salvar dados. Nenhuma gravação será enviada em segundo plano.</p>}{pwa.waiting&&<div className="personal-banner" role="status"><span>Uma atualização está disponível. Salve seu trabalho antes de recarregar.</span><button className="button button-secondary" onClick={pwa.update}>Atualizar e recarregar</button></div>}{pwa.failure&&<p className="personal-banner" role="status">{pwa.failure}</p>}<AreaContent key={view}>{content}</AreaContent></div></main>
     {showClient&&allowed('clients')&&<NewClientModal onClose={()=>setShowClient(false)} onCreate={client=>{setShowClient(false);open('clients',client.id)}}/>}
     {panel==='search'&&canUseCrmTools&&<SearchPanel pipeline={allowed('pipeline')} onClose={()=>setPanel(null)} onOpen={open}/>}
     {panel==='notifications'&&showNotices&&(space==='personal'?<PersonalNotifications onClose={()=>setPanel(null)} onOpen={url=>navigate(url)}/>:<NotificationsPanel notices={notices.data||[]} loading={notices.loading} error={notices.error} reload={notices.reload} onClose={()=>setPanel(null)} onOpen={open}/>)}

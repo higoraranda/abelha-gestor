@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceDigest": "5be976c9c4bfe8a834f9b12674295fc199d842bb059e4d9108617bea4e4db4f6",
+  "sourceDigest": "175a7c52327c3f30fa5ed9aaa4630922451b3c1848db5511617051d70318dfdd",
   "environment": "Express real / Auth.js / PGlite descartável em loopback / e-mail sintético",
   "auth": [
     {
@@ -30,6 +30,21 @@
     },
     {
       "case": "GET /api/auth/session · proprietário comum",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/csrf · outro proprietário na mesma organização",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "POST /api/auth/callback/credentials · outro proprietário na mesma organização",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/session · outro proprietário na mesma organização",
       "status": 200,
       "verdict": "positive"
     },
@@ -112,6 +127,51 @@
       "case": "POST /api/auth/signout · limpeza do cookie",
       "status": 200,
       "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/csrf · Beta A",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "POST /api/auth/callback/credentials · Beta A",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/session · Beta A",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/csrf · Beta B",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "POST /api/auth/callback/credentials · Beta B",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/session · Beta B",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/csrf · convite legado preservado",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "POST /api/auth/callback/credentials · convite legado preservado",
+      "status": 200,
+      "verdict": "positive"
+    },
+    {
+      "case": "GET /api/auth/session · convite legado preservado",
+      "status": 200,
+      "verdict": "positive"
     }
   ],
   "routes": [
@@ -167,6 +227,21 @@
           "case": "edição exclusiva dos convites próprios",
           "status": 201,
           "verdict": "positive"
+        },
+        {
+          "case": "emissão pelo proprietário · Beta A",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
+          "case": "emissão pelo proprietário · Beta B",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
+          "case": "rota ou concessão restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -267,6 +342,16 @@
           "case": "token ausente ou inválido",
           "status": 400,
           "verdict": "negative"
+        },
+        {
+          "case": "OTP simulado do convite · Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "OTP simulado do convite · Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -297,6 +382,16 @@
           "case": "token ausente ou inválido",
           "status": 400,
           "verdict": "negative"
+        },
+        {
+          "case": "resgate sintético · Beta A",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
+          "case": "resgate sintético · Beta B",
+          "status": 201,
+          "verdict": "positive"
         }
       ]
     },
@@ -482,6 +577,16 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -511,6 +616,21 @@
         {
           "case": "membro B (outro tenant)",
           "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "carteira alheia",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "carteira alheia",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "carteira alheia",
+          "status": 404,
           "verdict": "negative"
         }
       ]
@@ -542,6 +662,11 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "cliente na carteira Beta A",
+          "status": 201,
+          "verdict": "positive"
         }
       ]
     },
@@ -602,6 +727,21 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "alteração em carteira alheia",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "alteração em carteira alheia",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "alteração em carteira alheia",
+          "status": 404,
+          "verdict": "negative"
         }
       ]
     },
@@ -631,6 +771,11 @@
         {
           "case": "membro B (outro tenant)",
           "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "preserva cliente com histórico vinculado",
+          "status": 409,
           "verdict": "negative"
         }
       ]
@@ -692,6 +837,16 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -724,8 +879,93 @@
           "verdict": "negative"
         },
         {
+          "case": "proposta vinculada ao Pipeline",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
           "case": "organização Free bloqueada",
           "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "proposta da Beta A",
+          "status": 201,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "DELETE /api/v1/commercial/proposals/:id",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro A (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "proposta de outro Beta",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "exclui rascunho próprio",
+          "status": 200,
+          "verdict": "positive"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/commercial/proposals/:id/archive",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro A (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "arquivamento de outro Beta",
+          "status": 404,
           "verdict": "negative"
         }
       ]
@@ -1061,67 +1301,37 @@
       ]
     },
     {
+      "endpoint": "GET /api/v1/commercial/projects",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro A (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
       "endpoint": "GET /api/v1/commercial/projects/:id",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/commercial/projects/:id/prompts",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/commercial/projects/:id/prompts",
       "checks": [
         {
           "case": "anônimo",
@@ -1211,166 +1421,6 @@
       ]
     },
     {
-      "endpoint": "GET /api/v1/conversations/whatsapp/status",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "consulta autenticada do proprietário",
-          "status": 200,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/conversations/whatsapp/pair",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/conversations",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "consulta autenticada do proprietário",
-          "status": 200,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/conversations/:id",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/conversations/:id/read",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
       "endpoint": "GET /api/v1/crm/contracts",
       "checks": [
         {
@@ -1400,6 +1450,16 @@
         },
         {
           "case": "consulta autenticada do proprietário",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
           "status": 200,
           "verdict": "positive"
         }
@@ -1432,6 +1492,16 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -1465,6 +1535,16 @@
         },
         {
           "case": "consulta autenticada do proprietário",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
           "status": 200,
           "verdict": "positive"
         }
@@ -1589,9 +1669,39 @@
           "verdict": "negative"
         },
         {
+          "case": "filtra a carteira pelo cliente selecionado",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "cliente sem oportunidade não recebe outras carteiras",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota ou concessão restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "Pipeline concedido pelo Admin",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "concessão individual não chega à Beta B",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "Pipeline revogado na mesma sessão",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -1622,6 +1732,11 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "oportunidade do cliente importado",
+          "status": 201,
+          "verdict": "positive"
         }
       ]
     },
@@ -1652,6 +1767,16 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "perda no Pipeline",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "reabertura no Pipeline mantém histórico",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -1807,6 +1932,16 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "busca na carteira Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "busca ignora a carteira Beta A",
+          "status": 200,
+          "verdict": "negative"
         }
       ]
     },
@@ -1907,6 +2042,11 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota ou concessão restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -1939,42 +2079,22 @@
           "verdict": "negative"
         },
         {
+          "case": "exportação não inclui o lembrete particular do titular",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/events",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
         },
         {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
+          "case": "CSV de oportunidades depende do Pipeline",
           "status": 403,
           "verdict": "negative"
         },
         {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "consulta autenticada do proprietário",
+          "case": "exportação da carteira Beta B",
           "status": 200,
           "verdict": "positive"
         }
@@ -2010,6 +2130,16 @@
         },
         {
           "case": "consulta autenticada do proprietário",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
           "status": 200,
           "verdict": "positive"
         }
@@ -2241,112 +2371,502 @@
       ]
     },
     {
-      "endpoint": "POST /api/v1/integrations/github",
+      "endpoint": "GET /api/v1/prospecting/growth",
       "checks": [
         {
-          "case": "credencial ausente",
+          "case": "anônimo",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "credencial inválida",
+          "case": "conta desativada",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "ping sintético assinado",
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "lista de prioridades",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
     {
-      "endpoint": "GET /api/v1/integrations/codex/projects",
+      "endpoint": "GET /api/v1/prospecting/growth/metrics",
       "checks": [
         {
-          "case": "credencial ausente",
+          "case": "anônimo",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "credencial inválida",
+          "case": "conta desativada",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "token válido de outra integração",
+          "case": "JWT revogado após reativação",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "token dedicado no projeto permitido",
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "métricas de eventos registrados",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "métricas de eventos registrados",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "métricas de eventos registrados",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "métricas de eventos registrados",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
     {
-      "endpoint": "POST /api/v1/integrations/codex/report",
+      "endpoint": "GET /api/v1/prospecting/growth/templates",
       "checks": [
         {
-          "case": "credencial ausente",
+          "case": "anônimo",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "credencial inválida",
+          "case": "conta desativada",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "token válido de outra integração",
+          "case": "JWT revogado após reativação",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "token válido para projeto incompatível",
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "biblioteca autorizada",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/prospecting/growth/templates",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "perfil de prospecção salvo",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "repetição do perfil preserva revisão",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "GET /api/v1/prospecting/growth/opportunities/:id",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "outro proprietário da mesma organização não recebe dados privados",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "detalhe da oportunidade",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "Growth seletivo exige titular global mesmo com concessão de organização",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Pro habilitada não acessa oportunidade de outra organização",
           "status": 404,
           "verdict": "negative"
         },
         {
-          "case": "relatório do Codex no escopo correto",
-          "status": 201,
-          "verdict": "positive"
-        },
-        {
-          "case": "replay idempotente de relatório autorizado",
-          "status": 201,
-          "verdict": "positive"
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
     {
-      "endpoint": "POST /api/v1/integrations/projects/:id/reports",
+      "endpoint": "GET /api/v1/prospecting/growth/opportunities/:id/quote-context",
       "checks": [
         {
-          "case": "credencial ausente",
+          "case": "anônimo",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "credencial inválida",
+          "case": "conta desativada",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "token válido de outra integração",
+          "case": "JWT revogado após reativação",
           "status": 401,
           "verdict": "negative"
         },
         {
-          "case": "automação válida não alcança projeto de outro titular",
-          "status": 404,
+          "case": "organização Free sem concessão",
+          "status": 403,
           "verdict": "negative"
         },
         {
-          "case": "automação válida na sua carteira",
-          "status": 201,
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "calculadora recebe o cliente e a evidência",
+          "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/prospecting/growth/opportunities/:id/events",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "organização Free sem concessão",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro sem prospecção",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "configure",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "set_priority",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "plan_schedule",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "plan_schedule",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "plan_complete",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "plan_dismiss",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "generate",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "generate",
+          "status": 409,
+          "verdict": "negative"
+        },
+        {
+          "case": "save",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "enroll",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "sent",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "sent",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "generate",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "reply",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "resume",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "cancel",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "enroll",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "refused",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "sent",
+          "status": 409,
+          "verdict": "negative"
+        },
+        {
+          "case": "no_contact",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "enroll",
+          "status": 409,
+          "verdict": "negative"
+        },
+        {
+          "case": "generate",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "generate",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "generate",
+          "status": 429,
+          "verdict": "negative"
+        },
+        {
+          "case": "generate",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2407,64 +2927,14 @@
           "case": "token válido de outra integração",
           "status": 401,
           "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/integrations/weekly-review",
-      "checks": [
-        {
-          "case": "credencial ausente",
-          "status": 401,
-          "verdict": "negative"
         },
         {
-          "case": "credencial inválida",
-          "status": 401,
-          "verdict": "negative"
+          "case": "automação financeira autorizada",
+          "status": 200,
+          "verdict": "positive"
         },
         {
-          "case": "token válido de outra integração",
-          "status": 401,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/integrations/prices/due",
-      "checks": [
-        {
-          "case": "credencial ausente",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "credencial inválida",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "token válido de outra integração",
-          "status": 401,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/integrations/prices/:id/observations",
-      "checks": [
-        {
-          "case": "credencial ausente",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "credencial inválida",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "token válido de outra integração",
+          "case": "credencial de relatórios revogada",
           "status": 401,
           "verdict": "negative"
         }
@@ -2527,6 +2997,11 @@
           "case": "modos liberados quando os provedores estão configurados",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2562,6 +3037,11 @@
           "case": "histórico autenticado",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2602,6 +3082,11 @@
           "case": "titular habilitado de outra organização",
           "status": 404,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2641,6 +3126,11 @@
         {
           "case": "orçamento exige lead da organização",
           "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
           "verdict": "negative"
         }
       ]
@@ -2702,6 +3192,11 @@
           "case": "busca inteligente e página original simuladas",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2737,6 +3232,11 @@
           "case": "registro manual com evidências",
           "status": 201,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2772,6 +3272,11 @@
           "case": "favorito no histórico",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2807,6 +3312,11 @@
           "case": "rascunho baseado em evidência",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -2851,6 +3361,11 @@
         {
           "case": "importação cruzada entre organizações habilitadas",
           "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
           "verdict": "negative"
         }
       ]
@@ -3047,11 +3562,16 @@
           "case": "libera Finanças para verificar separação também com B autorizado",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota ou concessão restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
     {
-      "endpoint": "POST /api/v1/messages",
+      "endpoint": "GET /api/v1/personal/finance/reminder",
       "checks": [
         {
           "case": "anônimo",
@@ -3069,14 +3589,19 @@
           "verdict": "negative"
         },
         {
-          "case": "membro A (outro tenant)",
+          "case": "módulo desabilitado",
           "status": 403,
           "verdict": "negative"
         },
         {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -3117,6 +3642,21 @@
           "case": "proprietário não recebe o ciclo privado de A",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "finanças pessoais revogadas na mesma sessão",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -3242,6 +3782,16 @@
           "case": "membro com módulo habilitado",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -3331,96 +3881,6 @@
         {
           "case": "registro local de pagamento da própria assinatura",
           "status": 201,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/personal/prices",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "módulo desabilitado",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro com módulo habilitado",
-          "status": 200,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/personal/prices",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "módulo desabilitado",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "cadastro privado sem consulta externa",
-          "status": 201,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "PATCH /api/v1/personal/prices/:id",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "módulo desabilitado",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "pausa monitor privado",
-          "status": 200,
           "verdict": "positive"
         }
       ]
@@ -3582,6 +4042,11 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "conserva avisos da assinatura",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -3611,6 +4076,11 @@
         {
           "case": "membro B (outro tenant)",
           "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "aviso financeiro revogado",
+          "status": 404,
           "verdict": "negative"
         }
       ]
@@ -3652,6 +4122,16 @@
           "case": "projeto se mantém após negativas de terceiros",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -3687,6 +4167,11 @@
           "case": "campo de propriedade recusado",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "projeto na carteira Beta A",
+          "status": 201,
+          "verdict": "positive"
         }
       ]
     },
@@ -3727,6 +4212,16 @@
           "case": "consulta do projeto próprio",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "projeto de outro Beta",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "projeto do Owner",
+          "status": 404,
+          "verdict": "negative"
         }
       ]
     },
@@ -3767,36 +4262,6 @@
     },
     {
       "endpoint": "PATCH /api/v1/personal/projects/:id/pipeline",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "PATCH /api/v1/personal/projects/:id/links",
       "checks": [
         {
           "case": "anônimo",
@@ -3921,102 +4386,7 @@
       ]
     },
     {
-      "endpoint": "POST /api/v1/personal/projects/:id/reports",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
       "endpoint": "POST /api/v1/personal/projects/:id/milestones/:milestone/complete",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/personal/reviews",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "consulta autenticada do proprietário",
-          "status": 200,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/personal/reviews",
       "checks": [
         {
           "case": "anônimo",
@@ -4077,6 +4447,11 @@
           "case": "painel do titular global",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4105,6 +4480,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4137,6 +4517,11 @@
           "case": "membro sem privilégio global",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4165,6 +4550,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4197,6 +4587,11 @@
           "case": "membro sem privilégio global",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4225,6 +4620,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4257,6 +4657,11 @@
           "case": "membro sem privilégio global",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4285,6 +4690,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4317,6 +4727,11 @@
           "case": "membro sem privilégio global",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4345,6 +4760,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4377,6 +4797,26 @@
           "case": "membro sem privilégio global",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "Admin atualiza matriz da carteira Beta",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "Admin atualiza matriz da carteira Beta",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "Admin atualiza matriz da carteira Beta",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -4405,6 +4845,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4437,6 +4882,11 @@
           "case": "membro sem privilégio global",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4465,6 +4915,11 @@
         },
         {
           "case": "membro sem privilégio global",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4507,6 +4962,11 @@
           "case": "titular reativa organização comum",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4542,6 +5002,11 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4576,6 +5041,11 @@
         {
           "case": "consulta legada retirada",
           "status": 410,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
           "verdict": "negative"
         }
       ]
@@ -4612,6 +5082,11 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4647,6 +5122,11 @@
           "case": "importação de dados brutos retirada",
           "status": 410,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4675,6 +5155,11 @@
         },
         {
           "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4712,6 +5197,11 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4747,6 +5237,11 @@
           "case": "consulta autenticada do proprietário",
           "status": 200,
           "verdict": "positive"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4777,6 +5272,11 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
+          "status": 403,
+          "verdict": "negative"
         }
       ]
     },
@@ -4805,6 +5305,11 @@
         },
         {
           "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "rota restrita ao Beta",
           "status": 403,
           "verdict": "negative"
         }
@@ -4842,6 +5347,16 @@
           "case": "cliente após logout",
           "status": 401,
           "verdict": "negative"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -4976,6 +5491,66 @@
       ]
     },
     {
+      "endpoint": "DELETE /api/v1/quote-models/proposals/:id",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro A (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
+      "endpoint": "POST /api/v1/quote-models/proposals/:id/archive",
+      "checks": [
+        {
+          "case": "anônimo",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "conta desativada",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "JWT revogado após reativação",
+          "status": 401,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro A (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "membro B (outro tenant)",
+          "status": 403,
+          "verdict": "negative"
+        }
+      ]
+    },
+    {
       "endpoint": "GET /api/v1/quote-models/proposals/:id",
       "checks": [
         {
@@ -5071,36 +5646,6 @@
       ]
     },
     {
-      "endpoint": "GET /api/v1/quote-models/proposals/:id/prompt",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        }
-      ]
-    },
-    {
       "endpoint": "POST /api/v1/quote-models/proposals/:id/status",
       "checks": [
         {
@@ -5131,76 +5676,6 @@
         {
           "case": "proposta própria enviada",
           "status": 200,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "GET /api/v1/quote-models/proposals/:id/prompts",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "histórico próprio de prompts",
-          "status": 200,
-          "verdict": "positive"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /api/v1/quote-models/proposals/:id/prompts",
-      "checks": [
-        {
-          "case": "anônimo",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "conta desativada",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "JWT revogado após reativação",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro A (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "membro B (outro tenant)",
-          "status": 403,
-          "verdict": "negative"
-        },
-        {
-          "case": "prompt versionado da proposta aprovada",
-          "status": 201,
           "verdict": "positive"
         }
       ]
@@ -5269,7 +5744,42 @@
           "verdict": "negative"
         },
         {
+          "case": "Agenda preserva o lembrete particular do titular",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "lembrete da cadência na Agenda",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "lembrete da cadência na Agenda",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
           "case": "consulta autenticada do proprietário",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "confirma persistência da conclusão na agenda",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "confirma persistência da conclusão na agenda",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta A",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "módulo habilitado para Beta B",
           "status": 200,
           "verdict": "positive"
         }
@@ -5302,6 +5812,21 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "Agenda rejeita vínculo Growth manual",
+          "status": 400,
+          "verdict": "negative"
+        },
+        {
+          "case": "cria compromisso na agenda",
+          "status": 201,
+          "verdict": "positive"
+        },
+        {
+          "case": "compromisso não vincula cliente de outra carteira",
+          "status": 404,
+          "verdict": "negative"
         }
       ]
     },
@@ -5332,6 +5857,21 @@
           "case": "membro B (outro tenant)",
           "status": 403,
           "verdict": "negative"
+        },
+        {
+          "case": "Agenda preserva estado gerenciado pelo Growth",
+          "status": 404,
+          "verdict": "negative"
+        },
+        {
+          "case": "conclui compromisso vinculado",
+          "status": 200,
+          "verdict": "positive"
+        },
+        {
+          "case": "reabre compromisso vinculado",
+          "status": 200,
+          "verdict": "positive"
         }
       ]
     },
@@ -5361,6 +5901,11 @@
         {
           "case": "membro B (outro tenant)",
           "status": 403,
+          "verdict": "negative"
+        },
+        {
+          "case": "Agenda preserva lembrete gerenciado pelo Growth",
+          "status": 404,
           "verdict": "negative"
         }
       ]
@@ -5402,24 +5947,9 @@
           "case": "sessão anterior continua revogada",
           "status": 401,
           "verdict": "negative"
-        }
-      ]
-    },
-    {
-      "endpoint": "POST /webhooks/evolution",
-      "checks": [
-        {
-          "case": "credencial ausente",
-          "status": 401,
-          "verdict": "negative"
         },
         {
-          "case": "credencial inválida",
-          "status": 401,
-          "verdict": "negative"
-        },
-        {
-          "case": "evento sintético autenticado e inerte",
+          "case": "matriz efetiva da beta",
           "status": 200,
           "verdict": "positive"
         }

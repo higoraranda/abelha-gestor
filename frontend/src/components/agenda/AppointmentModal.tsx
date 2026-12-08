@@ -2,18 +2,26 @@ import { useState } from 'react'
 import { CalendarClock } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import { api } from '@/lib/api'
-import { localDateTimeToIso } from '@/lib/time'
+import { agendaDate, agendaTime, localDateTimeToIso, rescheduledAgendaTime } from '@/lib/time'
 import type { Client, Reminder } from '@/types'
 
 interface Props {
   date: string
   clients: Client[]
+  appointment?: Reminder
   onClose: () => void
-  onCreated: (reminder: Reminder) => void
+  onSaved: (reminder: Reminder) => void
 }
 
-export default function AppointmentModal({ date, clients, onClose, onCreated }: Props) {
-  const [form, setForm] = useState({ title: '', date, time: '09:00', clientId: '', description: '' })
+export default function AppointmentModal({ date, clients, appointment, onClose, onSaved }: Props) {
+  const originalClient = appointment?.linkedType === 'client' ? appointment.linkedId ?? '' : ''
+  const [form, setForm] = useState(() => ({
+    title: appointment?.title ?? '',
+    date: appointment ? agendaDate(appointment.dueAt) : date,
+    time: appointment ? agendaTime(appointment.dueAt) : '09:00',
+    clientId: originalClient,
+    description: appointment?.description ?? '',
+  }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -36,25 +44,31 @@ export default function AppointmentModal({ date, clients, onClose, onCreated }: 
 
     setSaving(true)
     try {
-      const dueAt = localDateTimeToIso(form.date+'T'+form.time)
-      const reminder = await api.post<Reminder>('/api/v1/reminders', {
-        title: form.title.trim(),
-        description: form.description.trim() || null,
-        due_at: dueAt,
-        linked_type: form.clientId ? 'client' : null,
-        linked_id: form.clientId || null,
-      })
-      onCreated(reminder)
+      const sameTime = appointment && form.time === agendaTime(appointment.dueAt)
+      const dueAt = sameTime
+        ? rescheduledAgendaTime(appointment.dueAt, form.date)
+        : localDateTimeToIso(form.date + 'T' + form.time)
+      const fields = { title: form.title.trim(), description: form.description.trim() || null }
+      const link = { linked_type: form.clientId ? 'client' : null, linked_id: form.clientId || null }
+      const reminder = appointment
+        ? await api.patch<Reminder>('/api/v1/reminders/' + appointment.id, {
+          ...fields,
+          ...(form.date !== agendaDate(appointment.dueAt) || !sameTime ? { due_at: dueAt } : {}),
+          ...(form.clientId !== originalClient ? link : {}),
+        })
+        : await api.post<Reminder>('/api/v1/reminders', { ...fields, ...link, due_at: dueAt })
+
+      onSaved(reminder)
       onClose()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Não foi possível criar o compromisso.')
+      setError(caught instanceof Error ? caught.message : 'Não foi possível salvar o compromisso.')
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Modal title="Novo compromisso" description="Organize seus compromissos no horário de Brasília." onClose={()=>{if(!saving)onClose()}}>
+    <Modal title={appointment ? "Editar compromisso" : "Novo compromisso"} description="Organize seus compromissos no horário de Brasília." onClose={()=>{if(!saving)onClose()}}>
         <form className="appointment-form" onSubmit={handleSubmit}>
           <div className="appointment-callout"><CalendarClock size={19} aria-hidden="true" /><span>O compromisso também aparecerá nos lembretes da visão geral.</span></div>
           <label className="form-field"><span>Título *</span><input autoFocus value={form.title} onChange={(event) => set('title', event.target.value)} placeholder="Ex.: Reunião de alinhamento" /></label>
@@ -66,6 +80,7 @@ export default function AppointmentModal({ date, clients, onClose, onCreated }: 
             <span>Cliente relacionado</span>
             <select value={form.clientId} onChange={(event) => set('clientId', event.target.value)}>
               <option value="">Nenhum cliente</option>
+              {originalClient && !clients.some(client => client.id === originalClient) && <option value={originalClient}>Cliente vinculado</option>}
               {clients.map((client) => <option value={client.id} key={client.id}>{client.name ?? client.whatsapp ?? 'Cliente sem nome'}</option>)}
             </select>
           </label>
@@ -73,7 +88,7 @@ export default function AppointmentModal({ date, clients, onClose, onCreated }: 
           {error ? <p className="form-error" role="alert">{error}</p> : null}
           <div className="modal-actions">
             <button type="button" className="button button-secondary" disabled={saving} onClick={onClose}>Cancelar</button>
-            <button type="submit" className="button button-primary" disabled={saving}>{saving ? 'Agendando...' : 'Agendar'}</button>
+            <button type="submit" className="button button-primary" disabled={saving}>{saving ? 'Salvando…' : appointment ? 'Salvar alterações' : 'Agendar'}</button>
           </div>
         </form>
     </Modal>

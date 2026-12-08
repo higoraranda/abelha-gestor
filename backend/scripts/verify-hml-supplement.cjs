@@ -20,7 +20,7 @@ async function main(){
    assert.ok(before.controlled);assert.ok(before.paths.includes('/'));assert.ok(before.paths.some(p=>p.endsWith('.js')));assert.ok(!before.paths.some(p=>p.startsWith('/api/')));
    expectedNetworkFailure=true;await ctx.setOffline(true);await page.reload({waitUntil:'domcontentloaded'});await page.getByText('Você está sem conexão. Vamos continuar assim que a internet voltar.',{exact:true}).waitFor();assert.equal(await page.locator('.workspace-header').count(),0);
    const screenshot=path.join(h.privateDir,h.tag+'-pwa-offline.png');await page.screenshot({path:screenshot,fullPage:true});
-   await ctx.setOffline(false);await page.getByRole('heading',{name:/Bom ter você por aqui/}).waitFor({timeout:25000});expectedNetworkFailure=false;
+   await ctx.setOffline(false);await page.getByRole('heading',{name:/^(Visão geral|Bom ter você por aqui)/}).waitFor({timeout:25000});expectedNetworkFailure=false;
    assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
    receipt.pwa={cacheEntries:before.paths.length,apiCached:false,offlinePath:'/',screenshots:[screenshot],errors,consoleErrors};
    scenarios.push({name:'PWA: precache público, raiz offline sem dados privados e reconexão autenticada sem logout',status:'PASS'});

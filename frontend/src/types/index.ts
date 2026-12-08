@@ -93,7 +93,8 @@ export interface FinanceSummary {
   activeMrr: number
   expensesMonth: number
   balanceMonth: number
-  monthly: Array<{ month: string; received: number; projected: number }>
+  monthly: Array<{ month: string; received: number; projected: number; expenses?: number }>
+  expenseCategories?: Array<{ category: ExpenseCategory; amount: number }>
 }
 
 export interface FinanceClientSummary {

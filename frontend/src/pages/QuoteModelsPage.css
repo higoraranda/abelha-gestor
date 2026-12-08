@@ -124,3 +124,20 @@
 .quote-premium-notice { display:flex; align-items:flex-start; gap:10px; }
 .quote-premium-notice svg { flex:none; margin-top:2px; color:var(--accent-yellow); }
 .plan-access-label { display:inline-flex; align-items:center; gap:6px; color:var(--ink-soft); font-size:12px; }
+
+.quote-workspace-heading { margin-bottom: 18px; }
+.quote-flow { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; margin-bottom: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.quote-flow a { min-height: 36px; display: inline-flex; align-items: center; padding: 4px 12px; color: var(--ink); border-radius: 9px; font-size: .85rem; font-weight: 600; }
+.quote-flow a:hover { background: var(--surface-hover); }
+.quote-connection { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; margin: 0; }
+.quote-connection > div { padding: 10px 12px; background: var(--accent-muted); border: 1px solid var(--accent-border); border-radius: 11px; min-width: 0; }
+.quote-connection dt { color: var(--ink-soft); font-size: .78rem; }
+.quote-connection dd { margin: 2px 0 0; color: var(--ink); overflow-wrap: anywhere; font-weight: 650; }
+.quote-workspace .quote-live-summary { top: 80px; background: var(--card-surface); }
+.quote-workspace .quote-block { padding-block: clamp(15px, 2vw, 23px); }
+.quote-workspace .quote-block h2 { scroll-margin-top: 100px; }
+@media (width < 730px) {
+  .quote-flow a { padding-inline: 7px; font-size: .8rem; }
+  .quote-workspace .quote-live-summary { top: calc(53px + max(8px, env(safe-area-inset-top))); }
+  .quote-workspace .quote-block h2 { scroll-margin-top: 137px; }
+}

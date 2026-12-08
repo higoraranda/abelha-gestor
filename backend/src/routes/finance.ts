@@ -31,6 +31,15 @@ router.get("/summary", async (req, res) => {
   const orgId = req.organizationId!
   try {
     const [totals] = await db`
+      WITH expense_categories AS (
+        SELECT category, SUM(amount) AS amount
+        FROM expenses
+        WHERE organization_id = ${orgId}
+          AND status = 'paid'
+          AND paid_at >= date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo')
+          AND paid_at < date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo') + interval '1 month'
+        GROUP BY category
+      )
       SELECT
         COALESCE(SUM(amount) FILTER (
           WHERE status = 'paid' AND paid_at >= date_trunc('month', (NOW() AT TIME ZONE 'America/Sao_Paulo')::date)
@@ -48,14 +57,8 @@ router.get("/summary", async (req, res) => {
             AND cc.development_end_date <= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date
             AND cc.contract_end_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date
         ), 0) AS active_mrr,
-        COALESCE((
-          SELECT SUM(e.amount)
-          FROM expenses e
-          WHERE e.organization_id = ${orgId}
-            AND e.status = 'paid'
-            AND e.paid_at >= date_trunc('month', (NOW() AT TIME ZONE 'America/Sao_Paulo')::date)
-            AND e.paid_at < date_trunc('month', (NOW() AT TIME ZONE 'America/Sao_Paulo')::date) + interval '1 month'
-        ), 0) AS expenses_month
+        COALESCE((SELECT SUM(amount) FROM expense_categories), 0) AS expenses_month,
+        COALESCE((SELECT json_agg(expense_categories ORDER BY amount DESC, category) FROM expense_categories), '[]') AS expense_categories
       FROM receivables WHERE organization_id = ${orgId}
     `
     const monthly = await db`
@@ -71,7 +74,10 @@ router.get("/summary", async (req, res) => {
             AND date_trunc('month', r.paid_at) = months.month), 0) AS received,
         COALESCE((SELECT SUM(r.amount) FROM receivables r
           WHERE r.organization_id = ${orgId} AND r.status <> 'cancelled'
-            AND date_trunc('month', r.due_date) = months.month), 0) AS projected
+            AND date_trunc('month', r.due_date) = months.month), 0) AS projected,
+        COALESCE((SELECT SUM(e.amount) FROM expenses e
+          WHERE e.organization_id = ${orgId} AND e.status = 'paid'
+            AND e.paid_at >= months.month AND e.paid_at < months.month + interval '1 month'), 0) AS expenses
       FROM months ORDER BY months.month
     `
     const receivedMonth = Number(totals.received_month)
@@ -84,7 +90,13 @@ router.get("/summary", async (req, res) => {
       activeMrr: Number(totals.active_mrr),
       expensesMonth,
       balanceMonth: receivedMonth - expensesMonth,
-      monthly: monthly.map((row) => ({ month: row.month, received: Number(row.received), projected: Number(row.projected) })),
+      expenseCategories: totals.expense_categories,
+      monthly: monthly.map((row) => ({
+        month: row.month,
+        received: Number(row.received),
+        projected: Number(row.projected),
+        expenses: Number(row.expenses),
+      })),
     })
   } catch (error) {
     console.error("[finance] GET /summary", error)
@@ -285,7 +297,7 @@ router.get("/receivables", async (req, res) => {
       JOIN clients cl ON cl.id = r.client_id AND cl.organization_id = ${orgId}
       JOIN client_contracts cc ON cc.id = r.contract_id AND cc.organization_id = ${orgId}
       WHERE r.organization_id = ${orgId}
-        ${search ? db`AND (cl.name ILIKE ${`%${search}%`} OR cc.service_name ILIKE ${`%${search}%`})` : db``}
+        ${search ? db`AND (cl.name ILIKE ${`%${search}%`} OR cc.service_name ILIKE ${`%${search}%`} OR r.description ILIKE ${`%${search}%`})` : db``}
         ${status === "overdue" ? db`AND r.status = 'open' AND r.due_date < (NOW() AT TIME ZONE 'America/Sao_Paulo')::date` : db``}
         ${status === "open" ? db`AND r.status = 'open' AND r.due_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date` : db``}
         ${status === "paid" ? db`AND r.status = 'paid'` : db``}
