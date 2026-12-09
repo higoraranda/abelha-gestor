@@ -255,7 +255,6 @@
 }
 .clients-page .clients-tab-list button:focus-visible { outline-offset: -3px; }
 .clients-page .clients-tab-list button:hover { background: var(--surface-hover); color: var(--ink); }
-.clients-page .clients-tab-list button[data-state="active"] { color: var(--accent-yellow); border-bottom-color: var(--accent-yellow); }
 .clients-page .clients-tab-content { margin-top: .85rem; }
 .clients-page .clients-tab-content[data-state="inactive"] { display: none; }
 

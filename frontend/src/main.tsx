@@ -4,6 +4,7 @@ import './index.css'
 import './workspace.css'
 import './personal.css'
 import './design-rollout.css'
+import './navigation-states.css'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

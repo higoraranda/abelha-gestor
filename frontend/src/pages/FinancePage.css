@@ -75,8 +75,6 @@
   color: var(--ink-soft); font-size: .94rem; font-weight: 690; cursor: pointer;
 }
 .finance-operations-tabs button:hover, .finance-operations-tabs button[data-state="active"] { color: var(--ink); }
-.finance-operations-tabs button[data-state="active"] { border-bottom-color: var(--finance-received); }
-.finance-operations-tabs button[data-state="active"] svg { color: var(--finance-received); }
 
 .finance-hub-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 18px; }
 .finance-hub-toolbar > strong { font-size: .94rem; font-weight: 750; }

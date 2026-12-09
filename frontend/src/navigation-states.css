@@ -1,0 +1,35 @@
+/* Estados compartilhados da navegação e dos seletores de vista. */
+:is(.app-shell, .admin-shell) :is(
+  .space-switch button, .workspace-module, .workspace-menu-item, .workspace-menu-trigger,
+  .workspace-rail-button, .admin-nav-item, .client-tab,
+  .clients-page .clients-tab-list button, .settings-v202 .settings-v202-tabs button,
+  .finance-operations-tabs button, .personal-ledger-tabs [role=tab], .crm-tabs button,
+  .growth-page .growth-view-tabs button, .commercial-segment button,
+  .commercial-project-tabs button, .pipeline-layout button, .pipeline-closed button,
+  .lead-mode button, .overview-period button, .clients-view-toggle button
+) {
+  border-radius: var(--radius-pill);
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+
+  &:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+    box-shadow: none;
+  }
+
+  &:is([aria-current=page], [aria-pressed=true], [data-state=active], [data-active], .is-active) {
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
+    border-color: transparent;
+    color: var(--ink);
+    box-shadow: none;
+  }
+
+  &:is(:hover, [aria-current=page], [aria-pressed=true], [data-state=active], [data-active], .is-active) svg {
+    color: inherit;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+}

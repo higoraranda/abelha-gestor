@@ -160,7 +160,6 @@ button:not(:disabled),a { cursor:pointer; } button:disabled { cursor:not-allowed
   background: var(--card-surface);
   color: var(--ink);
 }
-.workspace-module[aria-current=page] { box-shadow: inset 0 -2px var(--accent-yellow); }
 
 .workspace-actions { grid-area: actions; justify-self: end; gap: 5px; }
 .workspace-actions .icon-button, .workspace-actions .workspace-menu-trigger,

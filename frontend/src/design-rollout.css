@@ -41,12 +41,6 @@
   gap: 4px;
   scrollbar-width: thin;
 }
-.app-view[data-workspace-view] :is(.settings-v202-tabs,.clients-tab-list,.finance-operations-tabs,.personal-ledger-tabs)
-  [data-state=active] {
-  background: var(--card-surface);
-  color: var(--ink);
-  box-shadow: inset 0 -2px var(--accent-yellow);
-}
 .app-view[data-workspace-view] :is(.crm-table,.finance-table,.personal-ledger-table table) :is(td,th) {
   font-variant-numeric: tabular-nums;
 }
@@ -146,7 +140,6 @@ body:has(.app-view[data-workspace-view], .admin-shell) .crm-form :is(input,selec
   scrollbar-width: none;
 }
 .admin-shell .admin-nav-item { border-radius: var(--radius-pill); }
-.admin-shell .admin-nav-item[aria-current=page] { box-shadow: inset 0 -2px var(--accent-yellow); }
 .admin-shell .admin-metrics { gap: var(--module-gap); }
 .admin-shell .admin-overview-split { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
 @media (width >= 1100px) {

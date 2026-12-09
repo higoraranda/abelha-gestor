@@ -7,6 +7,10 @@ O proprietário aprovou expressamente o App Shell e a Visão geral da 2.0.5.2. O
 A referência interna é a Visão geral aprovada. Preserve cápsula de navegação, marca, trilho, indicadores, proporções, gráficos e hierarquia. Os módulos usam o mesmo ritmo, superfícies e controles. A comparação para regressão visual usa a mesma conta sintética, tema e viewport. Solvik complementa a análise de composição de módulos com implementação própria do Abelha.
 
 
+## Estados de navegação
+
+Cápsula, trilhos, Admin, abas e seletores de vista usam superfície neutra no hover e preenchimento translúcido em pill quando selecionados. Texto e ícones seguem a cor de leitura do tema. O foco por teclado tem contorno visível. O amarelo institucional continua nas ações primárias e na identidade.
+
 ## Abelha 2.0.5
 
 A navegação principal ocupa uma faixa horizontal abaixo da marca e do seletor CRM/Personal. A conta agrupa plano, Admin e saída conforme as concessões existentes. Busca, novo contato, notificações e tema ficam no topo em desktop e na faixa de atalhos inferior em telas estreitas. O módulo ativo permanece enquadrado durante navegação e redimensionamento. Ferramentas comerciais ficam junto à faixa de módulos.
