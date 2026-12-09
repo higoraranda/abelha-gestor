@@ -1,7 +1,7 @@
 /* Estados compartilhados da navegação e dos seletores de vista. */
 :is(.app-shell, .admin-shell) :is(
   .space-switch button, .workspace-module, .workspace-menu-item, .workspace-menu-trigger,
-  .workspace-rail-button, .admin-nav-item, .client-tab,
+  .workspace-rail-button:where(:not(.workspace-rail-create)), .admin-nav-item, .client-tab,
   .clients-page .clients-tab-list button, .settings-v202 .settings-v202-tabs button,
   .finance-operations-tabs button, .personal-ledger-tabs [role=tab], .crm-tabs button,
   .growth-page .growth-view-tabs button, .commercial-segment button,
