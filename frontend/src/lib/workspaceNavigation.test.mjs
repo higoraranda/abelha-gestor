@@ -31,10 +31,10 @@ const render = (space, activeView, commercialEnabled = false, onAdmin, growthEna
 
 test('CRM keeps its modules and the active deliveries button accessible', () => {
   const html = render('crm', 'deliveries', true, undefined, true)
-  assert.match(html, /<aside\b[\s\S]+<\/aside>/)
+  assert.match(html, /<nav[^>]+class="workspace-modules"[^>]+aria-label="Navegação principal"/)
   assert.match(html, /<nav[^>]+aria-label="Navegação principal"/)
-  for (const { label } of navigation.NAVIGATION) assert.ok(html.includes(`>${label}</span>`), label)
-  assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Projetos e tarefas<\/span>/)
+  for (const { id, label } of navigation.NAVIGATION) assert.ok(html.includes(`>${id === 'deliveries' ? 'Projetos' : label}</span>`), label)
+  assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Projetos<\/span>/)
   assert.match(html, />Pipeline<\/span>[\s\S]*?>Ferramentas<\/span>[\s\S]*?>Calculadora<\/span>/)
   assert.doesNotMatch(html, />Conversas<\/span>/)
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1)
@@ -67,6 +67,7 @@ test('Beta workspace shows only allowed views and responds to revocation', () =>
   }))
   for(const title of ['Visão geral','Clientes','Calculadora','Propostas e contratos']) assert.ok(html.includes('>'+title+'</span>'))
   assert.doesNotMatch(html, />Pipeline<|>Growth<|>Busca Lead<|>Indicadores<|Meu plano|Abelha Admin/)
+  assert.doesNotMatch(html, /aria-label="Atalho para Busca Lead"/)
   features['commercial.proposals'].allowed=false
   assert.equal(visible('proposals'),false)
   assert.equal(visible('quote-models'),true)
@@ -87,9 +88,9 @@ test('plan names and platform status never grant a feature without its effective
   }), { calculator: true, proposals: false, contracts: false, conversion: false })
 })
 
-test('Personal reuses the sidebar with its own sections and the shared controls', () => {
+test('Personal reuses the horizontal navigation with its own sections and the shared controls', () => {
   const html = render('personal', 'personal-projects')
-  assert.match(html, /<aside\b[\s\S]+<\/aside>/)
+  assert.match(html, /<nav[^>]+class="workspace-modules"[^>]+aria-label="Navegação principal"/)
   for (const { label } of navigation.PERSONAL_NAVIGATION) assert.ok(html.includes(`>${label}</span>`), label)
   assert.match(html.match(/<button[^>]+aria-current="page"[^>]*>.*?<\/button>/)?.[0] ?? '', /<span>Projetos<\/span>/)
   assert.match(html, />Assinaturas<\/span>/)
@@ -101,9 +102,9 @@ test('Personal reuses the sidebar with its own sections and the shared controls'
 test('the CRM lists its eight main areas in workflow order and groups secondary tools separately', () => {
   const html = render('crm', 'settings', true, undefined, true)
   const primary = html.match(/<nav[^>]*aria-label="Navegação principal"[^>]*>(.*?)<\/nav>/s)?.[1] ?? ''
-  const tools = html.match(/<details[^>]*>(.*?)<\/details>/s)?.[1] ?? ''
+  const tools = html.match(/<nav[^>]*aria-label="Ferramentas comerciais"[^>]*>(.*?)<\/nav>/s)?.[1] ?? ''
   assert.deepEqual([...primary.matchAll(/<span>([^<]+)<\/span>/g)].map(match => match[1]),
-    ['Visão geral', 'Pipeline', 'Clientes', 'Agenda', 'Financeiro', 'Growth', 'Projetos e tarefas', 'Configurações'])
+    ['Visão geral', 'Pipeline', 'Clientes', 'Agenda', 'Financeiro', 'Growth', 'Projetos', 'Configurações'])
   for (const label of ['Calculadora', 'Propostas e contratos', 'Busca Lead', 'Indicadores']) {
     assert.ok(tools.includes('>' + label + '</span>'), label)
     assert.ok(!primary.includes('>' + label + '</span>'), label)
@@ -117,6 +118,8 @@ test('the top bar carries the search shortcut and notification controls', () => 
   const html = render('crm', 'overview')
   const header = html.match(/<header[^>]*aria-label="Barra do espaço de trabalho"[^>]*>(.*?)<\/header>/s)?.[1] ?? ''
   assert.match(header, /aria-label="Busca global"/)
+  assert.match(header, /class="workspace-modules"/)
+  assert.match(html, /<aside[^>]+aria-label="Atalhos do espaço de trabalho"/)
   assert.match(header, /aria-keyshortcuts="Control\+K Meta\+K"/)
   assert.match(header, /aria-label="Abrir notificações"/)
 })

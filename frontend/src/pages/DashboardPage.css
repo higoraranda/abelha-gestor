@@ -50,13 +50,6 @@
 .overview-v202 [data-series="received"] { --series: var(--accent-yellow); }
 .overview-v202 [data-series="projected"] { --series: var(--overview-charges); }
 .overview-v202 [data-series="expenses"] { --series: var(--overview-expenses); }
-.overview-chart { display: grid; gap: 6px; }
-.overview-chart-month { min-width: 0; text-align: center; color: var(--ink-soft); font-size: 11px; }
-.overview-chart-columns {
-  display: flex; align-items: end; justify-content: center; gap: 3px; height: 142px; margin-bottom: 6px;
-  border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to top, transparent 0 34px, var(--line) 34px 35px);
-}
-.overview-chart-columns i { width: min(28%, 22px); border-radius: 5px 5px 0 0; background: var(--series); }
 .overview-v202 [data-stage="qualification"] { --stage: var(--info); --stage-bg: var(--info-muted); }
 .overview-v202 [data-stage="proposal"] { --stage: var(--accent-yellow); --stage-bg: var(--accent-muted); }
 .overview-v202 [data-stage="negotiation"] { --stage: var(--danger); --stage-bg: var(--danger-muted); }
@@ -97,3 +90,217 @@
   .overview-conversion { gap: 6px; }
 }
 
+.dashboard-page.overview-v202 {
+  --overview-panel: linear-gradient(149deg,
+    color-mix(in srgb, var(--card-surface) 77%, transparent),
+    color-mix(in srgb, var(--canvas) 76%, transparent));
+  display: grid;
+  align-content: start;
+  gap: clamp(15px, 1.3vw, 23px);
+  padding-top: 4px;
+}
+
+.dashboard-page .overview-heading {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 4.45fr);
+  align-items: center;
+  gap: 12px 22px;
+  min-width: 0;
+}
+.dashboard-page .overview-heading > :is(.page-heading, .overview-metrics) { margin: 0; }
+.dashboard-page .overview-heading h1 { font-size: clamp(1.9rem, 2.72vw, 2.53rem); }
+.dashboard-page .overview-heading .page-subtitle { margin-top: 5px; }
+.dashboard-page .overview-metric {
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+}
+.dashboard-page .overview-metric-icon {
+  width: 37px;
+  height: 37px;
+  color: var(--ink-soft);
+  border: 1px solid var(--glass-line);
+  background: color-mix(in srgb, var(--card-surface) 80%, transparent);
+}
+.dashboard-page .overview-metric strong { grid-row: 1; font-size: clamp(1.02rem, 1.48vw, 1.45rem); }
+.dashboard-page .overview-metric small { font-size: .69rem; }
+.dashboard-page .overview-metric > div { gap: 2px; }
+
+.dashboard-page .overview-grid {
+  grid-template: "chart side" min-content "analysis side" 1fr / minmax(0, 3fr) minmax(0, 2.04fr);
+  align-items: start;
+  gap: var(--space-grid);
+}
+.overview-revenue { grid-area: chart; }
+.overview-side { grid-area: side; }
+.overview-analysis { grid-area: analysis; }
+.overview-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--space-grid);
+  min-width: 0;
+}
+.dashboard-page .overview-panel {
+  min-width: 0;
+  padding: clamp(14px,1.35vw,23px);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-panel);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px color-mix(in srgb,var(--ink) 8%,transparent), var(--shadow-panel);
+}
+.dashboard-page .overview-panel > header { gap: 6px 10px; margin-bottom: 12px; }
+.dashboard-page .overview-panel > header h2 { font-size: 16px; }
+.overview-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+
+.overview-period {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-pill);
+  background: var(--field);
+}
+.overview-period button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.overview-period button:hover, .overview-period button[aria-pressed=true] {
+  background: var(--card-surface);
+  color: var(--ink);
+}
+.overview-period button[aria-pressed=true] { border-color: var(--glass-line); }
+
+.dashboard-page .overview-revenue-total {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 5px 12px;
+}
+.dashboard-page .overview-revenue-total strong { font-size: clamp(1.8rem,3vw,2.65rem); }
+.dashboard-page .overview-legend { margin: 14px 0 11px; }
+.overview-legend [data-series="projected"]::before {
+  width: 13px;
+  height: 0;
+  border-top: 2px dashed var(--series);
+  border-radius: 0;
+  background: none;
+}
+
+.overview-plot {
+  --overview-plot-height: clamp(180px, 16.4vw, 260px);
+  display: grid;
+  grid-template-columns: max-content minmax(0,1fr);
+  align-items: start;
+  gap: 7px;
+  margin: 0;
+}
+.overview-plot-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--overview-plot-height);
+  padding: 1px 0 2px;
+  color: var(--ink-soft);
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+}
+.overview-trend { min-width: 0; }
+.overview-trend svg { display: block; width: 100%; height: var(--overview-plot-height); overflow: visible; }
+.overview-trend line { stroke: var(--glass-line); stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.overview-trend-line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
+.overview-trend [data-series="projected"] .overview-trend-line { stroke-dasharray: 5 4; }
+.overview-trend [data-series="expenses"] .overview-trend-line { stroke-width: 1.5; }
+.overview-trend circle { fill: var(--series); }
+.overview-trend-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0 0;
+  margin: 0;
+  color: var(--ink-soft);
+  list-style: none;
+  font-size: .74rem;
+}
+.overview-trend-labels li:only-child { margin-inline: auto; }
+
+.dashboard-page .overview-deals { gap: 9px; }
+.dashboard-page .overview-deals li:only-child { grid-column: 1 / -1; }
+.dashboard-page .overview-deals button {
+  position: relative;
+  min-height: 136px;
+  align-content: start;
+  padding: 12px 13px;
+  border: 1px solid color-mix(in srgb,var(--stage) 28%, var(--glass-line));
+  border-radius: var(--radius-card);
+  background: linear-gradient(158deg, color-mix(in srgb, var(--card-surface) 75%, var(--stage-bg)), var(--workspace-glass));
+  box-shadow: inset 0 1px color-mix(in srgb,var(--ink) 8%,transparent);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+.dashboard-page .overview-deals li:only-child button { min-height: 0; padding-inline-end: 34px; }
+.dashboard-page .overview-deals button:hover { border-color: var(--stage); }
+.dashboard-page .overview-deals button b { margin-top: 13px; padding-right: 20px; font-size: 17px; }
+.overview-deal-link { position: absolute; inset: auto 12px 12px auto; color: var(--stage); }
+.dashboard-page .overview-queue { margin-top: 2px; }
+.dashboard-page .overview-queue-item { min-height: 44px; padding-block: 6px; }
+.dashboard-page .overview-queue li:last-child .overview-queue-item { border-bottom: 0; }
+.dashboard-page .overview-empty { margin: 0; padding: 8px 0 3px; }
+.dashboard-page .data-state { min-height: 86px; padding: 10px; }
+
+.overview-analytics { display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1.22fr); gap: var(--space-grid); }
+.dashboard-page .overview-conversion-card {
+  background: radial-gradient(ellipse at 10% 1%, color-mix(in srgb,var(--accent-muted) 78%,transparent), transparent 65%), var(--overview-panel);
+}
+.overview-ring { display: grid; position: relative; width: min(100%, 112px); margin: 0 auto; place-items: center; }
+.overview-ring svg, .overview-ring strong { grid-area: 1 / 1; }
+.overview-ring svg { width: 100%; transform: rotate(-90deg); }
+.overview-ring circle { fill: none; stroke-width: 3; }
+.overview-ring-track { stroke: var(--glass-line); }
+.overview-ring-value { stroke: var(--accent-yellow); stroke-linecap: round; }
+.overview-ring strong { font-size: clamp(1.2rem,2vw,1.65rem); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.overview-ring-caption, .overview-weighted dt, .overview-mix-total span { color: var(--ink-soft); font-size: .74rem; }
+.overview-ring-caption { margin: 1px 0 10px; text-align: center; }
+.overview-weighted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 9px;
+  padding-top: 8px;
+  margin: 0;
+  border-top: 1px solid var(--glass-line);
+}
+.overview-weighted dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.overview-mix-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 9px; }
+.overview-mix-total strong { font-size: 1.32rem; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.dashboard-page .overview-stage-bars { margin-top: 10px; }
+.dashboard-page .overview-stage-bars i { height: 16px; border-radius: 4px; }
+.dashboard-page .overview-stage-list li:last-child { border-bottom: 0; }
+
+@media (width < 1130px) {
+  .dashboard-page .overview-heading { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .dashboard-page .overview-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@media (width < 820px) {
+  .dashboard-page .overview-grid { grid-template: "chart" auto "side" auto "analysis" auto / minmax(0, 1fr); }
+}
+@media (width < 590px) {
+  .dashboard-page .overview-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px 13px; }
+  .dashboard-page .overview-metric-icon { display: none; }
+  .dashboard-page .overview-metric { gap: 4px; padding: 5px 0; }
+  .overview-analytics { grid-template-columns: minmax(0,1fr); }
+  .overview-plot { --overview-plot-height: 183px; }
+  .dashboard-page .overview-revenue-total { display: grid; }
+  .dashboard-page .overview-revenue > header { gap: 6px; }
+  .overview-revenue .overview-panel-actions { gap: 4px; }
+  .overview-period { gap: 0; padding: 2px; }
+  .overview-period button { min-height: 30px; padding-inline: 7px; font-size: 11px; }
+  .overview-revenue .text-button { min-width: 30px; justify-content: center; padding-inline: 2px; }
+  .overview-revenue .text-button > span { display: none; }
+}
