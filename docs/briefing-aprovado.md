@@ -1,5 +1,9 @@
 # Briefing aprovado — reformulação do CRM pessoal Abelha
 
+## Abelha 2.0.6.7 — Beta Privada pelo navegador
+
+A Beta Privada funciona pelo navegador via HTTPS e usa convite individual. A oferta de instalação, o service worker de aplicação e os caches da PWA ficam suspensos. O endereço do worker anterior publica a rotina que limpa os caches de shell do Abelha e encerra o registro. A implementação preservada pode voltar por configuração de build com VITE_ABELHA_PWA_ENABLED=true.
+
 ## Abelha 2.0.6.4 — acesso à Beta Privada
 
 Durante a Beta Privada, o titular da plataforma pode emitir e compartilhar manualmente um convite individual. Quando o backend ativa o modo temporário, o convidado informa nome, e-mail vinculado e senha, e cria uma conta Beta em uma organização própria. O cadastro público permanece fechado. A posse do link autoriza o cadastro e o e-mail continua pendente de verificação. A gestão de convites, permissões e bloqueios permanece no Abelha Admin. O lançamento usa a infraestrutura existente sem custo adicional.

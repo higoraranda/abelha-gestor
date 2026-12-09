@@ -37,7 +37,7 @@ export default function WorkspaceSettingsPage({ name, email, pwa, onSignOut, onN
           {onSignOut && <TabsTrigger value="security"><KeyRound size={16} aria-hidden="true" /> Segurança</TabsTrigger>}
           {onNotifications && <TabsTrigger value="notices"><Bell size={16} aria-hidden="true" /> Notificações</TabsTrigger>}
           {(onModels || onPlan) && <TabsTrigger value="commercial"><Calculator size={16} aria-hidden="true" /> Comercial</TabsTrigger>}
-          <TabsTrigger value="installation"><MonitorSmartphone size={16} aria-hidden="true" /> Aplicativo</TabsTrigger>
+          {pwa.enabled && <TabsTrigger value="installation"><MonitorSmartphone size={16} aria-hidden="true" /> Aplicativo</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="profile" className="settings-v202-panel">
@@ -82,12 +82,12 @@ export default function WorkspaceSettingsPage({ name, email, pwa, onSignOut, onN
           </div>
         </TabsContent>}
 
-        <TabsContent value="installation" className="settings-v202-panel">
+        {pwa.enabled && <TabsContent value="installation" className="settings-v202-panel">
           <h2>Instalar o Abelha</h2>
           {pwa.canInstall
             ? <button type="button" className="button button-primary" onClick={() => void pwa.install()}><Download size={17} aria-hidden="true" /> Instalar Abelha</button>
             : <p>Use a opção de instalação no menu do navegador. No iPhone, abra Compartilhar e selecione Adicionar à Tela de Início.</p>}
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </div>
   </div>

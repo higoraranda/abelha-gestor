@@ -9,6 +9,10 @@ O checkpoint `257a033` preserva o lock visual aprovado de shell e Visão geral. 
 
 O SHA `6925a4e0db84d51a9035c85e7562f91c14f30ce4` está publicado no Preview protegido e no Render HML. A regressão compilada e o smoke integrado de CRM, Personal e PWA passaram nos cenários registrados. O gate formal fica BLOCKED até a validação hospedada de Admin e Growth com o Owner de plataforma de HML. [Relatório de homologação, checklist e plano de release](ABELHA-2.0.4-HOMOLOGACAO.md).
 
+## Abelha 2.0.6.7 — liberação da Beta Privada pelo navegador
+
+A decisão vigente para o release é web-only. Retiram-se os gates anteriores de instalação, atualização da PWA e modo offline. O smoke confirma a retirada do worker legado e a navegação online. Autenticação, isolamento, recuperação do banco e smoke produtivo continuam vigentes. A PWA pode voltar em um build com VITE_ABELHA_PWA_ENABLED=true.
+
 ## Abelha 2.0.3 — Personal, Admin e acabamento
 
 A etapa adapta Personal, Admin e autenticação ao sistema visual do CRM e recompõe os fluxos pessoais com as fontes existentes. O próximo gate é 2.0.4, com QA integrado e homologação em HTTPS quando autorizada. [Escopo, evidências e limites](ABELHA-2.0.3-PRODUTO.md).

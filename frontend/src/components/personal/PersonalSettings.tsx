@@ -47,15 +47,15 @@ export function PersonalSettings({pwa,beta=false}:{pwa:PwaState;beta?:boolean}) 
       <Tabs defaultValue="reminders" className="crm-panel settings-v202-main">
         <TabsList aria-label="Preferências do Personal" className="settings-v202-tabs">
           <TabsTrigger value="reminders"><Clock3 size={16} aria-hidden="true"/> Lembretes</TabsTrigger>
-          {!beta && <TabsTrigger value="push"><Bell size={16} aria-hidden="true"/> Notificações</TabsTrigger>}
+          {!beta && pwa.enabled && <TabsTrigger value="push"><Bell size={16} aria-hidden="true"/> Notificações</TabsTrigger>}
           <TabsTrigger value="appearance"><Sun size={16} aria-hidden="true"/> Aparência</TabsTrigger>
-          <TabsTrigger value="installation"><Smartphone size={16} aria-hidden="true"/> Aplicativo</TabsTrigger>
+          {pwa.enabled && <TabsTrigger value="installation"><Smartphone size={16} aria-hidden="true"/> Aplicativo</TabsTrigger>}
         </TabsList>
         <TabsContent value="reminders" className="settings-v202-panel">
           {remote.error ? <ErrorState message={remote.error} retry={remote.reload}/> : remote.data ?
             <ReminderPreferences preferences={remote.data.preferences}/> : <LoadingState/>}
         </TabsContent>
-        {!beta && <TabsContent value="push" className="settings-v202-panel">
+        {!beta && pwa.enabled && <TabsContent value="push" className="settings-v202-panel">
           <h2>Notificações no dispositivo</h2>
           <p>Os avisos na tela bloqueada mantêm seus valores e projetos privados.</p>
           <div className="settings-v202-actions">
@@ -75,13 +75,13 @@ export function PersonalSettings({pwa,beta=false}:{pwa:PwaState;beta?:boolean}) 
             <button type="button" aria-pressed={theme === 'dark'} onClick={() => theme === 'light' && toggleTheme()}><Moon size={19} aria-hidden="true"/> Escuro</button>
           </div>
         </TabsContent>
-        <TabsContent value="installation" className="settings-v202-panel">
+        {pwa.enabled && <TabsContent value="installation" className="settings-v202-panel">
           <h2>Instalar o Abelha</h2>
           {pwa.canInstall
             ? <button type="button" className="button button-primary" onClick={() => void pwa.install()}><Download size={17} aria-hidden="true"/> Instalar Abelha</button>
             : <p>Use a opção de instalação no menu do navegador. No iPhone, abra Compartilhar e selecione Adicionar à Tela de Início.</p>}
           <p>Consultar ou salvar dados pessoais exige conexão.</p>
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </div>
   </div>

@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 
 const source = await readFile(new URL('../hooks/usePwa.ts', import.meta.url), 'utf8')
-const compiled = ts.transpileModule(source.replace('import.meta.env.PROD', 'true'), {
+const compiled = ts.transpileModule(source.replaceAll('import.meta.env.PROD', 'true').replaceAll('import.meta.env.VITE_ABELHA_PWA_ENABLED', JSON.stringify('true')), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
 
