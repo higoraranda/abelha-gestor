@@ -22,7 +22,7 @@ async function post(action: 'request' | 'confirm', body: object) {
   }
   const result = await response.json().catch(() => null)
   if (response.status >= 500 || response.status === 404) {
-    throw new Error('A recuperação de senha está indisponível no momento. Tente novamente mais tarde.')
+    throw new Error('A recuperação por e-mail está indisponível. Tente mais tarde ou entre em contato com o administrador.')
   }
   if (!response.ok) {
     throw new Error(typeof result?.error === 'string' ? result.error : 'Não foi possível concluir a recuperação.')
@@ -101,7 +101,7 @@ function ResetPasswordForm({ hash }: { hash: string }) {
         <p className="login-helper">{outcome === 'changed'
           ? 'As sessões anteriores foram encerradas. Entre com a nova senha.'
           : outcome === 'requested'
-            ? 'Se a conta estiver apta para recuperação, você receberá um link de uso único. Confira também o spam.'
+            ? 'Se a conta estiver apta para recuperação, você receberá um link de uso único. Confira o spam. Se não receber o link, entre em contato com o administrador.'
             : token ? 'Escolha uma senha que você não use em outros sites.' : 'Informe o e-mail cadastrado para receber um link de redefinição.'}</p>
       </div>
       {!outcome && (token ? <>

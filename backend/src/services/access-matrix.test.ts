@@ -34,6 +34,7 @@ test('parametric route authorization in production routers over real synthetic A
     const entry=checks.get(endpoint)??[]
     entry.push({case:name,status,verdict});checks.set(endpoint,entry)
   }
+  delete process.env.ABELHA_INVITE_OTP_REQUIRED
   Object.assign(process.env,{
     NODE_ENV:'test',PORT:'0',ABELHA_REQUIRE_LOGIN:'true',
     DATABASE_URL:'postgres://synthetic:synthetic@127.0.0.1:1/never_connect',
@@ -53,6 +54,7 @@ test('parametric route authorization in production routers over real synthetic A
   const dbPath=require.resolve('../db/index')
   const savedModule=require.cache[dbPath]
   const mailbox=new Map<string,string>()
+  let resendCalls=0
   let origin=''
   const originalFetch=globalThis.fetch
   t.mock.method(globalThis,'fetch',async(input:URL|RequestInfo,options?:RequestInit)=>{
@@ -87,6 +89,7 @@ test('parametric route authorization in production routers over real synthetic A
       ]})
     }
     if(url.href==='https://api.resend.com/emails'){
+      resendCalls++
       const value=JSON.parse(String(options?.body)) as {to:string[];text:string}
       assert.equal(value.to.every(address=>address.endsWith('@example.invalid')),true)
       const code=value.text.match(/(?:^|\n)(\d{6})(?:\n|$)/)?.[1]
@@ -453,7 +456,7 @@ test('parametric route authorization in production routers over real synthetic A
     await (await exercise(owner,orgStatus,'titular reativa organização comum',200,'positive',{params,data:{...confirmation,active:true}})).body?.cancel()
     await (await exercise(freeOwner,'GET /api/v1/saas/access','sessão anterior continua revogada',401,'negative')).body?.cancel()
     await signIn(freeOwner,'other-owner@example.invalid',ownerPassword,'novo login da conta reativada')
-    for(const row of all.filter(row=>row.kind==='public'))
+    for(const row of all.filter(row=>row.kind==='public'&&row.route!=='/api/v1/account/register/config'))
       await (await exercise(anonymous,row.endpoint,'health sem sessão',200,'positive')).body?.cancel()
     for(const endpoint of ['POST /api/v1/account/register/code','POST /api/v1/account/register','POST /api/v1/account/password/reset/confirm'])
       await (await exercise(anonymous,endpoint,'token ausente ou inválido',400,'negative',{data:{email:'guest-a@example.invalid',token:'invalid'}})).body?.cancel()
@@ -585,7 +588,63 @@ test('parametric route authorization in production routers over real synthetic A
     await pg.exec(readFileSync('src/db/migrations/20261206_private_beta.sql','utf8'))
     const betaA = browser(), betaB = browser()
     const testerA = await invite(betaA,'beta-a@example.invalid','Beta A')
-    const testerB = await invite(betaB,'beta-b@example.invalid','Beta B')
+    const registerConfig = 'GET /api/v1/account/register/config'
+    const register = 'POST /api/v1/account/register'
+    const issue = 'POST /api/v1/account/invites'
+    const configDefault=await exercise(anonymous,registerConfig,'OTP exigido por padrão',200,'positive')
+    assert.deepEqual(await configDefault.json(),{otpRequired:true})
+    assert.match(configDefault.headers.get('cache-control')??'',/no-store/)
+    const betaEmail='beta-b@example.invalid'
+    async function issueFor(email:string,issuer=owner){
+      const response=await exercise(issuer,issue,'emissão sintética para cadastro',201,'positive',{data:{email}})
+      return (await response.json() as {token:string}).token
+    }
+    const betaToken=await issueFor(betaEmail)
+    const payload={token:betaToken,email:betaEmail,name:'Beta B',password:memberPassword,otpRequired:false,role:'owner',emailVerified:true}
+    const mailBefore=resendCalls
+    await exercise(anonymous,register,'parâmetro do cliente não desabilita OTP',400,'negative',{data:payload})
+    process.env.ABELHA_INVITE_OTP_REQUIRED='false'
+    const configBeta=await exercise(anonymous,registerConfig,'modo direto publicado pelo backend',200,'positive')
+    assert.deepEqual(await configBeta.json(),{otpRequired:false})
+    await exercise(anonymous,'POST /api/v1/account/register/code','envio indisponível no modo direto',409,'negative',{data:payload})
+    await exercise(anonymous,register,'cadastro público indisponível',400,'negative',{data:{...payload,token:undefined}})
+    await exercise(anonymous,register,'endereço divergente do convite',400,'negative',{data:{...payload,email:'different@example.invalid'}})
+    await exercise(anonymous,register,'requisitos de senha preservados',400,'negative',{data:{...payload,password:'curta'}})
+    for (const scenario of ['expired','revoked','duplicate','ordinary'] as const) {
+      const email=scenario+'-direct@example.invalid'
+      const token=await issueFor(email,scenario==='ordinary'?freeOwner:owner)
+      if(scenario==='expired')await sql`UPDATE account_invites SET expires_at=now()-interval '1 second' WHERE email=${email}`
+      if(scenario==='revoked')await exercise(owner,'POST /api/v1/account/invites/expire','revogação de convite Beta',204,'positive',{data:{email}})
+      if(scenario==='duplicate')await sql`INSERT INTO users(organization_id,name,email,account_role,password_hash) VALUES(${ownerIds.organization_id},'Conta preexistente',upper(${email}),'member','original-hash')`
+      await exercise(anonymous,register,'recusa convite '+scenario,400,'negative',{data:{...payload,email,token}})
+      const [inviteState]:{redeemed_at:Date|null}[]=await sql<{redeemed_at:Date|null}[]>`SELECT redeemed_at FROM account_invites WHERE email=${email}`
+      assert.equal(inviteState.redeemed_at,null)
+      if(scenario==='duplicate'){
+        const [existing]:{password_hash:string}[]=await sql<{password_hash:string}[]>`SELECT password_hash FROM users WHERE lower(email)=${email}`
+        assert.equal(existing.password_hash,'original-hash')
+      }
+    }
+    const accountStatus='PATCH /api/v1/platform-admin/users/:id/status'
+    const [orgsBefore]=await sql`SELECT count(*)::int AS total FROM organizations`
+    const responses=await Promise.all([anonymous,browser()].map(request=>request(rowPath(register),{method:'POST',data:payload})))
+    assert.deepEqual(responses.map(response=>response.status).sort(),[201,400])
+    for (const response of responses){
+      expectation(register,'consumo concorrente',response.status,response.status,response.status===201?'positive':'negative')
+      if(response.status===201)assert.deepEqual(await response.json(),{created:true,emailVerified:false})
+      else await response.body?.cancel()
+    }
+    await exercise(anonymous,register,'convite consumido não pode ser reutilizado',400,'negative',{data:payload})
+    const [betaAccount]=await sql`SELECT u.account_role,u.beta_tester,u.email_verified_at,i.redeemed_user_id=u.id AS linked,i.signup_code_hash
+      FROM users u JOIN account_invites i ON i.email=u.email WHERE u.email=${betaEmail}`
+    assert.deepEqual(betaAccount,{account_role:'member',beta_tester:true,email_verified_at:null,linked:true,signup_code_hash:null})
+    const [orgsAfter]=await sql`SELECT count(*)::int AS total FROM organizations`
+    assert.equal(orgsAfter.total,orgsBefore.total+1)
+    for (let attempt=0;attempt<3;attempt++)await exercise(anonymous,register,'tentativa limitada por convite',400,'negative',{data:payload})
+    await exercise(anonymous,register,'limite compartilhado de resgate atingido',429,'negative',{data:payload})
+    await exercise(anonymous,'POST /api/v1/account/password/reset/request','resposta neutra para Beta sem e-mail verificado',202,'positive',{data:{email:betaEmail}})
+    assert.equal(resendCalls,mailBefore)
+    process.env.ABELHA_INVITE_OTP_REQUIRED='true'
+    const testerB = await signIn(betaB,betaEmail,memberPassword,'Beta B após reativação do OTP')
     assert.equal(testerA.betaTester,true)
     assert.equal(testerB.betaTester,true)
     assert.equal(new Set([testerA.organizationId,testerB.organizationId,ownerIds.organization_id]).size,3)
@@ -687,6 +746,20 @@ test('parametric route authorization in production routers over real synthetic A
     })).body?.cancel()
 
     assert.equal(checks.size,all.length)
+    const updateBetaB = (active:boolean) => exercise(owner,accountStatus,active?'Admin desbloqueia Beta B':'Admin bloqueia Beta B',200,'positive',{
+      params:{id:testerB.id},data:{...confirmation,active}
+    })
+    await (await updateBetaB(false)).body?.cancel()
+    await (await exercise(betaB,'GET /api/v1/saas/access','sessão da Beta B bloqueada',401,'negative')).body?.cancel()
+    await (await updateBetaB(true)).body?.cancel()
+    await (await exercise(betaB,'GET /api/v1/saas/access','desbloqueio não restaura a sessão antiga',401,'negative')).body?.cancel()
+    await signIn(betaB,betaEmail,memberPassword,'novo login da Beta B após desbloqueio')
+    const betaCsrf=await (await betaB('/api/auth/csrf')).json() as {csrfToken:string}
+    const betaSignOut=await betaB('/api/auth/signout',{method:'POST',data:new URLSearchParams({csrfToken:betaCsrf.csrfToken,redirect:'false'})})
+    assert.equal(betaSignOut.status,200)
+    auth.push({case:'POST /api/auth/signout · Beta B',status:betaSignOut.status,verdict:'positive'})
+    await (await exercise(betaB,'GET /api/v1/saas/access','Beta B sem sessão após logout',401,'negative')).body?.cancel()
+
     assert.equal(sourceFingerprint(),sourceDigest,'O código de autorização mudou durante a execução; gere um novo recibo.')
     const routes=all.map(row=>({endpoint:row.endpoint,checks:checks.get(row.endpoint)}))
     if(process.env.ABELHA_WRITE_LOCAL_ACCESS_RECEIPT==='1')

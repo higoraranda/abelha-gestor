@@ -2,6 +2,10 @@
 
 Na tela de login, **Esqueci minha senha** abre o painel de recuperação. Digite o endereço existente no cadastro, abra o link recebido, confirme a nova senha e volte ao login. O botão de olho alterna a exibição sem enviar o formulário. O link expira em 20 minutos, é de uso único e não é enviado pela API ao navegador que pediu o e-mail. Redefinir encerra sessões antigas da conta; pedir um link não muda a senha nem bloqueia o login.
 
+## Limitação temporária da Beta Privada
+
+Contas criadas no modo de convite sem OTP entram normalmente com a senha cadastrada e mantêm o e-mail pendente de verificação. A recuperação automática continua restrita a contas elegíveis. Se o link de redefinição não chegar ou a recuperação estiver indisponível, entre em contato com o administrador. A versão atual não oferece recuperação assistida. O administrador não tem acesso às senhas e o convite de cadastro não altera credenciais de contas existentes.
+
 ## Ativação por ambiente
 
 - O login multiusuário precisa de `20261125_account_invites.sql`; ela tem um gate explícito de um usuário e uma organização. Confirmar identidade/ambiente, snapshot e ausência de aplicações parciais antes de qualquer promoção. Não substituir o papel por `owner` em código e não rodar seed para recuperar a conta.

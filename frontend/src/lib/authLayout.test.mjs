@@ -9,7 +9,7 @@ import { MemoryRouter } from 'react-router-dom'
 import * as Icons from 'lucide-react'
 
 const require = createRequire(import.meta.url)
-const invite = 'a'.repeat(43)
+const hash = '#convite='+'a'.repeat(43)
 
 async function pageModule(name, signupState) {
   const src = await readFile(new URL('../pages/'+name+'.tsx',import.meta.url),'utf8')
@@ -23,7 +23,8 @@ async function pageModule(name, signupState) {
       ...React,
       useState(initial) {
         const index = stateIndex++
-        return React.useState(index === 0 ? invite : index === 1 ? signupState.details : index === 2 ? signupState.challenge : index === 3 ? signupState.code : initial)
+        const state = [{hash,revision:0},{otpRequired:signupState.otpRequired??true},false,0,signupState.details,signupState.challenge,signupState.code]
+        return React.useState(index<state.length ? state[index] : initial)
       },
     },
     'lucide-react': Icons,
@@ -64,4 +65,10 @@ test('signup reuses the same left panel as login and places registration and OTP
   assert.match(verify,/<section class="login-form-side">[\s\S]*Confirme seu e-mail[\s\S]*name="otp"/)
   assert.match(verify,/autocomplete="one-time-code"/i)
   assert.doesNotMatch(verify,/name="password"/)
+  const {default:Direct}=await pageModule('RegisterPage',{details,challenge:null,code:'',otpRequired:false})
+  const direct=render(Direct)
+  assert.ok(direct.includes(intro))
+  assert.match(direct,/<section class="login-form-side">[\s\S]*Crie sua conta[\s\S]*name="password"/)
+  assert.match(direct,/Criar conta/)
+  assert.doesNotMatch(direct,/Etapa|Enviar código|name="otp"|Reenviar código/)
 })

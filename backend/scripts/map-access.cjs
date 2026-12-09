@@ -45,6 +45,7 @@ function policy(name,route,method){
    throw Error('Rota direta sem política de autorização: '+method+' '+route)
  }
  if(name==='account'){
+   if(method==='get'&&route==='/register/config')return ['public']
    if(/^\/register(\/|$)/.test(route))return ['invite']
    if(route.startsWith('/password/reset/'))return ['reset']
    return ['ownerIssuer']

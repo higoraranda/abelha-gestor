@@ -7,7 +7,7 @@ export type SignupEmail={secret:string;send:(email:string,code:string,challenge:
 export const inviteHash=(token:string)=>createHash('sha256').update(token).digest('hex')
 export const unavailableInvite=()=>new InputError('Convite indisponível. Confira o e-mail ou peça um novo link.',400)
 export const invalidCode=()=>new InputError('Código inválido, expirado ou sem tentativas. Solicite outro código ou peça um novo convite.',400)
-export const activeInvite="email=$1 AND token_hash=$2 AND expires_at>now() AND redeemed_at IS NULL AND EXISTS (SELECT 1 FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.id=account_invites.issued_by AND u.account_role='owner' AND to_jsonb(u)->>'platform_suspended_at' IS NULL AND to_jsonb(o)->>'platform_suspended_at' IS NULL)"
+export const activeInvite="email=$1 AND token_hash=$2 AND expires_at>now() AND redeemed_at IS NULL AND to_jsonb(account_invites)->>'revoked_at' IS NULL AND EXISTS (SELECT 1 FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.id=account_invites.issued_by AND u.account_role='owner' AND to_jsonb(u)->>'account_disabled_at' IS NULL AND to_jsonb(u)->>'platform_suspended_at' IS NULL AND to_jsonb(o)->>'platform_suspended_at' IS NULL)"
 export const MAX_SIGNUP_FAILURES=8
 export const hashCode=(secret:string,tokenHash:string,challenge:string,code:string)=>
   createHmac('sha256',secret).update(['abelha-signup-v1',tokenHash,challenge,code].join(':')).digest('hex')

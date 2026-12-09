@@ -10,6 +10,8 @@ import { canonicalEmail } from '../services/account-email'
 import { configuredSharedBudget } from '../services/shared-credential-budget'
 import { completePasswordReset, issuePasswordReset, resetSettings, type ResetSettings } from '../services/password-reset'
 
+const inviteOtpRequired = () => process.env.ABELHA_INVITE_OTP_REQUIRED !== 'false'
+
 export function createAccountRouter(database: Database = postgresDatabase(db), authenticate = authMiddleware, mail?:SignupEmail, recovery?: ResetSettings) {
   const router = Router()
   router.use(mutationGuard)
@@ -26,13 +28,18 @@ export function createAccountRouter(database: Database = postgresDatabase(db), a
     await expireInvite(database,{id:req.user.userId,organization_id:req.user.organizationId},req.body?.email)
     res.status(204).send()
   }))
+  router.get('/register/config',(_req,res)=>{
+    res.set('Cache-Control','no-store').json({otpRequired:inviteOtpRequired()})
+  })
   router.post('/register/code',endpoint(async(req,res)=>{
+    if(!inviteOtpRequired()) throw new InputError('Crie a conta diretamente pelo convite.',409)
     const result=await requestSignupCode(database,req.body??{},mail??resendSignupEmail())
     res.json(result)
   }))
   router.post('/register',endpoint(async (req,res) => {
-    await redeemInvite(database,req.body ?? {},mail?.secret??signupSecret())
-    res.status(201).json({ created:true })
+    const secret=inviteOtpRequired() ? (mail?.secret??signupSecret()) : null
+    await redeemInvite(database,req.body ?? {},secret)
+    res.status(201).json({ created:true, emailVerified:secret!==null })
   }))
   // Delivery runs separately from the HTTP response, so provider latency and
   // failures cannot reveal whether the address matched an eligible account.

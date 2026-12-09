@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import type { Database } from './platform-db'
 import { InputError } from './personal'
 import { canonicalEmail } from './account-email'
+import { createSharedCredentialBudget } from './shared-credential-budget'
 
 async function managedInvitesInstalled(db:Database){
   const [row]=await db.query("SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('account_invites') AND attname='revoked_at' AND NOT attisdropped) AS installed")
@@ -65,36 +66,51 @@ export async function expireInvite(db:Database, actor:Issuer, value:unknown) {
   if(!expired) throw new InputError('Convite ativo não encontrado.',404)
 }
 
-export async function redeemInvite(db: Database, body: Record<string,unknown>, secret:string) {
+export async function redeemInvite(db: Database, body: Record<string,unknown>, secret:string|null) {
   const {email,tokenHash}=inviteCredentials(body)
+  if(secret===null) {
+    const rateSecret=process.env.ABELHA_AUTH_RATE_SECRET || process.env.AUTH_SECRET || ''
+    const budget=createSharedCredentialBudget(db,rateSecret,'invite')
+    if(!await budget.reserve(tokenHash)) throw new InputError('Limite de tentativas atingido. Tente novamente mais tarde.',429)
+  }
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''
   const {challengeId,code}=body
-  if(typeof challengeId!=='string'||!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(challengeId))||typeof code!=='string'||!/^\d{6}$/.test(code))throw invalidCode()
+  const otp = typeof challengeId==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(challengeId) && typeof code==='string' && /^\d{6}$/.test(code) ? {challengeId,code} : null
+  if(secret!==null && !otp) throw invalidCode()
   if (!name || name.length > 100) throw new InputError('Informe um nome de até 100 caracteres.')
   if (password.length < 12 || Buffer.byteLength(password,'utf8') > 72) {
     throw new InputError('A senha precisa ter ao menos 12 caracteres e até 72 bytes.')
   }
   try {
     const verified=await db.transaction(async tx=>{
-      const [match]=await tx.query("SELECT signup_code_hash,COALESCE((to_jsonb(account_invites)->>'beta_tester')::boolean,false) AS beta_tester,to_jsonb(account_invites) ? 'redeemed_user_id' AS stable_link FROM account_invites WHERE "+activeInvite+' AND signup_challenge=$3 AND signup_code_expires_at>now() AND signup_failures<$4 FOR UPDATE',[email,tokenHash,challengeId,MAX_SIGNUP_FAILURES])
-      if(!match?.signup_code_hash)return false
-      const expected=Buffer.from(match.signup_code_hash,'hex')
-      const received=Buffer.from(hashCode(secret,tokenHash,challengeId,code),'hex')
-      if(expected.length!==received.length||!timingSafeEqual(expected,received)){
-        await tx.query('UPDATE account_invites SET signup_failures=signup_failures+1 WHERE email=$1 AND token_hash=$2',[email,tokenHash])
-        return false
+      const selectInvite = `SELECT signup_code_hash,COALESCE((to_jsonb(account_invites)->>'beta_tester')::boolean,false) AS beta_tester,
+        to_jsonb(account_invites) ? 'redeemed_user_id' AS stable_link FROM account_invites WHERE ${activeInvite}`
+      const [match] = secret===null
+        ? await tx.query(selectInvite+` AND account_invites.beta_tester AND EXISTS (
+            SELECT 1 FROM saas_platform_owner WHERE user_id=account_invites.issued_by) FOR UPDATE`,[email,tokenHash])
+        : await tx.query(selectInvite+' AND signup_challenge=$3 AND signup_code_expires_at>now() AND signup_failures<$4 FOR UPDATE',
+          [email,tokenHash,otp?.challengeId,MAX_SIGNUP_FAILURES])
+      if(!match) return false
+      if(secret!==null && otp) {
+        if(!match.signup_code_hash) return false
+        const expected=Buffer.from(match.signup_code_hash,'hex')
+        const received=Buffer.from(hashCode(secret,tokenHash,otp.challengeId,otp.code),'hex')
+        if(expected.length!==received.length||!timingSafeEqual(expected,received)){
+          await tx.query('UPDATE account_invites SET signup_failures=signup_failures+1 WHERE email=$1 AND token_hash=$2',[email,tokenHash])
+          return false
+        }
       }
       const passwordHash=await bcrypt.hash(password,12)
       await tx.query('UPDATE account_invites SET redeemed_at=now(),signup_code_hash=NULL,signup_code_expires_at=NULL,signup_challenge=NULL WHERE email=$1 AND token_hash=$2',[email,tokenHash])
       const [org]=await tx.query('INSERT INTO organizations(name) VALUES($1) RETURNING id',[name])
       const betaColumn=match.beta_tester?',beta_tester':''
       const betaValue=match.beta_tester?',true':''
-      const [member]=await tx.query(`INSERT INTO users(organization_id,name,email,password_hash,account_role,email_verified_at${betaColumn}) VALUES($1,$2,$3,$4,'member',now()${betaValue}) RETURNING id`,[org.id,name,email,passwordHash])
+      const [member]=await tx.query(`INSERT INTO users(organization_id,name,email,password_hash,account_role,email_verified_at${betaColumn}) VALUES($1,$2,$3,$4,'member',CASE WHEN $5::boolean THEN now() END${betaValue}) RETURNING id`,[org.id,name,email,passwordHash,secret!==null])
       if(match.stable_link)await tx.query('UPDATE account_invites SET redeemed_user_id=$3 WHERE email=$1 AND token_hash=$2',[email,tokenHash,member.id])
       return true
     })
-    if(!verified)throw invalidCode()
+    if(!verified) throw secret===null ? unavailableInvite() : invalidCode()
   } catch(error) {
     if((error as {code?:string}).code==='23505')throw unavailableInvite()
     throw error

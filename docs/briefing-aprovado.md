@@ -1,5 +1,11 @@
 # Briefing aprovado — reformulação do CRM pessoal Abelha
 
+## Abelha 2.0.6.4 — acesso à Beta Privada
+
+Durante a Beta Privada, o titular da plataforma pode emitir e compartilhar manualmente um convite individual. Quando o backend ativa o modo temporário, o convidado informa nome, e-mail vinculado e senha, e cria uma conta Beta em uma organização própria. O cadastro público permanece fechado. A posse do link autoriza o cadastro e o e-mail continua pendente de verificação. A gestão de convites, permissões e bloqueios permanece no Abelha Admin. O lançamento usa a infraestrutura existente sem custo adicional.
+
+A recuperação por e-mail continua disponível para contas elegíveis. Contas com e-mail pendente ou sem entrega devem procurar o administrador. A operação da Beta aguarda o aceite de autenticação, isolamento e PWA em homologação. Consulte o [guia de autenticação](ABELHA-VERIFICACAO-DE-EMAIL.md).
+
 ## Abelha 2.0.5.3 — expansão do padrão aprovado
 
 O proprietário aprovou o shell e a Visão geral da 2.0.5.2. A expansão aplica a mesma hierarquia a coleções, formulários, áreas administrativas e de autenticação. Operações, fontes de dados, concessões e limites de privacidade seguem os contratos do produto. O aceite exige comparação em Chromium com os estados e as permissões previstos. A publicação em homologação depende do gate técnico e visual.
