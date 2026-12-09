@@ -660,3 +660,61 @@
 .commercial-project-overview details li { display:flex; flex-wrap:wrap; gap:.35rem .75rem; justify-content:space-between; padding:.65rem 0; border-top:1px solid var(--line); }
 .commercial-project-overview details li p { flex-basis:100%; margin:0; }
 .commercial-project-overview details li span, .commercial-project-overview details li time { color:var(--muted-foreground); }
+
+.commercial-projects { gap: var(--space-grid, 16px); }
+.commercial-projects > .commercial-projects-heading {
+  display: grid;
+  grid-template-columns: minmax(11rem, .85fr) minmax(0, 2fr);
+  align-items: center;
+}
+.commercial-projects .commercial-project-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.commercial-projects .commercial-project-metrics > div {
+  min-width: 0;
+  padding: 4px 8px;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.commercial-projects .commercial-project-metric-icon {
+  color: var(--ink);
+  border-color: var(--glass-line, var(--line));
+  border-radius: 50%;
+  background: var(--glass-panel, var(--surface));
+}
+.commercial-projects .commercial-project-filters { justify-content: flex-start; padding: 0; background: none; border: 0; }
+.commercial-projects .commercial-project-search { margin-inline-start: auto; }
+.commercial-projects .commercial-project-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  gap: var(--space-grid, 16px);
+}
+.commercial-projects :is(.commercial-project-card, .commercial-project-panel) {
+  background: var(--glass-panel, var(--surface));
+  border-color: var(--glass-line, var(--line));
+  border-radius: var(--radius-panel);
+}
+.commercial-projects .commercial-project-card {
+  padding: var(--space-panel, 16px);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.commercial-projects .commercial-project-card:is(:hover, :focus-within) { border-color: var(--accent-border); }
+.commercial-projects .commercial-project-initials { border-radius: 50%; }
+.commercial-projects .commercial-project-progress {
+  align-self: start;
+  background: color-mix(in srgb, var(--card-surface) 85%, var(--line));
+}
+.commercial-projects .commercial-project-panel .data-state { padding-block: 14px; min-height: 0; }
+@media (width < 800px) {
+  .commercial-projects > .commercial-projects-heading { grid-template-columns: minmax(0, 1fr); }
+  .commercial-projects .commercial-project-search { margin-inline-start: 0; }
+}
+@media (width < 540px) {
+  .commercial-projects .commercial-project-metrics > div { grid-template-columns: minmax(0, 1fr); padding: 3px 0; }
+  .commercial-projects .commercial-project-metric-icon { display: none; }
+  .commercial-projects .commercial-project-metrics dt { grid-column: 1; }
+  .commercial-projects .commercial-project-metrics dd { grid-area: 1 / 1; }
+}

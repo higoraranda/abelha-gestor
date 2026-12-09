@@ -17,3 +17,38 @@
   .personal-day .overview-metric-icon { display: grid; width: 26px; height: 26px; }
   .personal-day .overview-metric { gap: 6px; }
 }
+.personal-day .personal-summary {
+  gap: 0;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-panel);
+  padding: 6px;
+  background: var(--glass-panel);
+}
+.personal-day .personal-summary .overview-metric {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 92px;
+  align-items: start;
+  padding: 12px clamp(8px, 1.3vw, 18px);
+}
+.personal-day .personal-summary .overview-metric + .overview-metric { border-inline-start: 1px solid var(--glass-line); }
+.personal-day .personal-day-details {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: var(--space-grid);
+}
+.personal-day .overview-panel { background: var(--glass-panel); margin: 0; }
+.personal-day .overview-panel > header { display: flex; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
+.personal-day .personal-day-notices { grid-column: 2; }
+.personal-day #day-projects { scroll-margin-top: 8rem; }
+@media (width >= 900px) {
+  .personal-day .overview-panel:has(#day-projects) { grid-row: span 2; }
+}
+@media (width < 740px) {
+  .personal-day .personal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-day .personal-summary .overview-metric:nth-child(odd) { border-inline-start: 0; }
+  .personal-day .personal-summary .overview-metric:nth-child(n+3) { border-top: 1px solid var(--glass-line); }
+  .personal-day .personal-day-details { grid-template-columns: minmax(0, 1fr); }
+  .personal-day .personal-day-notices { grid-column: 1; }
+}

@@ -84,13 +84,14 @@ export default function PersonalHome({
   const availableActions = canFinance || canProjects || canSubscriptions
 
   return <div className="module-page overview-v202 personal-v203 personal-day">
+    <div className="personal-day-masthead">
     <header className="page-heading personal-day-heading">
       <div><h1>Meu dia</h1><p className="page-subtitle">{greeting}{name ? `, ${name}` : ''}!</p></div>
       <time dateTime={day}><CalendarDays size={17} aria-hidden="true"/><span>{dateLabel.format(now)}</span></time>
     </header>
 
-    {availableActions && <>
-      <section className="overview-metrics personal-summary" aria-label="Resumo do dia">
+      {availableActions && <>
+        <section className="overview-metrics personal-summary" aria-label="Resumo do dia">
         {canFinance && <article className="overview-metric"><span className="overview-metric-icon"><CreditCard size={17} aria-hidden="true"/></span><div>
           <span>Fatura atual</span>
           <strong>{currentInvoice == null ? '—' : money(Number(currentInvoice))}</strong>
@@ -115,21 +116,18 @@ export default function PersonalHome({
         </div></article>}
       </section>
 
-      <div className="personal-day-actions" aria-label="Ações rápidas">
-        {canFinance && <button type="button" className={invoiceDue ? 'button button-primary' : 'button button-secondary'} onClick={() => onOpen('personal-finance')}>
+      {canFinance && <div className="personal-day-actions">
+        <button type="button" className={invoiceDue ? 'button button-primary' : 'button button-secondary'} onClick={() => onOpen('personal-finance')}>
           <CreditCard size={17} aria-hidden="true"/>{invoiceDue ? 'Atualizar fatura' : 'Abrir faturas'}
-        </button>}
-        {canProjects && <button type="button" className="button button-secondary" onClick={() => onOpen('personal-projects')}>
-          <FolderOpen size={17} aria-hidden="true"/>Acessar projetos
-        </button>}
-        {canSubscriptions && <button type="button" className="button button-secondary" onClick={() => onOpen('personal-subscriptions')}>
-          <Repeat2 size={17} aria-hidden="true"/>Ver assinaturas
-        </button>}
-      </div>
+        </button>
+      </div>}
+      </>}
+    </div>
 
+    {availableActions && <>
       <div className="overview-grid personal-day-details">
         {canProjects && <section className="crm-panel overview-panel" aria-labelledby="day-projects">
-          <header><h2 id="day-projects">Próximas ações</h2></header>
+          <header><h2 id="day-projects">Próximas ações</h2><button type="button" className="text-button" onClick={() => onOpen('personal-projects')}>Acessar projetos <ArrowRight size={15} aria-hidden="true"/></button></header>
           {projects.error ? <ErrorState message={projects.error} retry={projects.reload}/>
             : !openProjects ? <LoadingState/>
             : !openProjects.length ? <p className="overview-empty">Você ainda não tem projetos em aberto.</p>
@@ -144,7 +142,7 @@ export default function PersonalHome({
         </section>}
 
         {canSubscriptions && <section className="crm-panel overview-panel" aria-labelledby="day-subscriptions">
-          <header><h2 id="day-subscriptions">Próximos vencimentos</h2></header>
+          <header><h2 id="day-subscriptions">Próximos vencimentos</h2><button type="button" className="text-button" onClick={() => onOpen('personal-subscriptions')}>Ver assinaturas <ArrowRight size={15} aria-hidden="true"/></button></header>
           {subscriptions.error ? <ErrorState message={subscriptions.error} retry={subscriptions.reload}/>
             : !upcoming ? <LoadingState/>
             : !upcoming.length ? <p className="overview-empty">Nenhuma assinatura vence nos próximos sete dias.</p>

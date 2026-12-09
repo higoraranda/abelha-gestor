@@ -27,7 +27,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(230px, .42fr);
   align-items: start;
-  gap: clamp(14px, 2.2vw, 28px);
+  gap: var(--space-grid);
 }
 .commercial-quote-fields { grid-row: 1; grid-column: 1; gap: 16px; margin: 0; }
 .quote-block {
@@ -35,7 +35,7 @@
   align-content: start;
   gap: 14px;
   min-width: 0;
-  padding: clamp(16px, 2.4vw, 28px);
+  padding: var(--space-panel);
 }
 .quote-block h2, .quote-live-summary h2 { margin: 0; font-size: 1.16rem; line-height: 1.35; font-weight: 700; }
 .quote-block h2 { scroll-margin-top: 9rem; }
@@ -79,12 +79,12 @@
 .quote-scope-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); padding-top: 8px; }
 .quote-live-summary {
   position: sticky;
-  top: 20px;
+  top: calc(var(--workspace-top, 0px) + 16px);
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
   padding: clamp(14px, 2vw, 24px);
-  border-top: 2px solid var(--accent-yellow);
+  border-top: 1px solid var(--accent-border);
   box-shadow: var(--shadow-sm);
 }
 .quote-live-summary dl { margin: 10px 0 0; }

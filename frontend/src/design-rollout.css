@@ -1,0 +1,246 @@
+/* Composição aprovada aplicada aos módulos. A Visão geral tem estilos próprios. */
+.app-view[data-workspace-view], .admin-shell, .auth-layout, .offer--public {
+  --module-pane: linear-gradient(149deg,
+    color-mix(in srgb, var(--card-surface) 77%, transparent),
+    color-mix(in srgb, var(--canvas) 76%, transparent));
+  --module-depth: inset 0 1px color-mix(in srgb, var(--ink) 8%, transparent), var(--shadow-panel);
+  --module-gap: clamp(12px, 1.3vw, 22px);
+}
+
+.app-view[data-workspace-view] > .module-page { padding-top: 4px; }
+.app-view[data-workspace-view] :is(.page-heading, .commercial-admin-header) {
+  margin-bottom: var(--module-gap);
+}
+.app-view[data-workspace-view] :is(.page-heading, .commercial-admin-header) h1,
+.admin-shell .admin-heading h1 { font-size: var(--type-page); letter-spacing: -.045em; }
+.app-view[data-workspace-view] :is(
+  .crm-panel, .pipeline-column, .clients-surface, .agenda-day-panel, .calendar-panel,
+  .finance-card, .commercial-project-panel, .commercial-project-card, .commercial-panel,
+  .commercial-registry, .personal-ledger-panel, .personal-ledger-empty
+), .admin-shell :is(.admin-panel, .admin-metric), .auth-layout :is(.login-intro, .login-form) {
+  min-width: 0;
+  background: var(--module-pane);
+  border-color: var(--glass-line);
+  box-shadow: var(--module-depth);
+}
+.app-view[data-workspace-view] :is(.pipeline-column,.clients-surface,.finance-card,.commercial-registry,.board-column) {
+  border-radius: var(--radius-panel);
+}
+.app-view[data-workspace-view] :is(.finance-drawer-content, .quote-live-summary, .lead-console, .settings-v202-profile) {
+  background: radial-gradient(ellipse at 12% 0%, color-mix(in srgb,var(--accent-muted) 65%,transparent),transparent 73%),var(--module-pane);
+}
+.app-view[data-workspace-view] :is(.button-secondary,.button-quiet,.icon-button):not(:disabled),
+.app-view[data-workspace-view] :is(.offer-print) {
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.app-view[data-workspace-view] :is(.data-state-empty,.finance-empty,.pipeline-column-empty) { min-height: 0; }
+.app-view[data-workspace-view] :is(.overview-queue-item,.clients-open-link,.commercial-item):hover {
+  background: color-mix(in srgb,var(--surface-hover) 68%,transparent);
+}
+.app-view[data-workspace-view] :is(.settings-v202-tabs,.clients-tab-list,.finance-operations-tabs,.personal-ledger-tabs) {
+  gap: 4px;
+  scrollbar-width: thin;
+}
+.app-view[data-workspace-view] :is(.settings-v202-tabs,.clients-tab-list,.finance-operations-tabs,.personal-ledger-tabs)
+  [data-state=active] {
+  background: var(--card-surface);
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--accent-yellow);
+}
+.app-view[data-workspace-view] :is(.crm-table,.finance-table,.personal-ledger-table table) :is(td,th) {
+  font-variant-numeric: tabular-nums;
+}
+.app-view[data-workspace-view] :is(.pipeline-card,.clients-entry,.commercial-project-card) {
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+/* Coleções mantêm busca, filtros e modos de visão na mesma faixa. */
+.app-view[data-workspace-view] .pipeline-toolbar,
+.app-view[data-workspace-view] .commercial-projects-toolbar {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-card);
+  background: var(--module-pane);
+}
+.app-view[data-workspace-view] .pipeline-column { align-self: start; min-height: 0; }
+.app-view[data-workspace-view] .pipeline-column-heading { padding-bottom: 9px; }
+.app-view[data-workspace-view] .clients-collection--grid {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,262px),1fr));
+}
+.app-view[data-workspace-view] .clients-collection--grid .clients-entry-details {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  border-block: 1px solid var(--glass-line);
+  padding-block: 11px;
+}
+.app-view[data-workspace-view] .clients-overview--activity { gap: var(--module-gap); }
+.app-view[data-workspace-view] .clients-overview--activity .clients-overview-main,
+.app-view[data-workspace-view] .clients-overview--activity .clients-overview-sidebar { min-width: 0; }
+.app-view[data-workspace-view] .agenda-day-panel { align-self: start; min-height: 0; }
+.app-view[data-workspace-view] .calendar-toolbar { padding-inline: 0; }
+.app-view[data-workspace-view] .finance-operations-tabs {
+  border-bottom: 1px solid var(--glass-line);
+  margin-bottom: 8px;
+}
+.app-view[data-workspace-view] .growth-report .growth-conversion-heading { border-bottom: 1px solid var(--glass-line); }
+.app-view[data-workspace-view] .lead-layout { gap: var(--module-gap); }
+.app-view[data-workspace-view] .lead-history button { min-height: 44px; padding-inline: 8px; }
+.app-view[data-workspace-view] .commercial-registry {
+  display: grid;
+  gap: 0;
+}
+.app-view[data-workspace-view] .commercial-filters {
+  border-bottom: 1px solid var(--glass-line);
+  padding-block: 8px 14px;
+}
+.app-view[data-workspace-view] .personal-day .personal-summary {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.app-view[data-workspace-view] .personal-day .personal-summary .overview-metric {
+  min-height: 0;
+  padding-block: 10px;
+}
+.app-view[data-workspace-view] .personal-day .personal-summary .overview-metric strong {
+  font-size: clamp(1.05rem, 1.7vw, 1.45rem);
+}
+.app-view[data-workspace-view] .personal-day-actions { justify-content: flex-end; }
+.app-view[data-workspace-view] .personal-ledger-metrics {
+  background: var(--module-pane);
+  border-color: var(--glass-line);
+}
+.app-view[data-workspace-view] .personal-ledger-service { min-width: 0; }
+.app-view[data-workspace-view] .settings-v202-grid { gap: var(--module-gap); }
+
+@media (width >= 1100px) {
+  .app-view[data-workspace-view] .agenda-layout { grid-template-columns: minmax(0,2.9fr) minmax(260px,1fr); }
+  .app-view[data-workspace-view] .personal-ledger-grid { grid-template-columns: minmax(0,1.62fr) minmax(270px,1fr); }
+  .app-view[data-workspace-view] .settings-v202-grid { grid-template-columns: minmax(220px, .72fr) minmax(0, 2fr); }
+  .app-view[data-workspace-view] .commercial-registry .commercial-list-top,
+  .app-view[data-workspace-view] .commercial-registry .commercial-filters { min-width: 0; }
+}
+
+@media (width < 720px) {
+  html:has(.app-view[data-workspace-view]) { scroll-padding-block: var(--workspace-top, 115px) calc(84px + env(safe-area-inset-bottom)); }
+  .app-shell:has(.app-view[data-workspace-view]) .app-main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .app-view[data-workspace-view] .personal-day-actions { justify-content: flex-start; }
+}
+
+body:has(.app-view[data-workspace-view], .admin-shell) .crm-modal {
+  box-shadow: var(--shadow-modal), inset 0 1px color-mix(in srgb,var(--ink) 9%,transparent);
+}
+body:has(.app-view[data-workspace-view], .admin-shell) .crm-form :is(input,select,textarea) {
+  border-radius: var(--radius-control);
+}
+.admin-shell .admin-rail { background: transparent; border-bottom: 0; }
+.admin-shell .admin-navigation {
+  width: max-content;
+  max-width: 100%;
+  justify-self: center;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-pill);
+  background: var(--module-pane);
+  box-shadow: var(--shadow-sm);
+  scrollbar-width: none;
+}
+.admin-shell .admin-nav-item { border-radius: var(--radius-pill); }
+.admin-shell .admin-nav-item[aria-current=page] { box-shadow: inset 0 -2px var(--accent-yellow); }
+.admin-shell .admin-metrics { gap: var(--module-gap); }
+.admin-shell .admin-overview-split { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
+@media (width >= 1100px) {
+  .admin-shell .admin-rail { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; }
+  .admin-shell .admin-navigation { grid-column: 2; grid-row: 1; }
+  .admin-shell .admin-rail-footer { grid-column: 3; justify-self: end; }
+}
+@media (width < 620px) {
+  .admin-shell .admin-overview-split { grid-template-columns: minmax(0,1fr); }
+}
+.auth-layout .login-intro { gap: clamp(24px,4vw,58px); }
+.auth-layout .login-form-side { background: transparent; }
+.auth-layout .login-form { align-content: center; }
+
+@media screen {
+  .offer--public .offer-nav {
+    border: 1px solid var(--glass-line);
+    border-radius: var(--radius-pill);
+    background: var(--module-pane);
+    box-shadow: var(--shadow-sm);
+    backdrop-filter: blur(18px);
+  }
+  .offer--public .offer-nav button { border-radius: var(--radius-pill); }
+  .offer--public :is(.offer-cover,.offer-section,.contract-document) {
+    background: var(--module-pane);
+    border-color: var(--glass-line);
+    box-shadow: var(--module-depth);
+  }
+}
+
+.app-view[data-workspace-view] .clients-results {
+  display: grid;
+  gap: var(--module-gap);
+}
+.app-view[data-workspace-view] .clients-results > .clients-controls {
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-card);
+  background: var(--module-pane);
+  margin: 0;
+}
+.app-view[data-workspace-view] .personal-day-masthead {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 8px var(--module-gap);
+  align-items: center;
+}
+.app-view[data-workspace-view] .personal-day-masthead > .page-heading { margin: 0; }
+@media (width >= 1120px) {
+  .app-view[data-workspace-view] .personal-day-masthead { grid-template-columns: minmax(165px,1fr) minmax(0,4fr); }
+  .app-view[data-workspace-view] .personal-day-masthead .personal-day-heading { flex-direction: column; align-items: start; }
+  .app-view[data-workspace-view] .personal-day-masthead .personal-summary { grid-template-columns: repeat(auto-fit,minmax(122px,1fr)); }
+  .app-view[data-workspace-view] .personal-day-masthead .personal-day-actions { grid-column: 2; }
+}
+
+.app-view[data-workspace-view] .clients-results > .clients-controls { padding: clamp(8px,1.2vw,14px); }
+.app-view[data-workspace-view] .finance-workbench { display: grid; gap: var(--module-gap); align-items: start; }
+.app-view[data-workspace-view] .finance-workbench > * { min-width: 0; }
+.app-view[data-workspace-view] .pipeline-toolbar > .pipeline-closed { margin-inline-start: auto; }
+.app-view[data-workspace-view] .pipeline-result-bar { margin-block: 3px 8px; }
+@media (width >= 1200px) {
+  .app-view[data-workspace-view] .finance-workbench { grid-template-columns: minmax(0,1.9fr) minmax(340px,1fr); }
+  .app-view[data-workspace-view] .finance-workbench .finance-analytics { grid-column: 2; grid-row: 1; grid-template-columns: minmax(0,1fr); }
+  .app-view[data-workspace-view] .finance-workbench .finance-operations { grid-column: 1; grid-row: 1; }
+}
+@media (width < 540px) {
+  .app-view[data-workspace-view] .pipeline-toolbar > .pipeline-closed { margin-inline-start: 0; }
+}
+@media screen {
+  .offer--public .offer-toolbar { padding-bottom: 7px; }
+  .offer--public .offer-progress { inset: auto auto 0 50%; translate: -50% 0; width: var(--offer-frame); border-radius: var(--radius-pill); }
+  .offer--public .offer-document { display: grid; gap: var(--module-gap); }
+  .offer--public .offer-section { border: 1px solid var(--glass-line); border-radius: var(--radius-panel); }
+}
+
+.app-view[data-workspace-view] .settings-v202 .settings-v202-main { grid-template-columns: minmax(0,1fr); }
+.app-view[data-workspace-view] .settings-v202 .settings-v202-main .settings-v202-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  justify-content: start;
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  scrollbar-width: thin;
+}
+.app-view[data-workspace-view] .settings-v202 .settings-v202-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+@media (width < 760px) {
+  .app-view[data-workspace-view] .settings-v202-profile .settings-profile-status {
+    grid-column: 2;
+    justify-items: start;
+  }
+}

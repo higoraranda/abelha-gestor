@@ -251,6 +251,35 @@ async function run() {
     if (verifyCrmExperience) {
       await require('./verify-crm-experience.cjs')({
         page:ownerPage,pg,owner,origin,client:coreClient,projectId:completedCore.project_id,title,directory:crmCaptureDirectory,
+        seedProjects: async () => {
+          const projects = [
+            ['Página de agendamentos',0], ['Cadastro de fornecedores',2], ['Portal de serviços',3],
+            ['Painel de operações',5], ['Catálogo institucional',8], ['Central de solicitações',1],
+          ]
+          for (const [title, completed] of projects) {
+            const contact=await write(ownerPage,'/api/v1/clients',{name:'Conta de teste · '+title})
+            const draft=await write(ownerPage,commercial+'/proposals',{
+              clientId:contact.id,title,briefing:details,model:detail.model,quantities:detail.quantities,commercial:detail.commercial,
+            })
+            const path=commercial+'/proposals/'+draft.id
+            const link=await write(ownerPage,path+'/publish',{revision:1,validDays:7})
+            const acceptance=await write(recipient,commercial+'/public/decision',{
+              token:link.token,versionId:link.version.id,decision:'accept',confirmed:true,representativeName:'Pessoa sintética',
+            })
+            const reviewed=await write(ownerPage,path+'/contract',{
+              version:acceptance.contract?.version??1,title:'Instrumento sintético',clauses:'Cláusula sintética para a matriz visual.',
+            },'PATCH')
+            const agreement=await write(ownerPage,path+'/contract/publish',{version:reviewed.version,reviewed:true})
+            const project=await write(ownerPage,path+'/contract/formalize',{
+              version:agreement.version,confirmed:true,fileName:'instrumento-sintetico.pdf',
+              evidenceBase64:Buffer.from('%PDF-1.4\nEvidência sintética\n%%EOF').toString('base64'),
+            })
+            await pg.query(`
+              UPDATE delivery_tasks SET status='done',previous_status='todo'
+              WHERE id IN (SELECT id FROM delivery_tasks WHERE organization_id=$1 AND project_id=$2 ORDER BY position,id LIMIT $3)
+            `,[owner.organization_id,project.project_id,completed])
+          }
+        },
       })
     }
 
@@ -260,8 +289,21 @@ async function run() {
         ['Projeto de catálogo','proposal',1900],
         ['Automação de solicitações','negotiation',2400],
         ['Portal de serviços','closing',3500],
+        ['Diagnóstico de operação','qualification',1200],
+        ['Automação de orçamento','qualification',2100],
+        ['Integração de atendimento','proposal',5400],
+        ['Painel de indicadores','negotiation',3200],
+        ['Catálogo de serviços','closing',4600],
+        ['Mapeamento de operações','qualification',1700],
+        ['Revisão de atendimento','qualification',2600],
+        ['Central de treinamento','proposal',3800],
+        ['Portal de documentação','proposal',4300],
+        ['Integração de pedidos','negotiation',3100],
+        ['Painel de atendimento','negotiation',5100],
+        ['Área de suporte','closing',2800],
+        ['Revisão de catálogo','closing',5600],
       ]){
-        const fixtureClient=await write(ownerPage,'/api/v1/clients',{name:'Carteira · '+name})
+        const fixtureClient=await write(ownerPage,'/api/v1/clients',{name:'Carteira · '+name,email:stage+'.'+amount+'@example.invalid',notes:'Conta sintética para validar a carteira.'})
         await write(ownerPage,'/api/v1/crm/opportunities',{
           client_id:fixtureClient.id,title:name,amount,expected_close:deal.expected_close.slice(0,10),stage,
         })
@@ -280,7 +322,7 @@ async function run() {
         await main.getByRole('heading',{level:1}).first().waitFor()
         if(name==='calculadora')await main.getByText('Cliente vinculado',{exact:true}).waitFor()
         if(name==='perfil')await main.getByRole('heading',{name:'Estúdio de teste atualizado',exact:true}).waitFor()
-        for(const [width,height] of [[1920,1080],[1280,800],[768,1024],[390,844]]){
+        for(const [width,height] of [[1440,900],[1920,1080],[1280,800],[768,1024],[390,844]]){
           await ownerPage.setViewportSize({width,height})
           for(const theme of ['dark','light']){
             if(await ownerPage.locator('html').getAttribute('data-theme')!==theme){
@@ -295,7 +337,7 @@ async function run() {
         }
         await ownerPage.setViewportSize({width:1440,height:900})
       }
-      for(const [width,height] of [[1920,1080],[1280,800],[768,1024],[390,844]]){
+      for(const [width,height] of [[1440,900],[1920,1080],[1280,800],[768,1024],[390,844]]){
         await recipient.setViewportSize({width,height})
         for(const theme of ['dark','light']){
           await recipient.evaluate(theme=>{
@@ -306,7 +348,7 @@ async function run() {
           await recipient.screenshot({path:path.join(captureDirectory,'proposta-publica-'+width+'x'+height+'-'+theme+'.png')})
         }
       }
-      console.log('PASS responsividade do núcleo comercial: 56 estados entre desktop, notebook, tablet, celular e dois temas.')
+      console.log('PASS responsividade do núcleo comercial: 70 estados entre desktop, notebook, tablet, celular e dois temas.')
     }
 
     const page=await pageFor('beta@example.invalid',1440)
@@ -315,7 +357,7 @@ async function run() {
     for(const label of ['Clientes','Agenda','Financeiro','Projetos e tarefas','Configurações']) {
       await nav.getByRole('button',{name:label,exact:true}).waitFor()
     }
-    await page.locator('summary').getByText('Ferramentas',{exact:true}).click()
+    await page.locator('summary[aria-label=Ferramentas]').click()
     const tools=page.getByRole('navigation',{name:'Ferramentas comerciais'})
     for(const label of ['Propostas e contratos','Calculadora']) {
       await tools.getByRole('button',{name:label,exact:true}).waitFor()

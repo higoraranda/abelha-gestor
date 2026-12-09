@@ -47,7 +47,8 @@ export default function ClientProfile({
   client, focusContractId, titleRef, favoriteAction, onDeleted, onOpenPipeline, onOpenTasks, onOpenProposals, onOpenFinance,
   onQuote, onOpenAgenda, onOpenProposal, onOpenCommercialProject, canUseRelationships = true,
 }: Props) {
-  const selectedContract = client.contracts.find(item => item.id === focusContractId)
+  const [overviewContract, setOverviewContract] = useState<string>()
+  const selectedContract = client.contracts.find(item => item.id === (overviewContract ?? focusContractId))
   const [tab, setTab] = useState(selectedContract ? 'contracts' : 'overview')
   const [editing, setEditing] = useState(false)
   const [contract, setContract] = useState<ClientContract | 'new' | null>(null)
@@ -56,6 +57,7 @@ export default function ClientProfile({
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
   const confirming = useRef(false)
+  const profileTabs = useRef<HTMLDivElement>(null)
   const name = client.name?.trim() || 'Contato sem nome'
   const activeContracts = client.contracts.filter(item => item.status === 'active')
   const receivables = client.contracts.flatMap(item => item.receivables)
@@ -63,6 +65,13 @@ export default function ClientProfile({
   const totalOutstanding = outstanding.reduce((sum, item) => sum + item.amount, 0)
   const monthlyFee = activeContracts.reduce((sum, item) => sum + item.monthlyFee, 0)
   const hasShortcuts = Boolean(onQuote || onOpenProposals || onOpenPipeline || onOpenFinance)
+  const recentContracts = [...client.contracts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3)
+
+  function openFromOverview(section: 'contracts' | 'commercial', contractId?: string) {
+    if (section === 'contracts') setOverviewContract(contractId)
+    setTab(section)
+    profileTabs.current?.querySelector<HTMLElement>('[data-profile-section="' + section + '"]')?.focus()
+  }
 
   async function confirm() {
     if (!confirmation || confirming.current) return
@@ -101,9 +110,9 @@ export default function ClientProfile({
   }
 
   return <>
-    <header className="clients-profile-hero clients-surface">
+    <header className="clients-profile-hero">
       <div className="clients-profile-identity">
-        <span className="clients-avatar clients-avatar--profile" aria-hidden="true"><UserRound size={26} /></span>
+        <span className="clients-avatar clients-avatar--profile" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
         <div>
           <h1 ref={titleRef} tabIndex={-1}>{name}</h1>
           <p>Na carteira desde <time dateTime={client.createdAt}>{joinedDate.format(new Date(client.createdAt))}</time></p>
@@ -121,44 +130,66 @@ export default function ClientProfile({
       </dl>
     </header>
     <Tabs className="clients-profile-tabs" value={tab} onValueChange={setTab}>
-      <TabsList aria-label="Seções do perfil" className="clients-tab-list">
+      <TabsList ref={profileTabs} aria-label="Seções do perfil" className="clients-tab-list">
         <TabsTrigger value="overview"><UserRound size={16} /> Visão geral</TabsTrigger>
         {canUseRelationships && <TabsTrigger value="relationship"><NotebookPen size={16} /> Relacionamento</TabsTrigger>}
         {onOpenAgenda && <TabsTrigger value="appointments"><CalendarDays size={16} /> Compromissos</TabsTrigger>}
-        <TabsTrigger value="contracts"><FileText size={16} /> Contratos</TabsTrigger>
-        {onOpenProposal && <TabsTrigger value="commercial"><BriefcaseBusiness size={16} /> Propostas e projetos</TabsTrigger>}
+        <TabsTrigger value="contracts" data-profile-section="contracts"><FileText size={16} /> Contratos</TabsTrigger>
+        {onOpenProposal && <TabsTrigger value="commercial" data-profile-section="commercial"><BriefcaseBusiness size={16} /> Propostas e projetos</TabsTrigger>}
       </TabsList>
       <TabsContent value="overview" className="clients-tab-content">
-        <div className={'clients-overview' + (hasShortcuts ? ' clients-overview--with-shortcuts' : '')}>
-          <section className="clients-surface clients-section">
-            <h2>Dados de contato</h2>
-            <dl className="clients-contact">
-              <div>
-                <dt><Mail size={17} aria-hidden="true" /> E-mail</dt>
-                <dd>{client.email ? <a href={'mailto:' + encodeURIComponent(client.email).replace('%40', '@')}>{client.email}</a> : 'Não informado'}</dd>
+        <div className="clients-overview clients-overview--activity">
+          <div className="clients-overview-main">
+            {onOpenProposal && <ClientCommercialHistory clientId={client.id} onOpen={onOpenProposal}
+              onProject={onOpenCommercialProject} onBrowse={() => openFromOverview('commercial')} />}
+            <section className="clients-surface clients-section">
+              <header className="clients-section-heading">
+                <h2><FileText size={18} aria-hidden="true"/> Contratos do cliente</h2>
+                {!!recentContracts.length && <button type="button" className="text-button" onClick={() => openFromOverview('contracts')}>
+                  Ver contratos <ArrowUpRight size={15} aria-hidden="true"/>
+                </button>}
+              </header>
+              {recentContracts.length ? <ul className="clients-activity-list">
+                {recentContracts.map(item => <li key={item.id} data-contract-status={item.status}>
+                  <span className="clients-activity-status">{CONTRACT_STATUS[item.status]}</span>
+                  <button type="button" className="text-button" onClick={() => openFromOverview('contracts', item.id)}>{item.serviceName}</button>
+                  <strong>{money(item.finalAmount)}</strong>
+                  <span className="clients-muted">Vigência até {civilDate(item.contractEndDate)}</span>
+                </li>)}
+              </ul> : <p className="clients-muted clients-activity-empty">Nenhum contrato cadastrado para este cliente.</p>}
+            </section>
+          </div>
+          <aside className="clients-overview-sidebar" aria-label="Informações e atalhos do cliente">
+            <section className="clients-surface clients-section">
+              <h2>Dados de contato</h2>
+              <dl className="clients-contact">
+                <div>
+                  <dt><Mail size={17} aria-hidden="true" /> E-mail</dt>
+                  <dd>{client.email ? <a href={'mailto:' + encodeURIComponent(client.email).replace('%40', '@')}>{client.email}</a> : 'Não informado'}</dd>
+                </div>
+                <div>
+                  <dt><MessageCircle size={17} aria-hidden="true" /> WhatsApp</dt>
+                  <dd>{client.whatsapp || 'Não informado'}{client.whatsapp && <button type="button" className="clients-contact-copy" title="Copiar número de WhatsApp"
+                    aria-label="Copiar número de WhatsApp" onClick={() => void copyWhatsApp()}><Copy size={15} /></button>}</dd>
+                </div>
+                <div className="clients-notes-field">
+                  <dt><NotebookPen size={17} aria-hidden="true" /> Observações do cadastro</dt>
+                  <dd>{client.notes || 'Sem observações.'}</dd>
+                </div>
+              </dl>
+              {copied && <p role="status" className="clients-feedback">{copied}</p>}
+              <button type="button" className="button button-danger-ghost clients-fit" onClick={() => requestConfirmation('delete', client.id, name)}><Trash2 size={16} /> Excluir cliente</button>
+            </section>
+            {hasShortcuts && <section className="clients-surface clients-section">
+              <h2>Atalhos comerciais</h2>
+              <div className="clients-shortcuts">
+                {onQuote && <button type="button" onClick={() => onQuote(client.id)}><CircleDollarSign size={18} /> Criar orçamento <ArrowUpRight size={16} /></button>}
+                {onOpenProposals && <button type="button" onClick={() => onOpenProposals(client.id)}><FileText size={18} /> Ver propostas <ArrowUpRight size={16} /></button>}
+                {onOpenPipeline && <button type="button" onClick={() => onOpenPipeline(client.id)}><BriefcaseBusiness size={18} /> Ver oportunidades <ArrowUpRight size={16} /></button>}
+                {onOpenFinance && <button type="button" onClick={() => onOpenFinance(client.id)}><ReceiptText size={18} /> Abrir financeiro <ArrowUpRight size={16} /></button>}
               </div>
-              <div>
-                <dt><MessageCircle size={17} aria-hidden="true" /> WhatsApp</dt>
-                <dd>{client.whatsapp || 'Não informado'}{client.whatsapp && <button type="button" className="clients-contact-copy" title="Copiar número de WhatsApp"
-                  aria-label="Copiar número de WhatsApp" onClick={() => void copyWhatsApp()}><Copy size={15} /></button>}</dd>
-              </div>
-              <div className="clients-notes-field">
-                <dt><NotebookPen size={17} aria-hidden="true" /> Observações do cadastro</dt>
-                <dd>{client.notes || 'Sem observações.'}</dd>
-              </div>
-            </dl>
-            {copied && <p role="status" className="clients-feedback">{copied}</p>}
-            <button type="button" className="button button-danger-ghost clients-fit" onClick={() => requestConfirmation('delete', client.id, name)}><Trash2 size={16} /> Excluir cliente</button>
-          </section>
-          {hasShortcuts && <section className="clients-surface clients-section">
-            <h2>Atalhos comerciais</h2>
-            <div className="clients-shortcuts">
-              {onQuote && <button type="button" onClick={() => onQuote(client.id)}><CircleDollarSign size={18} /> Criar orçamento <ArrowUpRight size={16} /></button>}
-              {onOpenProposals && <button type="button" onClick={() => onOpenProposals(client.id)}><FileText size={18} /> Ver propostas <ArrowUpRight size={16} /></button>}
-              {onOpenPipeline && <button type="button" onClick={() => onOpenPipeline(client.id)}><BriefcaseBusiness size={18} /> Ver oportunidades <ArrowUpRight size={16} /></button>}
-              {onOpenFinance && <button type="button" onClick={() => onOpenFinance(client.id)}><ReceiptText size={18} /> Abrir financeiro <ArrowUpRight size={16} /></button>}
-            </div>
-          </section>}
+            </section>}
+          </aside>
         </div>
       </TabsContent>
       {canUseRelationships && <TabsContent value="relationship" className="clients-tab-content" forceMount>
@@ -311,29 +342,39 @@ function NewClientAppointment({ clientId, onClose }: { clientId: string; onClose
     </form>
   </Modal>
 }
-function ClientCommercialHistory({ clientId, onOpen, onProject }: { clientId: string; onOpen: (id: string) => void; onProject?: (id: string) => void }) {
+function ClientCommercialHistory({ clientId, onOpen, onProject, onBrowse }: {
+  clientId: string; onOpen: (id: string) => void; onProject?: (id: string) => void; onBrowse?: () => void
+}) {
   const [archived, setArchived] = useState(false)
   const params = new URLSearchParams({ clientId, ...(archived ? { archived: 'true' } : {}) })
   const proposals = useRemote<CommercialProposal[]>(commercialPath + '/proposals?' + params)
+  const items = onBrowse ? proposals.data?.slice(0, 3) : proposals.data
   return <section className="clients-surface clients-section">
     <header className="clients-section-heading">
       <h2>Histórico comercial</h2>
+      {onBrowse ? <button type="button" className="text-button" onClick={onBrowse}>Ver histórico <ArrowUpRight size={15} aria-hidden="true"/></button> :
       <div className="crm-tabs" role="group" aria-label="Arquivo do cliente">
         <button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>Ativas</button>
         <button type="button" aria-pressed={archived} onClick={() => setArchived(true)}>Arquivadas</button>
-      </div>
+      </div>}
     </header>
     {proposals.error ? <ErrorState message={proposals.error} retry={proposals.reload} />
       : proposals.loading ? <LoadingState />
-        : proposals.data?.length ? <ul className="clients-history-list">
-          {proposals.data.map(proposal => <li key={proposal.id}>
+        : items?.length ? <ul className={onBrowse ? 'clients-activity-list' : 'clients-history-list'}>
+          {items.map(proposal => onBrowse ? <li key={proposal.id} data-proposal-status={proposal.status}>
+            <span className="clients-activity-status">{commercialStatusLabels[proposal.status]}</span>
+            <button type="button" className="text-button" onClick={() => onOpen(proposal.id)}>{proposal.title}</button>
+            <strong>{commercialMoney(proposal.quote.oneTimeCents)}</strong>
+            {onProject && proposal.project_id && <button type="button" className="text-button clients-activity-project" onClick={() => onProject(proposal.project_id!)}>Abrir projeto <ArrowUpRight size={14} aria-hidden="true"/></button>}
+          </li> : <li key={proposal.id}>
             <div>
               <button type="button" className="text-button" onClick={() => onOpen(proposal.id)}>{proposal.title}</button>
               <p>{commercialStatusLabels[proposal.status]} · {commercialMoney(proposal.quote.oneTimeCents)}</p>
             </div>
             {onProject && proposal.project_id && <button type="button" className="button button-secondary button-small" onClick={() => onProject(proposal.project_id!)}>Abrir projeto</button>}
           </li>)}
-        </ul> : <EmptyState title={archived ? 'Nenhuma proposta arquivada' : 'Nenhuma proposta ativa'} text="O histórico mostra as propostas vinculadas a este cliente." />}
+        </ul> : onBrowse ? <p className="clients-muted clients-activity-empty">Nenhuma proposta ativa vinculada a este cliente.</p> :
+          <EmptyState title={archived ? 'Nenhuma proposta arquivada' : 'Nenhuma proposta ativa'} text="O histórico mostra as propostas vinculadas a este cliente." />}
   </section>
 }
 

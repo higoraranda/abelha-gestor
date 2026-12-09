@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { agendaDate, agendaTime, rescheduledAgendaTime, shiftAgendaDate, weekDateKeys } from '@/lib/time'
 import type { Client, Reminder } from '@/types'
 import AppointmentModal from '@/components/agenda/AppointmentModal'
+import './AgendaPage.css'
 
 interface Props {
   focusId?: string
@@ -111,16 +112,16 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
 
   return (
     <div className="module-page agenda-page">
-      <header className="page-heading">
+      <header className="page-heading agenda-heading">
         <div><h1>Agenda</h1><p className="page-subtitle">Compromissos e retornos no horário de Brasília.</p></div>
+        <section className="agenda-summary" aria-label="Resumo da agenda">
+          <div><span><CalendarDays size={18} aria-hidden="true" /></span><p><strong>{todayCount}</strong><small>hoje</small></p></div>
+          <div><span><CalendarDays size={18} aria-hidden="true" /></span><p><strong>{weekCount}</strong><small>na semana selecionada</small></p></div>
+          <div><span><Clock3 size={18} aria-hidden="true" /></span><p><strong>{overdueCount}</strong><small>atrasados</small></p></div>
+        </section>
         <button type="button" className="button button-primary" onClick={() => setForm({})}><Plus size={17} aria-hidden="true" /> Novo compromisso</button>
       </header>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <section className="agenda-summary" aria-label="Resumo da agenda">
-        <div><span><CalendarDays size={18} aria-hidden="true" /></span><p><strong>{todayCount}</strong><small>hoje</small></p></div>
-        <div><span><CalendarDays size={18} aria-hidden="true" /></span><p><strong>{weekCount}</strong><small>na semana selecionada</small></p></div>
-        <div><span><Clock3 size={18} aria-hidden="true" /></span><p><strong>{overdueCount}</strong><small>atrasados</small></p></div>
-      </section>
 
       <div className="agenda-layout">
         <section className="calendar-panel" aria-label="Calendário">
@@ -144,7 +145,7 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
             {calendarDays.map(day => {
               const records = remindersByDay[day] ?? []
               const selected = day === selectedDate
-              const classes = ['calendar-day', mode === 'month' && day.slice(0, 7) !== monthStart.slice(0, 7) && 'is-outside',
+              const classes = ['calendar-day', records.length > 0 && 'has-events', mode === 'month' && day.slice(0, 7) !== monthStart.slice(0, 7) && 'is-outside',
                 day === today && 'is-today', selected && 'is-selected', day === dropDate && 'is-drop-target'].filter(Boolean).join(' ')
               return (
                 <div key={day} className={classes} data-agenda-day={day}
@@ -163,7 +164,7 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
                   </button>
                   <div className="calendar-events">
                     {(mode === 'week' ? records : records.slice(0, 2)).map(reminder => (
-                      <button type="button" key={reminder.id} className={'calendar-event-chip' + (reminder.completed ? ' is-completed' : '')}
+                      <button type="button" key={reminder.id} className={'calendar-event-chip' + (reminder.completed ? ' is-completed' : '')} data-kind={reminder.linkedType || 'independent'}
                         title={agendaTime(reminder.dueAt) + ' · ' + reminder.title}
                         draggable={reminder.linkedType !== 'growth' && !busyId}
                         onDragStart={event => {
@@ -194,7 +195,7 @@ export default function AgendaPage({ clients, reminders, onRemindersChange, focu
           {selectedReminders.length ? (
             <div className="agenda-event-list">
               {selectedReminders.map(reminder => (
-                <article className={'agenda-event' + (reminder.completed ? ' is-completed' : '')} key={reminder.id}>
+                <article className={'agenda-event' + (reminder.completed ? ' is-completed' : '')} data-kind={reminder.linkedType || 'independent'} key={reminder.id}>
                   <div className="agenda-event-time"><Clock3 size={14} aria-hidden="true" /><strong>{agendaTime(reminder.dueAt)}</strong></div>
                   <div className="agenda-event-copy">
                     <h3>{reminder.title}</h3>

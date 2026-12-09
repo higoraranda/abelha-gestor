@@ -1,5 +1,22 @@
 # Briefing aprovado — reformulação do CRM pessoal Abelha
 
+## Abelha 2.0.5.3 — expansão do padrão aprovado
+
+O proprietário aprovou o shell e a Visão geral da 2.0.5.2. A expansão aplica a mesma hierarquia a coleções, formulários, áreas administrativas e de autenticação. Operações, fontes de dados, concessões e limites de privacidade seguem os contratos do produto. O aceite exige comparação em Chromium com os estados e as permissões previstos. A publicação em homologação depende do gate técnico e visual.
+
+
+## Abelha 2.0.5 — revisão visual, 08/12/2026
+
+A composição do CRM e do Personal usa navegação horizontal com alternância de ambiente, atalhos agrupados, indicadores compactos e hierarquia ajustada por módulo. O Solvik orienta densidade, agrupamento e interação. O Abelha usa superfícies, paleta, componentes e marca próprios. No celular, a faixa de módulos rola dentro do cabeçalho e mantém visível a seção ativa. Os atalhos ficam na parte inferior.
+
+Faturas concentra seleção e criação de ciclos, lançamento, histórico e comparação por fechamento. Uma conta sem ciclos recebe uma ação de cadastro. A série do ciclo aparece quando há pelo menos duas leituras. A atualização diária acompanha o dia civil de São Paulo e o alerta sai após o registro bem-sucedido.
+
+O aceite exige evidências de navegador nos dois temas e nas cinco resoluções, com estados preenchidos e vazios. Compare os builds do Abelha com as mesmas fixtures. Diferenças de densidade em relação à demo precisam ser explicitadas. O proprietário aprova a aparência. [Relatório da 2.0.5](ABELHA-2.0.5-VISUAL.md)
+
+## Abelha 2.0.4 — candidato em HML, 08/12/2026
+
+O SHA `6925a4e0db84d51a9035c85e7562f91c14f30ce4` está publicado no Preview protegido e no Render HML. A regressão compilada e o smoke integrado de CRM, Personal e PWA passaram nos cenários registrados. O gate formal fica BLOCKED até a validação hospedada de Admin e Growth com o Owner de plataforma de HML. [Relatório de homologação, checklist e plano de release](ABELHA-2.0.4-HOMOLOGACAO.md).
+
 ## Abelha 2.0.3 — Personal, Admin e acabamento
 
 A etapa adapta Personal, Admin e autenticação ao sistema visual do CRM e recompõe os fluxos pessoais com as fontes existentes. O próximo gate é 2.0.4, com QA integrado e homologação em HTTPS quando autorizada. [Escopo, evidências e limites](ABELHA-2.0.3-PRODUTO.md).

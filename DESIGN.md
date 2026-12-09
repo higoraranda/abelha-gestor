@@ -1,5 +1,22 @@
 # Design do Abelha — CRM + Personal
 
+## Lock visual aprovado — 08/12/2026
+
+O proprietário aprovou expressamente o App Shell e a Visão geral da 2.0.5.2. O commit `257a0335a4690ef2f86624bd8878892d4b44a6b0` preserva os cinco arquivos do lock, conferidos pelo manifesto `60fac9e46f38dbb3a84ee9df1cf374951443952831dc9f0de37f1e260dd6ab97`.
+
+A referência interna é a Visão geral aprovada. Preserve cápsula de navegação, marca, trilho, indicadores, proporções, gráficos e hierarquia. Os módulos usam o mesmo ritmo, superfícies e controles. A comparação para regressão visual usa a mesma conta sintética, tema e viewport. Solvik complementa a análise de composição de módulos com implementação própria do Abelha.
+
+
+## Abelha 2.0.5
+
+A navegação principal ocupa uma faixa horizontal abaixo da marca e do seletor CRM/Personal. A conta agrupa plano, Admin e saída conforme as concessões existentes. Busca, novo contato, notificações e tema ficam no topo em desktop e na faixa de atalhos inferior em telas estreitas. O módulo ativo permanece enquadrado durante navegação e redimensionamento. Ferramentas comerciais ficam junto à faixa de módulos.
+
+A profundidade usa dois gradientes discretos derivados de âmbar e verde do Abelha sobre o fundo do tema, painéis com variação de opacidade e bordas tênues e controles opacos. `--glass-panel`, `--glass-line`, `--space-grid`, `--space-panel`, `--type-page` e `--type-section` centralizam a composição. Os raios de painel, cartão e controle são 22, 16 e 11 px. Campos mantêm borda própria, foco e alvos de toque. Menus e diálogos usam transições breves e respeitam a preferência por movimento reduzido.
+
+Indicadores em linha, filtros vinculados ao conteúdo e painéis de largura assimétrica dependem dos dados disponíveis. Faturas mostra um vazio compacto, indicadores do ciclo disponível, evolução por leituras, histórico e total por mês de fechamento. Admin tem navegação administrativa própria. Autenticação e proposta pública usam a mesma família de superfícies com composições adequadas a cada fluxo.
+
+A descrição histórica abaixo registra decisões anteriores de navegação e ornamentação. [Comparação e verificações 2.0.5](docs/ABELHA-2.0.5-VISUAL.md)
+
 O tema escuro em grafite e amarelo Abelha é o padrão. O tema claro usa superfícies quentes e dourado escuro para manter o contraste. O conteúdo mantém sua composição e a navegação volta à lateral esquerda.
 
 ## Produto e identidade

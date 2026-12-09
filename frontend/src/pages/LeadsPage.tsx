@@ -191,62 +191,73 @@ function LeadsWorkspace({ onClient, onQuote, onGrowth, criteria }: LeadsProps & 
     {availability.loading && !availability.data && !availability.error && <LoadingState/>}
     {availability.error && <ErrorState message={availability.error} retry={availability.reload}/>}
     {availability.data && <>
-      <section className="crm-panel lead-console" aria-label="Configuração da pesquisa">
-        <header className="lead-console-heading">
-          <h2>Critérios de busca</h2>
-          <div className="lead-mode" role="group" aria-label="Modo de busca">
-            <button type="button" aria-pressed={!smart} disabled={busy} onClick={() => field('mode', 'local')}><MapPin size={18} aria-hidden="true"/>Busca local</button>
-            <button type="button" aria-pressed={smart} disabled={busy} onClick={() => field('mode', 'smart')}><Sparkles size={18} aria-hidden="true"/>Busca inteligente</button>
-          </div>
-        </header>
-        <form className="crm-form lead-search" onSubmit={event => { event.preventDefault(); void search(form) }}>
-          <fieldset disabled={busy}>
-            <div className="lead-form-grid lead-essential">
-              <label>Nicho<input required maxLength={80} placeholder="Ex.: clínicas odontológicas" value={form.niche} onChange={event => field('niche', event.target.value)}/></label>
-              <label>Cidade<input required={!smart && !form.region} maxLength={80} placeholder="Ex.: Salto" value={form.city} onChange={event => field('city', event.target.value)}/></label>
-              <label>UF<input required={!smart} maxLength={2} placeholder="SP" value={form.state} onChange={event => field('state', event.target.value.toUpperCase())}/></label>
-              {smart && <label className="lead-wide">Serviço oferecido<input required maxLength={120} placeholder="Ex.: integração de agendamento" value={form.service} onChange={event => field('service', event.target.value)}/></label>}
-              {smart && !!models.data?.length && <label className="lead-wide">Modelos da calculadora<select value="" onChange={event => field('service', event.target.value)}>
-                <option value="">Selecionar serviço cadastrado</option>{models.data.map(({ id, model }) => <option key={id} value={model.name}>{model.name}</option>)}
-              </select></label>}
-            </div>
-            <details className="lead-options">
-              <summary>Filtros e critérios</summary>
-              <div className="lead-form-grid">
-                <label>Região de referência<input maxLength={120} placeholder="Ex.: Região Metropolitana de Campinas" value={form.region} onChange={event => field('region', event.target.value)}/></label>
-                {smart && <label>Nível<select value={form.level} onChange={event => {
-                  const level = event.target.value as Criteria['level']
-                  manualId.current = ''; setForm(current => ({ ...current, level, limit: levels[level] }))
-                }}><option value="quick">Rápida</option><option value="standard">Completa</option><option value="deep">Avançada</option></select></label>}
-                <label>Máximo de resultados<input type="number" required min={1} max={smart ? levels[form.level] : 20}
-                  value={form.limit || ''} onChange={event => field('limit', Number(event.target.value))}/></label>
-                {smart && <>
-                  <label>Produto ou solução<textarea rows={2} maxLength={600} value={form.product} onChange={event => field('product', event.target.value)}/></label>
-                  <label>Perfil de cliente ideal<textarea rows={2} maxLength={600} value={form.profile} onChange={event => field('profile', event.target.value)}/></label>
-                  <label>Necessidades a investigar<textarea rows={2} maxLength={600} value={form.needs} onChange={event => field('needs', event.target.value)}/></label>
-                </>}
-                <label className="lead-wide">Preferências e critérios de descarte<textarea rows={2} maxLength={600} value={form.preferences} onChange={event => field('preferences', event.target.value)}/></label>
-                {!smart && <><label className="lead-check"><input type="checkbox" checked={form.onlyContact} onChange={event => field('onlyContact', event.target.checked)}/>Com site ou telefone informado</label>
-                  <label className="lead-check"><input type="checkbox" checked={form.newOnly} onChange={event => field('newOnly', event.target.checked)}/>Excluir empresas já encontradas</label></>}
-              </div>
-            </details>
-          </fieldset>
-          <div className="lead-console-foot">
-            <p className="lead-muted">{automated ? (smart ? 'Pesquisa web em fontes públicas, com dados cartográficos quando disponíveis' : 'Fonte da busca local: ' + availability.data.localSource) : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
-            <div className="lead-actions">
-              {working === searching && <button type="button" className="button button-secondary" onClick={() => active.current?.abort()}>Cancelar busca</button>}
-              <button type="button" className="button button-secondary" disabled={busy} aria-expanded={manualOpen} onClick={() => setManualOpen(open => !open)}><Plus size={16} aria-hidden="true"/>Registrar manualmente</button>
-              {automated && <button type="submit" className="button button-primary" disabled={busy}><Search size={16} aria-hidden="true"/>Pesquisar</button>}
-            </div>
-          </div>
-        </form>
-        {manualOpen && <ManualFields busy={busy} onSave={addManual}/>}
-      </section>
-      <div className="lead-announcements">
-        {(working || status) && <p className="lead-muted" role="status">{searchProgress || working || status}</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-      </div>
       <div className="lead-layout">
+        <div className="lead-side">
+          <section className="crm-panel lead-console" aria-label="Configuração da pesquisa">
+            <header className="lead-console-heading">
+              <h2>Critérios de busca</h2>
+              <div className="lead-mode" role="group" aria-label="Modo de busca">
+                <button type="button" aria-pressed={!smart} disabled={busy} onClick={() => field('mode', 'local')}><MapPin size={18} aria-hidden="true"/>Busca local</button>
+                <button type="button" aria-pressed={smart} disabled={busy} onClick={() => field('mode', 'smart')}><Sparkles size={18} aria-hidden="true"/>Busca inteligente</button>
+              </div>
+            </header>
+            <form className="crm-form lead-search" onSubmit={event => { event.preventDefault(); void search(form) }}>
+              <fieldset disabled={busy}>
+                <div className="lead-form-grid lead-essential">
+                  <label>Nicho<input required maxLength={80} placeholder="Ex.: clínicas odontológicas" value={form.niche} onChange={event => field('niche', event.target.value)}/></label>
+                  <label>Cidade<input required={!smart && !form.region} maxLength={80} placeholder="Ex.: Salto" value={form.city} onChange={event => field('city', event.target.value)}/></label>
+                  <label>UF<input required={!smart} maxLength={2} placeholder="SP" value={form.state} onChange={event => field('state', event.target.value.toUpperCase())}/></label>
+                  {smart && <label className="lead-wide">Serviço oferecido<input required maxLength={120} placeholder="Ex.: integração de agendamento" value={form.service} onChange={event => field('service', event.target.value)}/></label>}
+                  {smart && !!models.data?.length && <label className="lead-wide">Modelos da calculadora<select value="" onChange={event => field('service', event.target.value)}>
+                    <option value="">Selecionar serviço cadastrado</option>{models.data.map(({ id, model }) => <option key={id} value={model.name}>{model.name}</option>)}
+                  </select></label>}
+                </div>
+                <details className="lead-options">
+                  <summary>Filtros e critérios</summary>
+                  <div className="lead-form-grid">
+                    <label>Região de referência<input maxLength={120} placeholder="Ex.: Região Metropolitana de Campinas" value={form.region} onChange={event => field('region', event.target.value)}/></label>
+                    {smart && <label>Nível<select value={form.level} onChange={event => {
+                      const level = event.target.value as Criteria['level']
+                      manualId.current = ''; setForm(current => ({ ...current, level, limit: levels[level] }))
+                    }}><option value="quick">Rápida</option><option value="standard">Completa</option><option value="deep">Avançada</option></select></label>}
+                    <label>Máximo de resultados<input type="number" required min={1} max={smart ? levels[form.level] : 20}
+                      value={form.limit || ''} onChange={event => field('limit', Number(event.target.value))}/></label>
+                    {smart && <>
+                      <label>Produto ou solução<textarea rows={2} maxLength={600} value={form.product} onChange={event => field('product', event.target.value)}/></label>
+                      <label>Perfil de cliente ideal<textarea rows={2} maxLength={600} value={form.profile} onChange={event => field('profile', event.target.value)}/></label>
+                      <label>Necessidades a investigar<textarea rows={2} maxLength={600} value={form.needs} onChange={event => field('needs', event.target.value)}/></label>
+                    </>}
+                    <label className="lead-wide">Preferências e critérios de descarte<textarea rows={2} maxLength={600} value={form.preferences} onChange={event => field('preferences', event.target.value)}/></label>
+                    {!smart && <><label className="lead-check"><input type="checkbox" checked={form.onlyContact} onChange={event => field('onlyContact', event.target.checked)}/>Com site ou telefone informado</label>
+                      <label className="lead-check"><input type="checkbox" checked={form.newOnly} onChange={event => field('newOnly', event.target.checked)}/>Excluir empresas já encontradas</label></>}
+                  </div>
+                </details>
+              </fieldset>
+              <div className="lead-console-foot">
+                <p className="lead-muted">{automated ? (smart ? 'Pesquisa web em fontes públicas, com dados cartográficos quando disponíveis' : 'Fonte da busca local: ' + availability.data.localSource) : 'Pesquisa automática indisponível. Você pode registrar empresas e fontes públicas.'}</p>
+                <div className="lead-actions">
+                  {working === searching && <button type="button" className="button button-secondary" onClick={() => active.current?.abort()}>Cancelar busca</button>}
+                  <button type="button" className="button button-secondary" disabled={busy} aria-expanded={manualOpen} onClick={() => setManualOpen(open => !open)}><Plus size={16} aria-hidden="true"/>Registrar manualmente</button>
+                  {automated && <button type="submit" className="button button-primary" disabled={busy}><Search size={16} aria-hidden="true"/>Pesquisar</button>}
+                </div>
+              </div>
+            </form>
+            {manualOpen && <ManualFields busy={busy} onSave={addManual}/>}
+          </section>
+          <div className="lead-announcements">
+            {(working || status) && <p className="lead-muted" role="status">{searchProgress || working || status}</p>}
+            {error && <p className="form-error" role="alert">{error}</p>}
+          </div>
+          <aside className="crm-panel lead-history">
+            <header className="lead-section-header"><h2><HistoryIcon size={17} aria-hidden="true"/>Histórico</h2></header>
+            {history.loading && !history.data && <LoadingState/>}
+            {history.error && <ErrorState message={history.error} retry={history.reload}/>}
+            {history.data?.length === 0 && <p className="lead-muted">Pesquisas e registros manuais aparecem aqui.</p>}
+            <ul>{history.data?.map(run => <li key={run.id}><button type="button" aria-current={run.id === results?.id ? 'true' : undefined} disabled={busy} onClick={() => void openHistory(run)}>
+              <span><strong>{run.criteria.niche}</strong><small>{localDate(run.created_at)} · {statuses[run.status]}</small></span><ArrowUpRight size={15} aria-hidden="true"/>
+            </button></li>)}</ul>
+          </aside>
+        </div>
         <section className="crm-panel lead-results" aria-label="Oportunidades">
           <header className="lead-section-header">
             <div><h2>Oportunidades</h2>{results && <p>{results.criteria.niche} {locationName(results.criteria) && '· ' + locationName(results.criteria)} · {statuses[results.status]}</p>}</div>
@@ -288,15 +299,7 @@ function LeadsWorkspace({ onClient, onQuote, onGrowth, criteria }: LeadsProps & 
             <SourceLink url="https://www.openstreetmap.org/copyright">© contribuidores do OpenStreetMap · ODbL</SourceLink>
           </p>}
         </section>
-        <aside className="crm-panel lead-history">
-          <header className="lead-section-header"><h2><HistoryIcon size={17} aria-hidden="true"/>Histórico</h2></header>
-          {history.loading && !history.data && <LoadingState/>}
-          {history.error && <ErrorState message={history.error} retry={history.reload}/>}
-          {history.data?.length === 0 && <p className="lead-muted">Pesquisas e registros manuais aparecem aqui.</p>}
-          <ul>{history.data?.map(run => <li key={run.id}><button type="button" aria-current={run.id === results?.id ? 'true' : undefined} disabled={busy} onClick={() => void openHistory(run)}>
-            <span><strong>{run.criteria.niche}</strong><small>{localDate(run.created_at)} · {statuses[run.status]}</small></span><ArrowUpRight size={15} aria-hidden="true"/>
-          </button></li>)}</ul>
-        </aside>
+
       </div>
     </>}
     {!!candidates.data?.length && <section className="crm-panel lead-inbox"><details><summary>Capturas pendentes ({candidates.data.length})</summary>

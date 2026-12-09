@@ -130,8 +130,7 @@ async function verifyViewport(browser, origin, width) {
   try {
     await useFixtures(page, origin, state)
     await page.goto(origin + '/?view=quote-models')
-    const menu = page.getByRole('button', { name: 'Abrir menu' })
-    if (width < 1024) await menu.click()
+    await page.getByLabel('Conta', { exact: true }).click()
     await page.getByRole('button', { name: 'Abelha Admin' }).click()
     await page.getByRole('heading', { name: 'Usuários cadastrados' }).waitFor()
     for (const theme of ['escuro', 'claro']) {
@@ -213,12 +212,16 @@ async function verifyViewport(browser, origin, width) {
     assert.equal(state.sensitiveRequests, before)
     await page.goto(origin + '/?view=quote-models')
     await page.getByText('Calculadora avançada · Premium', { exact: true }).waitFor()
+    await page.getByLabel('Conta', { exact: true }).click()
     assert.equal(await page.getByRole('button', { name: 'Abelha Admin' }).count(), 0)
-    if (width < 1024) await menu.click()
     await page.getByRole('button', { name: 'Meu plano' }).click()
     const free = page.getByRole('dialog', { name: 'Meu plano' })
     await free.getByText('Free · Plano da organização').waitFor()
-    assert.equal(await free.getByText('Premium · Indisponível', { exact: true }).count(), 5)
+    const premium = free.getByRole('list', { name: 'Recursos premium' })
+    for (const feature of ['Calculadora avançada', 'Propostas interativas', 'Contratos', 'Conversão em projeto']) {
+      const row = premium.getByRole('listitem').filter({ has: page.getByText(feature, { exact: true }) })
+      await row.getByText('Premium · Indisponível', { exact: true }).waitFor()
+    }
     await page.screenshot({ path: path.join(output, `meu-plano-free-${width}-claro.png`) })
 
     state.commercialHistory = true
@@ -237,11 +240,11 @@ async function verifyViewport(browser, origin, width) {
     state.commercialHistory = false
     await page.goto(origin + '/?view=quote-models')
     await page.getByRole('heading', { name: 'Cliente e projeto' }).waitFor()
-    if (width < 1024) await menu.click()
+    await page.getByLabel('Conta', { exact: true }).click()
     await page.getByRole('button', { name: 'Meu plano' }).click()
     const pro = page.getByRole('dialog', { name: 'Meu plano' })
     await pro.getByText('Pro · Plano da organização').waitFor()
-    assert.equal(await pro.getByText('Disponível', { exact: true }).count(), 5)
+    assert.equal(await pro.getByText('Disponível', { exact: true }).count(), 4)
     await page.screenshot({ path: path.join(output, `meu-plano-pro-${width}-claro.png`) })
     assert.deepEqual(thrown, [])
     return { width, themes: ['dark', 'light'], confirmedWrites: state.writes, adminApiDeniedBeforeFetch: true, variants: ['free', 'pro'] }

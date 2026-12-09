@@ -20,12 +20,12 @@ export default function PersonalProjects({focusId,onOpen,beta=false}:{focusId?:s
   return <div className="module-page overview-v202 personal-v203">
     <header className="page-heading">
       <h1>Projetos</h1>
-      <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true"/> Novo projeto</button>
+      {!!projects.data?.length && <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true"/> Novo projeto</button>}
     </header>
     {projects.loading && !projects.data ? <LoadingState/> : projects.error ? <ErrorState message={projects.error} retry={projects.reload}/> :
       !projects.data?.length ? <section className="crm-panel">
         <EmptyState title="Um lugar para seus projetos" text="Cadastre um projeto para organizar as próximas ações.">
-          <button className="button button-primary" onClick={() => setCreating(true)}>Cadastrar projeto</button>
+          <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true"/> Novo projeto</button>
         </EmptyState>
       </section> : beta ? <section className="crm-panel personal-section" aria-labelledby="personal-project-directory">
         <div className="personal-row"><h2 id="personal-project-directory">Seus projetos</h2><span className="status-pill">{projects.data.length} {projects.data.length === 1 ? 'projeto' : 'projetos'}</span></div>

@@ -98,14 +98,13 @@ export default function CommercialProjectsDirectory({ onOpenProject, onOpenTasks
   return <section className="module-page commercial-projects" aria-label="Projetos comerciais">
     <header className="commercial-projects-heading">
       <div><h1 ref={headingRef} tabIndex={-1}>Projetos comerciais</h1><p className="page-subtitle">Acompanhe as entregas dos contratos formalizados.</p></div>
-      <button type="button" className="button button-secondary" onClick={onOpenTasks}><ListChecks size={17} aria-hidden="true"/> Quadro de tarefas</button>
+      <dl className="commercial-project-metrics">
+        {metrics.map(({ label, value, Icon }) => <div key={label}>
+          <span className="commercial-project-metric-icon" aria-hidden="true"><Icon size={18}/></span>
+          <dt>{label}</dt><dd>{value ?? '—'}</dd>
+        </div>)}
+      </dl>
     </header>
-    <dl className="commercial-project-metrics">
-      {metrics.map(({ label, value, Icon }) => <div key={label}>
-        <span className="commercial-project-metric-icon" aria-hidden="true"><Icon size={18}/></span>
-        <dt>{label}</dt><dd>{value ?? '—'}</dd>
-      </div>)}
-    </dl>
     <div className="commercial-project-filters">
       <div className="commercial-project-tabs" role="group" aria-label="Situação dos projetos">
         <button type="button" aria-pressed={!status} onClick={() => { setStatus(''); setPage(1) }}>Todos</button>
@@ -120,6 +119,7 @@ export default function CommercialProjectsDirectory({ onOpenProject, onOpenTasks
           setSearch(''); setPage(1); searchInput.current?.focus()
         }}><X size={17} aria-hidden="true"/></button>}
       </div>
+      <button type="button" className="button button-secondary" onClick={onOpenTasks}><ListChecks size={17} aria-hidden="true"/> Quadro de tarefas</button>
     </div>
     {directory.error ? <ErrorState message={directory.error} retry={directory.reload}/> :
       !directory.data ? <LoadingState/> :

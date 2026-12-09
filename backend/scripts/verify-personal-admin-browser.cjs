@@ -23,6 +23,43 @@ module.exports = async function verifyProduct({ owner, beta, guest, origin, writ
   await owner.goto(origin+personal('projects')+'&record='+project.id)
   await owner.getByText('Preparar revisão',{exact:true}).waitFor()
 
+  const invoicePath = '/api/v1/personal/finance'
+  await owner.goto(origin+personal('finance'))
+  const firstCycleAction = owner.getByRole('button',{name:'Novo ciclo',exact:true})
+  await firstCycleAction.waitFor()
+  assert.equal(await firstCycleAction.count(),1)
+  assert.equal(await owner.getByRole('img',{name:/Evolução do valor da fatura/}).count(),0)
+
+  const dayOffset = days => {
+    const date = new Date(day+'T12:00:00Z')
+    date.setUTCDate(date.getUTCDate()+days)
+    return date.toISOString().slice(0,10)
+  }
+
+  const previous = dayOffset(-35)
+  const previousCycle = await write(beta,invoicePath+'/cycles',{name:'Ciclo anterior',starts_on:previous,closes_on:previous})
+  await write(beta,invoicePath+'/entries',{cycle_id:previousCycle.id,recorded_on:previous,amount:305.40})
+  const filled = await write(beta,invoicePath+'/cycles',{name:'Leituras de validação',starts_on:dayOffset(-7),closes_on:dayOffset(12)})
+  await write(beta,invoicePath+'/entries',{cycle_id:filled.id,recorded_on:dayOffset(-7),amount:182.80})
+  await write(beta,invoicePath+'/entries',{cycle_id:filled.id,recorded_on:dayOffset(-3),amount:340.45})
+  await write(beta,invoicePath+'/entries',{cycle_id:filled.id,recorded_on:day,amount:435.25})
+  const pending = await write(beta,invoicePath+'/cycles',{name:'Ciclo sem leituras',starts_on:dayOffset(15),closes_on:dayOffset(35)})
+  const selectCycle = async id => {
+    const cycleField = beta.getByRole('combobox',{name:'Ciclo da fatura',exact:true})
+    if (await cycleField.inputValue() === id) return
+    const response = beta.waitForResponse(res=>res.url().endsWith(invoicePath+'?cycle='+id))
+    await cycleField.selectOption(id)
+    assert.equal((await response).status(),200)
+  }
+  await beta.goto(origin+personal('finance'))
+  await selectCycle(filled.id)
+  await beta.getByRole('img',{name:/Evolução do valor da fatura/}).waitFor()
+  await beta.getByRole('region',{name:'Histórico da fatura'}).getByText(/435,25/).waitFor()
+  await selectCycle(pending.id)
+  await beta.getByRole('heading',{name:'Primeiro registro do ciclo',exact:true}).waitFor()
+  await beta.getByRole('img',{name:/Evolução do valor da fatura/}).waitFor({state:'hidden'})
+  await beta.goto(origin+personal('finance'))
+
   const month = day.slice(0,7)+'-01'
   await write(beta,'/api/v1/personal/finance/plans',{month,income:4500,budget:2700,savings_goal:600,saved:180})
   await write(beta,'/api/v1/personal/subscriptions',{name:'Biblioteca sintética',amount:120,frequency:'yearly',scope:'personal',due_on:day,category:'Leitura'})
@@ -89,7 +126,10 @@ module.exports = async function verifyProduct({ owner, beta, guest, origin, writ
       ['meu-dia',beta,personal('overview'),'Meu dia'],
       ['projetos',owner,personal('projects'),'Projetos'],
       ['projeto',owner,personal('projects')+'&record='+project.id,'Planejamento sintético'],
-      ['faturas-metas',beta,personal('finance'),/Faturas|Um registro/],
+      ['faturas-sem-ciclos',owner,personal('finance'),'Faturas'],
+      ['faturas-sem-leituras',beta,personal('finance'),'Faturas'],
+      ['faturas-metas',beta,personal('finance'),'Faturas'],
+      ['metas',beta,personal('finance')+'&section=goals','Faturas'],
       ['assinaturas',beta,personal('subscriptions'),'Assinaturas'],
       ['preferencias',beta,personal('settings'),/Preferências|Configurações/],
       ['admin-inicio',owner,'/admin','Visão geral'],
@@ -105,7 +145,14 @@ module.exports = async function verifyProduct({ owner, beta, guest, origin, writ
     for(const [name,page,route,title] of screens) {
       await page.goto(origin+route)
       await page.getByRole('heading',{name:title,exact:typeof title==='string'}).first().waitFor()
-      for(const [width,height] of [[1920,1080],[1440,900],[1280,800],[768,1024],[390,844]]) {
+      if (name === 'faturas-metas') {
+        await selectCycle(filled.id)
+        await page.getByRole('region',{name:'Histórico da fatura'}).waitFor()
+      }
+      if (name === 'faturas-sem-ciclos') await firstCycleAction.waitFor()
+      if (name === 'faturas-sem-leituras') await selectCycle(pending.id)
+      if (name === 'metas') await page.getByRole('heading',{name:'Editar planejamento',exact:true}).waitFor()
+      for(const [width,height] of [[1440,900],[1920,1080],[1280,800],[768,1024],[390,844]]) {
         await page.setViewportSize({width,height})
         for(const theme of ['dark','light']) {
           await page.evaluate(theme=>{
@@ -113,6 +160,16 @@ module.exports = async function verifyProduct({ owner, beta, guest, origin, writ
             document.documentElement.dataset.theme=theme
           },theme)
           await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+          if (name.startsWith('admin-')) {
+            await page.waitForFunction(()=>{
+              const navigation=document.querySelector('.admin-navigation')
+              const active=navigation?.querySelector('[aria-current="page"]')
+              if (!navigation || !active) return false
+              const bounds=navigation.getBoundingClientRect()
+              const item=active.getBoundingClientRect()
+              return item.left>=bounds.left-1 && item.right<=bounds.right+1
+            })
+          }
           const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
           assert.ok(overflow<=1,name+' '+width+' '+theme+' overflow='+overflow)
           await page.screenshot({path:path.join(directory,name+'-'+width+'x'+height+'-'+theme+'.png'),animations:'disabled'})
@@ -123,6 +180,7 @@ module.exports = async function verifyProduct({ owner, beta, guest, origin, writ
     console.log('PASS visual 2.0.3: '+screens.length*10+' capturas em cinco resoluções e dois temas.')
   }
   await owner.goto(origin+'/?view=overview')
+  await owner.getByLabel('Conta',{exact:true}).click()
   await owner.getByRole('button',{name:'Sair da conta',exact:true}).click()
   await owner.waitForURL(origin+'/login')
   assert.deepEqual(await owner.evaluate(()=>caches.keys()),[])

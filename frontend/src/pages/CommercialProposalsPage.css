@@ -17,7 +17,7 @@
 }
 .commercial-admin-header h1 {
   margin: 0 0 .35rem;
-  font-size: clamp(2rem, 5vw, 3.2rem);
+  font-size: var(--type-page);
   letter-spacing: -.047em;
   line-height: 1.05;
   font-weight: 760;
@@ -55,7 +55,7 @@
 .commercial-panel {
   display: grid;
   gap: 1rem;
-  padding: clamp(1rem, 2.2vw, 1.55rem);
+  padding: var(--space-panel);
 }
 .commercial-panel h2 {
   margin: 0;

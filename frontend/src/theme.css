@@ -45,10 +45,26 @@
   --print-muted: #62635e;
   --print-line: #d0d0cc;
   --font-body: 'Urbanist', system-ui, sans-serif;
-  --radius-panel: 26px;
-  --radius-card: 20px;
-  --radius-control: 13px;
+  --radius-panel: 22px;
+  --radius-card: 16px;
+  --radius-control: 11px;
   --radius-pill: 999px;
+
+  --space-grid: clamp(12px, 1.35vw, 20px);
+  --space-panel: clamp(14px, 1.65vw, 24px);
+  --type-page: clamp(1.85rem, 2.9vw, 2.625rem);
+  --type-section: 1.125rem;
+  --motion-fast: 140ms;
+  --motion-normal: 210ms;
+  --glass-line: color-mix(in srgb, var(--line) 76%, var(--ink-faint));
+  --glass-header: color-mix(in srgb, var(--surface) 90%, transparent);
+  --glass-panel: linear-gradient(142deg,
+    color-mix(in srgb, var(--card-surface) 88%, transparent),
+    color-mix(in srgb, var(--surface) 80%, transparent));
+  --workspace-canvas:
+    radial-gradient(ellipse at 4% 6%, color-mix(in srgb, var(--accent-muted) 72%, transparent), transparent 53%),
+    radial-gradient(ellipse at 98% 32%, color-mix(in srgb, var(--context-green) 33%, transparent), transparent 55%),
+    var(--canvas);
 
   /* Adaptadores das primitivas existentes. */
   --background: var(--canvas);

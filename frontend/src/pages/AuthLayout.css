@@ -1,21 +1,22 @@
 .login-page.auth-layout {
   min-height: 100dvh;
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 448px) minmax(0, 480px);
+  align-content: center;
+  justify-content: center;
+  background: var(--workspace-canvas);
   gap: clamp(16px, 2vw, 32px);
   padding: clamp(16px, 2vw, 32px);
 }
 
 .auth-layout .login-intro {
   min-width: 0;
-  min-height: auto;
+  min-height: 0;
   justify-content: space-between;
-  gap: 52px;
+  gap: clamp(28px, 5vw, 70px);
   padding: clamp(24px, 3vw, 52px);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-panel);
-  background:
-    radial-gradient(ellipse at 0% 0%, var(--accent-muted), transparent 55%),
-    var(--surface);
+  background: var(--glass-panel);
 }
 
 .auth-layout .login-brand {
@@ -52,7 +53,7 @@
   color: var(--ink);
   font-weight: 600;
   letter-spacing: -.055em;
-  font-size: clamp(37px, 4.5vw, 70px);
+  font-size: clamp(36px, 4.2vw, 62px);
   line-height: 1.02;
   text-wrap: balance;
 }
@@ -80,16 +81,16 @@
 }
 
 .auth-layout .login-form-side {
-  min-height: auto;
+  min-height: 0;
   min-width: 0;
-  padding: clamp(12px, 2.4vw, 40px);
+  padding: 0;
 }
 
 .auth-layout .login-form {
-  width: min(100%, 444px);
+  width: min(100%, 480px);
   gap: 16px;
   padding: clamp(20px, 3.1vw, 38px);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-panel);
@@ -242,8 +243,9 @@
 
 @media (max-width: 840px) {
   .login-page.auth-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 520px);
+    grid-template-rows: auto auto;
+    align-content: start;
     gap: 12px;
     padding: 12px;
   }

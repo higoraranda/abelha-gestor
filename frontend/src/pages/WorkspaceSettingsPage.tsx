@@ -22,10 +22,13 @@ export default function WorkspaceSettingsPage({ name, email, pwa, onSignOut, onN
     <header className="page-heading"><h1>Configurações</h1></header>
     <div className="settings-v202-grid">
       <aside className="crm-panel settings-v202-profile" aria-label="Conta do CRM">
-        <span className="settings-v202-avatar"><UserRound size={27} aria-hidden="true" /></span>
+        <span className="settings-v202-avatar" aria-hidden="true">{name?.trim() ? name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() : <UserRound size={27}/>}</span>
         <strong>{name || 'Minha conta'}</strong>
         {email && <span className="settings-v202-email">{email}</span>}
-        <span className="settings-v202-session">{onSignOut ? 'Sessão ativa' : 'Acesso local'}</span>
+        <div className="settings-profile-status">
+          <span className="settings-v202-session">{onSignOut ? 'Sessão ativa' : 'Acesso local'}</span>
+          {unreadNotices !== undefined && <span>{unreadNotices} {unreadNotices === 1 ? 'aviso não lido' : 'avisos não lidos'}</span>}
+        </div>
       </aside>
       <Tabs defaultValue="profile" className="crm-panel settings-v202-main">
         <TabsList aria-label="Preferências do CRM" className="settings-v202-tabs">

@@ -84,7 +84,6 @@ async function main(){
       assert.equal(workspace.hits[projects],1)
       await failed.page.goto(base+'/?space=personal&view=personal-projects')
       await failed.page.getByText('Não foi possível abrir esta área do Abelha.',{exact:true}).waitFor()
-      await failed.page.getByRole('button',{name:'Abrir menu'}).click()
       await failed.page.getByRole('button',{name:'Meu dia',exact:true}).click()
       assert.equal(await failed.page.getByText('Não foi possível abrir esta área do Abelha.',{exact:true}).count(),0)
       console.log(JSON.stringify({login:loginSize,ownerOverview:ownerSize,ownerAfterProjects:bundleSize(workspace.hits),javascriptFiles:sizes.size,routeFailureKeepsSidebar:true}))

@@ -115,7 +115,7 @@ function EmptyList({ title, message, children }: { title: string; message: strin
   </div>
 }
 
-function FinancialSummary({ data, error, retry }: { data: FinanceSummary | null; error: string | null; retry: () => void }) {
+function FinancialSummary({ data, error, retry, onExpense }: { data: FinanceSummary | null; error: string | null; retry: () => void; onExpense: () => void }) {
   const metrics = [
     { label: 'Recebido no mês', amount: data?.receivedMonth, icon: ArrowDownLeft, color: 'received' },
     { label: 'Gastos no mês', amount: data?.expensesMonth, icon: ArrowUpRight, color: 'expenses' },
@@ -125,16 +125,16 @@ function FinancialSummary({ data, error, retry }: { data: FinanceSummary | null;
   const month = data?.monthly.at(-1)?.month
   return <>
     {error && <ErrorState message={error} retry={retry} />}
-    <section className="finance-indicators" aria-label="Resumo financeiro" aria-busy={!data && !error}>
-      {metrics.map(({ label, amount, icon: Icon, color }) => <article className={'finance-indicator is-' + color} key={label}>
-        <span className="finance-indicator-icon"><Icon size={20} aria-hidden="true" /></span>
-        <div><p>{label}</p><strong>{amount !== undefined ? currency.format(amount) : '—'}</strong></div>
-      </article>)}
-    </section>
-    <div className="finance-analytics">
-      <CashFlow data={data} loading={!data && !error} />
-      <ExpenseBreakdown data={data} loading={!data && !error} month={month} />
-    </div>
+    <header className="finance-hero">
+      <div><h1>Financeiro</h1>{month && <p className="finance-month">{currentMonthFormat.format(civilDate(month))}</p>}</div>
+      <section className="finance-indicators" aria-label="Resumo financeiro" aria-busy={!data && !error}>
+        {metrics.map(({ label, amount, icon: Icon, color }) => <article className={'finance-indicator is-' + color} key={label}>
+          <span className="finance-indicator-icon"><Icon size={20} aria-hidden="true" /></span>
+          <div><p>{label}</p><strong>{amount !== undefined ? currency.format(amount) : '—'}</strong></div>
+        </article>)}
+      </section>
+      <button type="button" className="button button-primary finance-expense-action" onClick={onExpense}><Plus size={17} aria-hidden="true" /> Registrar gasto</button>
+    </header>
   </>
 }
 
@@ -402,7 +402,7 @@ export default function FinancePage({ focusId, onOpenClient }: {
   const clients = useRemote<FinanceClientSummary[]>(section === 'clients' ? BASE + '/clients?' + new URLSearchParams({ search: clientQuery }) : null)
   const expenses = useRemote<Expense[]>(section === 'expenses' ? BASE + '/expenses?' + new URLSearchParams({ category: expenseCategory, status: expenseStatus, search: expenseQuery }) : null)
   const detail = useRemote<FinanceClientDetail>(clientId ? BASE + '/clients/' + clientId : null)
-  const month = summary.data?.monthly.at(-1)?.month
+
   const expensesTotal = expenses.data?.reduce((sum, expense) => sum + expense.amount, 0) ?? 0
 
   function chooseCharge(item: Receivable | null) {
@@ -458,17 +458,14 @@ export default function FinancePage({ focusId, onOpenClient }: {
   }
 
   return <div className="module-page finance-hub">
-    <header className="finance-hero">
-      <div><h1>Financeiro</h1><p>Receitas, cobranças e gastos do negócio</p></div>
-      <div className="finance-hero-actions">
-        {month && <span className="finance-month">{currentMonthFormat.format(civilDate(month))}</span>}
-        <button type="button" className="button button-primary" onClick={() => setShowExpenseModal(true)}><Plus size={17} aria-hidden="true" /> Registrar gasto</button>
+    <FinancialSummary data={summary.data} error={summary.error} retry={summary.reload} onExpense={() => setShowExpenseModal(true)} />
+
+    <div className="finance-workbench">
+      <div className="finance-analytics">
+        <CashFlow data={summary.data} loading={summary.loading && !summary.data} />
+        <ExpenseBreakdown data={summary.data} loading={summary.loading && !summary.data} month={summary.data?.monthly.at(-1)?.month} />
       </div>
-    </header>
-
-    <FinancialSummary data={summary.data} error={summary.error} retry={summary.reload} />
-
-    <Tabs.Root className="finance-card finance-operations" value={section} onValueChange={value => setSection(value as Section)}>
+      <Tabs.Root className="finance-card finance-operations" value={section} onValueChange={value => setSection(value as Section)}>
       <Tabs.List className="finance-operations-tabs" aria-label="Áreas do financeiro">
         <Tabs.Trigger value="receivables"><ReceiptText size={17} aria-hidden="true" /> Cobranças</Tabs.Trigger>
         <Tabs.Trigger value="clients"><UsersRound size={17} aria-hidden="true" /> Clientes</Tabs.Trigger>
@@ -520,11 +517,10 @@ export default function FinancePage({ focusId, onOpenClient }: {
         {expenses.error && <ErrorState message={expenses.error} retry={expenses.reload} />}
         {expenses.loading && !expenses.data && <LoadingState />}
         {!!expenses.data?.length && <ExpenseTable expenses={expenses.data} savingId={savingExpense} onUpdate={updateExpense} />}
-        {expenses.data?.length === 0 && <EmptyList title="Nenhum gasto encontrado" message={expenseSearch || expenseCategory !== 'all' || expenseStatus !== 'all' ? 'Ajuste a pesquisa ou selecione outro filtro.' : 'Registre as saídas do negócio para acompanhar o saldo.'}>
-          <button type="button" className="button button-secondary button-small" onClick={() => setShowExpenseModal(true)}><Plus size={15} aria-hidden="true" /> Registrar gasto</button>
-        </EmptyList>}
+        {expenses.data?.length === 0 && <EmptyList title="Nenhum gasto encontrado" message={expenseSearch || expenseCategory !== 'all' || expenseStatus !== 'all' ? 'Ajuste a pesquisa ou selecione outro filtro.' : 'Registre as saídas do negócio para acompanhar o saldo.'}/>}
       </Tabs.Content>
-    </Tabs.Root>
+      </Tabs.Root>
+    </div>
 
     {(charge || clientId) && <FinanceDrawer title={charge ? 'Detalhe da cobrança' : 'Ficha financeira'} onClose={closeDrawer} onBack={charge && clientId ? () => chooseCharge(null) : undefined} busy={savingCharge}>
       {charge ? <ChargeRecord charge={charge} action={action} paidAt={paidAt} saving={savingCharge} error={chargeError} notice={chargeNotice} onDate={setPaidAt} onAction={chooseAction} onSave={saveCharge} onOpenClient={onOpenClient} onShowClient={() => {

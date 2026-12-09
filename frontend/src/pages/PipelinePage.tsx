@@ -175,26 +175,19 @@ export default function PipelinePage({ focusId, initialClient, onClearClient, ..
         <h1>Pipeline comercial</h1>
         <p>Acompanhe suas negociações até a contratação.</p>
       </div>
-      <button type="button" className="button button-primary pipeline-new" onClick={() => setEditing({
-        kind: 'create',
-        stage: stage && OPEN_STAGES.includes(stage) ? stage : undefined,
-      })}>
-        <Plus size={17} aria-hidden="true" /> Nova oportunidade
-      </button>
+      <section className="pipeline-metrics" aria-label="Resumo do filtro atual" aria-busy={loading}>
+        <div className="pipeline-metric">
+          <span className="pipeline-metric-icon"><Target size={18} aria-hidden="true" /></span>
+          <div><p className="pipeline-metric-label">{summary ? (summary.open_count === 1 ? '1 oportunidade aberta' : summary.open_count + ' oportunidades abertas') : 'Oportunidades abertas'}</p>
+            <p className="pipeline-metric-number">{summary ? money(summary.open_value) : '—'}</p></div>
+        </div>
+        <div className="pipeline-metric">
+          <span className="pipeline-metric-icon"><TrendingUp size={18} aria-hidden="true" /></span>
+          <div><p className="pipeline-metric-label">Previsão ponderada</p><p className="pipeline-metric-number">{summary ? money(summary.weighted_value) : '—'}</p></div>
+        </div>
+        <div className="pipeline-metric-context">Previsão calculada pelo valor e pela probabilidade de cada negociação aberta.</div>
+      </section>
     </header>
-
-    <section className="pipeline-metrics" aria-label="Resumo do filtro atual" aria-busy={loading}>
-      <div className="pipeline-metric">
-        <span className="pipeline-metric-icon"><Target size={18} aria-hidden="true" /></span>
-        <div><p className="pipeline-metric-label">{summary ? (summary.open_count === 1 ? '1 oportunidade aberta' : summary.open_count + ' oportunidades abertas') : 'Oportunidades abertas'}</p>
-          <p className="pipeline-metric-number">{summary ? money(summary.open_value) : '—'}</p></div>
-      </div>
-      <div className="pipeline-metric">
-        <span className="pipeline-metric-icon"><TrendingUp size={18} aria-hidden="true" /></span>
-        <div><p className="pipeline-metric-label">Previsão ponderada</p><p className="pipeline-metric-number">{summary ? money(summary.weighted_value) : '—'}</p></div>
-      </div>
-      <div className="pipeline-metric-context">Previsão calculada pelo valor e pela probabilidade de cada negociação aberta.</div>
-    </section>
 
     <div className="pipeline-toolbar" role="group" aria-label="Controles do pipeline">
       <div className="pipeline-search">
@@ -226,6 +219,20 @@ export default function PipelinePage({ focusId, initialClient, onClearClient, ..
         <button type="button" aria-pressed={layout === 'board'} onClick={() => chooseLayout('board')}><Columns3 size={16} aria-hidden="true" /> Quadro</button>
         <button type="button" aria-pressed={layout === 'list'} onClick={() => chooseLayout('list')}><List size={17} aria-hidden="true" /> Lista</button>
       </div>
+      <button type="button" className="button button-primary pipeline-new" onClick={() => setEditing({
+        kind: 'create',
+        stage: stage && OPEN_STAGES.includes(stage) ? stage : undefined,
+      })}>
+        <Plus size={17} aria-hidden="true" /> Nova oportunidade
+      </button>
+      <div className="pipeline-closed" role="group" aria-label="Atalhos de oportunidades encerradas">
+        {CLOSED_STAGES.map(key => {
+          const Icon = key === 'won' ? CircleCheck : CircleX
+          return <button type="button" data-stage={key} key={key} aria-pressed={stage === key} onClick={() => filterStage(stage === key ? '' : key)}>
+            <Icon size={15} aria-hidden="true" /> {key === 'won' ? 'Ganhas' : 'Perdidas'}
+          </button>
+        })}
+      </div>
     </div>
 
     {(initialClient || focus) && <div className="pipeline-context">
@@ -240,14 +247,7 @@ export default function PipelinePage({ focusId, initialClient, onClearClient, ..
         <h2>{viewLabel}</h2>
         {!!data && <span>{total === 1 ? '1 resultado' : total + ' resultados'}</span>}
       </div>
-      <div className="pipeline-closed" role="group" aria-label="Atalhos de oportunidades encerradas">
-        {CLOSED_STAGES.map(key => {
-          const Icon = key === 'won' ? CircleCheck : CircleX
-          return <button type="button" data-stage={key} key={key} aria-pressed={stage === key} onClick={() => filterStage(stage === key ? '' : key)}>
-            <Icon size={15} aria-hidden="true" /> {key === 'won' ? 'Ganhas' : 'Perdidas'}
-          </button>
-        })}
-      </div>
+
     </div>
 
     {error && <p role="alert" className="form-error">{error}</p>}

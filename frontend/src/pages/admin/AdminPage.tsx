@@ -35,6 +35,28 @@ function AdminWorkspace() {
   const [notice, setNotice] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
 
+  const navigation = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const nav = navigation.current
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!nav || !active) return
+
+    function revealCurrent() {
+      if (!nav || !active) return
+      const bounds = nav.getBoundingClientRect()
+      const item = active.getBoundingClientRect()
+      if (item.left < bounds.left || item.right > bounds.right) {
+        nav.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2
+      }
+    }
+
+    const resize = new ResizeObserver(revealCurrent)
+    resize.observe(nav)
+    revealCurrent()
+    return () => resize.disconnect()
+  }, [section.id])
+
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [section.id, org])
 
   function edit(next: AdminMutation) { setNotice(''); setMutation(next) }
@@ -58,16 +80,16 @@ function AdminWorkspace() {
 
   return <div className="admin-shell">
     <a className="skip-link" href="#admin-main">Ir para o conteúdo</a>
-    <aside className="admin-rail" aria-label="Abelha Admin">
+    <header className="admin-rail" aria-label="Abelha Admin">
       <div className="admin-brand"><img src="/bee-mark.png" alt=""/><span>Abelha <strong>Admin</strong></span></div>
-      <nav className="admin-navigation" aria-label="Navegação administrativa">
+      <nav ref={navigation} className="admin-navigation" aria-label="Navegação administrativa">
         {sections.map(({ id, label, icon: Icon }) => <Link key={id} to={id === 'overview' ? '/admin' : `/admin?section=${id}`}
           aria-current={section.id === id ? 'page' : undefined} className={`admin-nav-item${section.id === id ? ' admin-nav-active' : ''}`}>
           <Icon size={18} strokeWidth={1.8} aria-hidden="true"/><span>{label}</span>
         </Link>)}
       </nav>
       <div className="admin-rail-footer"><ThemeToggle/><Link to="/" className="admin-inline-link"><ArrowLeft size={17} aria-hidden="true"/> CRM</Link></div>
-    </aside>
+    </header>
     <main id="admin-main" className="admin-main" tabIndex={-1}>
       <header className="admin-heading page-heading">
         <div><h1 ref={heading} tabIndex={-1}>{section.label}</h1><p className="page-subtitle">{section.description}</p></div>

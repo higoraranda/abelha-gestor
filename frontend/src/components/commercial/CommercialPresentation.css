@@ -6,7 +6,7 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.offer--public { min-height: 100svh; }
+.offer--public { min-height: 100svh; background: var(--workspace-canvas); }
 .offer-toolbar {
   position: sticky;
   top: 0;

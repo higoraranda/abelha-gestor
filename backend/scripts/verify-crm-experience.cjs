@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const { mkdir } = require('node:fs/promises')
 const path = require('node:path')
 
-module.exports = async function verifyCrm({ page, pg, owner, origin, client, projectId, title, directory }) {
+module.exports = async function verifyCrm({ page, pg, owner, origin, client, projectId, title, directory, seedProjects }) {
   await pg.query(`
     INSERT INTO saas_selective_flags(organization_id,feature_key,enabled)
     SELECT $1,key,true FROM saas_features
@@ -127,7 +127,6 @@ module.exports = async function verifyCrm({ page, pg, owner, origin, client, pro
   await go('growth')
   await heading('Abelha Growth').waitFor()
   await button('Indicadores').click()
-  await heading('Indicadores do período',2).waitFor()
   await heading('Atividade comercial',2).waitFor()
   await go('leads')
   await heading('Busca Lead').waitFor()
@@ -172,9 +171,26 @@ module.exports = async function verifyCrm({ page, pg, owner, origin, client, pro
   console.log('PASS 2.0.2: projetos, checklist persistido, ficha, baixa, contrato, painel, Growth, Busca Lead e Configurações.')
 
   if (!directory) return
+  await seedProjects()
   await mkdir(directory,{recursive:true})
+  await pg.query(`
+    INSERT INTO reminders(organization_id,title,description,due_at,linked_type,linked_id)
+    SELECT $1, kind || ' · ' || offset_day, 'Compromisso sintético da comparação visual.',
+      ((now() AT TIME ZONE 'America/Sao_Paulo')::date + offset_day + make_time(9 + offset_day % 8, 0, 0)) AT TIME ZONE 'America/Sao_Paulo',
+      'client',$2
+    FROM generate_series(0,11) AS offset_day
+    CROSS JOIN LATERAL (SELECT (ARRAY['Retorno','Revisão','Alinhamento','Entrega'])[1 + offset_day % 4] AS kind) event
+  `,[owner.organization_id,client.id])
+  await pg.query(`
+    INSERT INTO receivables(organization_id,client_id,contract_id,description,kind,amount,due_date,status,paid_at)
+    SELECT $1,$2,$3,'Pagamento de teste · ' || n,'setup_installment',400 + n * 115,
+      snapshot_day::date,'paid',snapshot_day AT TIME ZONE 'America/Sao_Paulo'
+    FROM generate_series(1,5) n
+    CROSS JOIN LATERAL (SELECT date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') - n * interval '1 month' + interval '6 days' AS snapshot_day) fixture
+  `,[owner.organization_id,client.id,receipt.contract_id])
   const screens = [
     ['overview','overview','Visão geral',()=>metrics.getByText(/850,00/).first().waitFor()],
+    ['agenda','agenda','Agenda',()=>page.getByRole('button',{name:'Novo compromisso',exact:true}).waitFor()],
     ['finance','finance','Financeiro',()=>page.getByText('Cobrança sintética',{exact:true}).first().waitFor()],
     ['growth','growth','Abelha Growth',()=>button('Plano de ação').waitFor()],
     ['growth-indicators','growth','Abelha Growth',async()=>{await button('Indicadores').click();await heading('Atividade comercial',2).waitFor()}],
@@ -187,7 +203,7 @@ module.exports = async function verifyCrm({ page, pg, owner, origin, client, pro
     await go(route)
     await heading(pageTitle).waitFor()
     await ready()
-    for(const [width,height] of [[1920,1080],[1440,900],[1280,800],[768,1024],[390,844]]){
+    for(const [width,height] of [[1440,900],[1920,1080],[1280,800],[768,1024],[390,844]]){
       await page.setViewportSize({width,height})
       for(const theme of ['dark','light']){
         const html=page.locator('html')
@@ -196,12 +212,25 @@ module.exports = async function verifyCrm({ page, pg, owner, origin, client, pro
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
         const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
         assert.ok(overflow<=1,name+' '+width+' '+theme+' overflow='+overflow)
+        if (width === 390) {
+          const active = page.locator('.workspace-modules [aria-current="page"]')
+          if (await active.count()) {
+            await page.waitForFunction(() => {
+              const nav = document.querySelector('.workspace-modules')
+              const current = nav?.querySelector('[aria-current=page]')
+              if (!current) return false
+              const frame = nav.getBoundingClientRect()
+              const item = current.getBoundingClientRect()
+              return item.left >= frame.left - 1 && item.right <= frame.right + 1
+            })
+          }
+        }
         await page.screenshot({path:path.join(directory,name+'-'+width+'x'+height+'-'+theme+'.png'),animations:'disabled'})
       }
     }
     await page.setViewportSize({width:1440,height:900})
   }
-  console.log('PASS 2.0.2 visual: 80 estados em oito telas, cinco resoluções e dois temas.')
+  console.log('PASS visual CRM: '+screens.length*10+' estados em cinco resoluções e dois temas.')
 }
 
 

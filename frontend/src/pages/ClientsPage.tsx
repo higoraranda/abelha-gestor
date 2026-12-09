@@ -141,11 +141,16 @@ export default function ClientsPage({
       <header className="page-heading clients-heading">
         <div>
           <h1 ref={titleRef} tabIndex={-1}>Clientes</h1>
-          <p className="page-subtitle">Gerencie sua carteira, mantenha contato e acompanhe os serviços contratados.</p>
+          <p className="page-subtitle">Carteira comercial e serviços contratados.</p>
         </div>
+        {!hasFilters && clients.data && <p className="clients-heading-count" aria-live="polite">
+          <span className="clients-heading-symbol"><ContactRound size={20} aria-hidden="true"/></span>
+          <span><strong>{total.toLocaleString('pt-BR')}</strong><small>{total === 1 ? 'contato na carteira' : 'contatos na carteira'}</small></span>
+        </p>}
         <button type="button" className="button button-primary" onClick={() => setShowNew(true)}><Plus size={18} /> Novo contato</button>
       </header>
-      <section className="clients-surface clients-controls" aria-label="Filtros de clientes">
+      <section aria-label="Diretório de clientes" className="clients-results" aria-busy={clients.loading}>
+      <section className="clients-controls" aria-label="Filtros de clientes">
         <div className="clients-search">
           <Search size={18} aria-hidden="true" />
           <input type="search" aria-label="Buscar clientes" value={search} placeholder="Nome, e-mail, WhatsApp ou serviço"
@@ -168,27 +173,26 @@ export default function ClientsPage({
           onClick={() => { setFavorites(!favorites); setPage(1) }}>
           <Star size={16} fill={favorites ? 'currentColor' : 'none'} /> Favoritos
         </button>
+        <div className="clients-actions clients-display-controls">
+          <label className="clients-sort">
+            <ArrowDownWideNarrow size={17} aria-hidden="true" />
+            <select aria-label="Ordenar clientes" value={sort} onChange={event => { setSort(event.target.value); setPage(1) }}>
+              <option value="recent">Mais recentes</option>
+              <option value="name_asc">Nome de A a Z</option>
+              <option value="name_desc">Nome de Z a A</option>
+              <option value="renewal">Fim de vigência</option>
+            </select>
+          </label>
+          <div className="clients-view-toggle" role="group" aria-label="Visualização de clientes">
+            <button type="button" title="Cartões" aria-label="Cartões" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={17} /></button>
+            <button type="button" title="Lista" aria-label="Lista" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={18} /></button>
+          </div>
+        </div>
       </section>
-      <section aria-label="Diretório de clientes" className="clients-results" aria-busy={clients.loading}>
         <div className="clients-results-bar">
           <p aria-live="polite"><strong>{hasFilters ? 'Resultados' : 'Sua carteira'}</strong>
-            {clients.data && <span>{total.toLocaleString('pt-BR')} {total === 1 ? 'contato' : 'contatos'}</span>}
+            {hasFilters && clients.data && <span>{total.toLocaleString('pt-BR')} {total === 1 ? 'contato' : 'contatos'}</span>}
           </p>
-          <div className="clients-actions">
-            <label className="clients-sort">
-              <ArrowDownWideNarrow size={17} aria-hidden="true" />
-              <select aria-label="Ordenar clientes" value={sort} onChange={event => { setSort(event.target.value); setPage(1) }}>
-                <option value="recent">Mais recentes</option>
-                <option value="name_asc">Nome de A a Z</option>
-                <option value="name_desc">Nome de Z a A</option>
-                <option value="renewal">Fim de vigência</option>
-              </select>
-            </label>
-            <div className="clients-view-toggle" role="group" aria-label="Visualização de clientes">
-              <button type="button" title="Cartões" aria-label="Cartões" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={17} /></button>
-              <button type="button" title="Lista" aria-label="Lista" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={18} /></button>
-            </div>
-          </div>
         </div>
         {error && <p role="alert" className="form-error clients-error">{error}</p>}
         {clients.error ? <div className="clients-surface"><ErrorState message={clients.error} retry={clients.reload} /></div> :
