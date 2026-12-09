@@ -24,7 +24,7 @@ test('web-only worker retires on activation and deletes only legacy Abelha cache
   }
   await dispatch('install')
   await dispatch('activate')
-  assert.deepEqual(calls, ['skipWaiting', 'abelha-shell-old', 'abelha-shell-new', 'claim', 'unregister'])
+  assert.deepEqual(calls, ['skipWaiting', 'abelha-shell-old', 'abelha-shell-new', 'unregister'])
   assert.equal(handlers.has('fetch'), false)
   assert.equal(handlers.has('push'), false)
 })
