@@ -10,6 +10,7 @@ import bcrypt from 'bcryptjs'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
+import { businessDay } from './crm'
 type Route={endpoint:string;method:string;route:string;kind:string;module:string}
 type Check={case:string;status:number;verdict:'positive'|'negative'}
 const {inventory,sourceFingerprint,receiptPath}=require(resolve('scripts/map-access.cjs')) as {
@@ -115,6 +116,7 @@ test('parametric route authorization in production routers over real synthetic A
     await pg.exec(readFileSync('src/db/migrations/20261201_saas_lead_research.sql','utf8'))
     await pg.query("INSERT INTO saas_organization_plans(organization_id,plan_code,source) VALUES($1,'pro','manual')",[ownerIds.organization_id])
     await pg.exec(readFileSync('src/db/migrations/20261201_saas_growth.sql','utf8'))
+    await pg.exec(readFileSync('src/db/migrations/20261210_finance_income.sql','utf8'))
     const [ordinaryOwner]=(await pg.query<{id:string;organization_id:string}>(`
       WITH org AS (INSERT INTO organizations(name) VALUES('Organização comum') RETURNING id)
       INSERT INTO users(organization_id,name,email,password_hash,account_role)
@@ -250,7 +252,7 @@ test('parametric route authorization in production routers over real synthetic A
         assert.deepEqual(await allowed.json(),{enabled:true})
         const denied=await exercise(guestA,row.endpoint,'membro consulta disponibilidade sem grant',200,'negative')
         assert.deepEqual(await denied.json(),{enabled:false})
-      }else if(row.kind==='owner'||row.kind==='ownerIssuer'||row.kind==='personalOwner'||row.kind==='commercialOwner'){
+      }else if(row.kind==='owner'||row.kind==='ownerIssuer'||row.kind==='personalOwner'||row.kind==='commercialOwner'||row.kind==='financeIncome'){
         await (await exercise(guestA,row.endpoint,'membro A (outro tenant)',403,'negative')).body?.cancel()
         await (await exercise(guestB,row.endpoint,'membro B (outro tenant)',403,'negative')).body?.cancel()
       }else if(row.kind==='member'){
@@ -685,6 +687,108 @@ test('parametric route authorization in production routers over real synthetic A
       data:{name:'Cliente teste Beta A',organization_id:ownerIds.organization_id,user_id:testerB.id},
     })).json() as {id:string;organizationId:string}
     assert.equal(aClient.organizationId,testerA.organizationId)
+    const day = businessDay()
+    const future = new Date(day + 'T00:00:00Z')
+    future.setUTCDate(future.getUTCDate() + 7)
+    const nextWeek = future.toISOString().slice(0, 10)
+    const standaloneInput = {description:'Entrada sintética',amount:'18.27',category:'services',dueDate:day,status:'open'}
+    const postIncome = 'POST /api/v1/finance/income'
+    const incomePath = 'PATCH /api/v1/finance/income/:id'
+    const paymentPath = 'PATCH /api/v1/finance/receivables/:receivableId'
+    const recurrencePath = 'PATCH /api/v1/finance/recurrences/:id'
+    const listIncome = 'GET /api/v1/finance/receivables'
+    const summaryPath = 'GET /api/v1/finance/summary'
+    const unlinked = await (await exercise(betaA,postIncome,'Beta cria entrada avulsa sem contrato ou cliente',201,'positive',{data:standaloneInput})).json() as {
+      id:string; clientId:null; contractId:null; amount:number; origin:string
+    }
+    assert.deepEqual([unlinked.clientId,unlinked.contractId,unlinked.amount,unlinked.origin],[null,null,18.27,'standalone'])
+    await (await exercise(betaA,postIncome,'rejeita valor com fração de centavo',400,'negative',{data:{...standaloneInput,amount:'18.271'}})).body?.cancel()
+    await (await exercise(betaA,postIncome,'rejeita data civil inválida',400,'negative',{data:{...standaloneInput,dueDate:'2026-02-29'}})).body?.cancel()
+    await (await exercise(betaB,postIncome,'rejeita cliente de outro tenant',404,'negative',{data:{...standaloneInput,clientId:aClient.id}})).body?.cancel()
+    await (await exercise(betaB,incomePath,'não edita entrada de outro tenant',404,'negative',{params:{id:unlinked.id},data:standaloneInput})).body?.cancel()
+    const linked = await (await exercise(betaA,postIncome,'Beta cria entrada vinculada a cliente',201,'positive',{
+      data:{...standaloneInput,clientId:aClient.id,status:'paid',paidAt:day},
+    })).json() as {id:string;clientId:string}
+    assert.equal(linked.clientId,aClient.id)
+    const statement = await (await exercise(betaA,'GET /api/v1/finance/clients/:clientId','extrato inclui entrada vinculada',200,'positive',{
+      params:{clientId:aClient.id},
+    })).json() as {paidAmount:number;activeMrr:number;receivables:{id:string}[]}
+    assert.equal(statement.paidAmount,18.27)
+    assert.equal(statement.activeMrr,0)
+    assert.equal(statement.receivables[0].id,linked.id)
+    const picker = await (await exercise(betaA,'GET /api/v1/finance/income-clients','seletor de clientes da própria organização',200,'positive')).json()
+    assert.deepEqual(picker,[{id:aClient.id,name:'Cliente teste Beta A'}])
+    await (await exercise(betaA,incomePath,'atualiza entrada avulsa',200,'positive',{params:{id:unlinked.id},data:{...standaloneInput,amount:'20.31'}})).body?.cancel()
+    const betaOtherEntries = await (await exercise(betaB,listIncome,'filtragem não alcança outra organização',200,'negative',{
+      query:'?origin=standalone&clientId='+aClient.id+'&page=1',
+    })).json()
+    assert.deepEqual(betaOtherEntries,[])
+    const unlinkedEntries = await (await exercise(betaA,listIncome,'filtra entrada avulsa sem cliente por período, categoria e status',200,'positive',{
+      query:'?origin=standalone&clientId=none&category=services&status=open&page=1&from='+day+'&to='+day,
+    })).json() as {id:string}[]
+    assert.deepEqual(unlinkedEntries.map(entry=>entry.id),[unlinked.id])
+    await (await exercise(betaA,'DELETE /api/v1/finance/income/:id','cancela receita avulsa sem apagar o registro',204,'positive',{
+      params:{id:unlinked.id},
+    })).body?.cancel()
+
+    const ruleInput = {description:'Mensalidade sintética',amount:'600.01',category:'subscriptions',clientId:aClient.id,frequency:'monthly',firstDueDate:day}
+    const rule = await (await exercise(betaA,'POST /api/v1/finance/recurrences','Beta cria recorrência e gera cobranças',201,'positive',{data:ruleInput})).json() as {id:string}
+    const otherRules = await (await exercise(betaB,'GET /api/v1/finance/recurrences','recorrência inacessível em outro tenant',200,'negative')).json()
+    assert.deepEqual(otherRules,[])
+    const sameRules = await (await exercise(betaA,'GET /api/v1/finance/recurrences','recorrência persistida na própria carteira',200,'positive')).json() as {id:string}[]
+    assert.deepEqual(sameRules.map(value=>value.id),[rule.id])
+    await (await exercise(betaB,recurrencePath,'não altera recorrência de outro tenant',404,'negative',{params:{id:rule.id},data:{action:'cancel'}})).body?.cancel()
+    const [occurrence] = await (await exercise(betaA,listIncome,'primeira cobrança materializada',200,'positive',{
+      query:'?origin=recurring&from='+day+'&to='+day,
+    })).json() as {id:string;recurrenceId:string}[]
+    assert.equal(occurrence.recurrenceId,rule.id)
+    await (await exercise(betaA,paymentPath,'confirma ocorrência individual',200,'positive',{params:{receivableId:occurrence.id},data:{status:'paid',paidAt:day}})).body?.cancel()
+    await (await exercise(betaA,paymentPath,'reabre ocorrência individual',200,'positive',{params:{receivableId:occurrence.id},data:{status:'open'}})).body?.cancel()
+    await (await exercise(betaA,paymentPath,'confirma novamente ocorrência individual',200,'positive',{params:{receivableId:occurrence.id},data:{status:'paid',paidAt:day}})).body?.cancel()
+    await (await exercise(betaA,recurrencePath,'recusa mudar calendário de vencimento já recebido',409,'negative',{
+      params:{id:rule.id},data:{...ruleInput,firstDueDate:nextWeek,action:'edit'},
+    })).body?.cancel()
+    await (await exercise(betaA,recurrencePath,'edita apenas ocorrências futuras em aberto',200,'positive',{
+      params:{id:rule.id},data:{...ruleInput,amount:'615.02',action:'edit'},
+    })).body?.cancel()
+    const revised = await (await exercise(betaA,listIncome,'mantém valor confirmado e atualiza previsões',200,'positive',{
+      query:'?origin=recurring&page=1',
+    })).json() as {id:string;amount:number;status:string}[]
+    assert.equal(revised.find(row=>row.id===occurrence.id)?.amount,600.01)
+    assert.ok(revised.some(row=>row.status==='open'&&row.amount===615.02))
+    const readSummary = async (expectedMrr:number) => {
+      const summary = await (await exercise(betaA,summaryPath,'MRR e recebidos conciliam com as origens',200,'positive')).json() as {
+        activeMrr:number;receivedMonth:number;projectedTotal:number;openAmount:number
+      }
+      assert.equal(summary.activeMrr,expectedMrr)
+      assert.equal(summary.receivedMonth,618.28)
+      return summary
+    }
+    await readSummary(615.02)
+    for (const action of ['pause','resume','cancel']) {
+      await (await exercise(betaA,recurrencePath,'transição '+action+' preserva recebidos',200,'positive',{
+        params:{id:rule.id},data:{action},
+      })).body?.cancel()
+      const summary = await readSummary(action === 'resume' ? 615.02 : 0)
+      if(action !== 'resume') {
+        assert.equal(summary.projectedTotal,618.28)
+        assert.equal(summary.openAmount,0)
+      }
+    }
+    const reportBefore=await (await exercise(owner,'GET /api/v1/crm/reports','relatório antes de nova entrada',200,'positive',{
+      query:'?from='+day+'&to='+day,
+    })).json() as {received:number}
+    const reportIncome=await (await exercise(owner,postIncome,'proprietário registra entrada recebida',201,'positive',{
+      data:{...standaloneInput,status:'paid',paidAt:day},
+    })).json() as {id:string}
+    const reportAfter=await (await exercise(owner,'GET /api/v1/crm/reports','receita avulsa aparece no relatório',200,'positive',{
+      query:'?from='+day+'&to='+day,
+    })).json() as {received:number}
+    assert.equal(Math.round((reportAfter.received-reportBefore.received)*100),1827)
+    const exportResponse=await exercise(owner,'GET /api/v1/crm/export','CSV inclui entrada avulsa e categoria',200,'positive',{
+      query:'?format=csv&table=receivables',
+    })
+    assert.match(await exportResponse.text(),new RegExp(reportIncome.id+'.+"standalone".+"services"'))
     const aSearch=await (await exercise(betaA,'GET /api/v1/crm/search','busca na carteira Beta A',200,'positive',{
       query:'?q=Cliente%20teste%20Beta%20A',
     })).json() as {id:string}[]
@@ -733,6 +837,11 @@ test('parametric route authorization in production routers over real synthetic A
     await (await exercise(betaB,'GET /api/v1/crm/opportunities','concessão individual não chega à Beta B',403,'negative')).body?.cancel()
     await permission('beta.pipeline','inherit')
     await (await exercise(betaA,'GET /api/v1/crm/opportunities','Pipeline revogado na mesma sessão',403,'negative')).body?.cancel()
+    await permission('beta.finance','deny')
+    await (await exercise(betaA,'GET /api/v1/finance/recurrences','recorrências revogadas na mesma sessão',403,'negative')).body?.cancel()
+    await (await exercise(betaA,postIncome,'registro avulso revogado na mesma sessão',403,'negative',{data:standaloneInput})).body?.cancel()
+    await (await exercise(betaB,'GET /api/v1/finance/recurrences','revogação da Beta A não altera a Beta B',200,'positive')).body?.cancel()
+    await permission('beta.finance','inherit')
     await permission('beta.personal_finance','deny')
     await (await exercise(betaA,'GET /api/v1/personal/finance','finanças pessoais revogadas na mesma sessão',403,'negative')).body?.cancel()
     const [subscriptionNotice]=await sql`INSERT INTO personal_notifications(organization_id,user_id,event_key,title,detail,url)

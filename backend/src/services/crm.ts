@@ -29,7 +29,8 @@ export function csvCell(value:unknown):string { let text=value == null ? '' : ty
 export const EXPORT_FIELDS:Record<string,string[]> = {
   clients:['id','organization_id','company_id','name','email','whatsapp','notes','favorite','created_at'],
   client_contracts:['id','organization_id','client_id','catalog_item_id','service_name','service_description','service_snapshot','gross_amount','discount_percent','final_amount','payment_method','monthly_fee','monthly_due_day','development_start_date','development_end_date','contract_end_date','status','notes','created_at','updated_at'],
-  receivables:['id','organization_id','client_id','contract_id','kind','installment_number','description','amount','due_date','status','paid_at','created_at','updated_at'],
+  receivables:['id','organization_id','client_id','contract_id','kind','installment_number','description','amount','due_date','status','paid_at','created_at','updated_at','recurrence_id','category','notes'],
+  finance_recurrences:['id','organization_id','client_id','description','amount','category','frequency','first_due_date','end_date','notes','status','created_at','updated_at'],
   expenses:['id','organization_id','description','category','amount','expense_date','status','paid_at','notes','created_at','updated_at'],
   reminders:['id','organization_id','title','description','due_at','completed','linked_type','linked_id','is_next_action','created_at'],
   client_notes:['id','organization_id','client_id','body','created_at'],

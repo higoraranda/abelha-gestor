@@ -1,0 +1,120 @@
+.finance-hub {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.finance-income-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.finance-income-actions .button {
+  white-space: normal;
+}
+
+.finance-hub .finance-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.finance-hub .finance-indicators {
+  grid-column: 1 / -1;
+}
+
+.finance-hero-actions {
+  justify-content: flex-end;
+}
+
+.finance-hub .finance-income-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+}
+
+.finance-income-filters label,
+.finance-expense-filters label {
+  display: grid;
+  gap: 5px;
+  font-size: .83rem;
+  color: var(--ink-soft);
+}
+
+.finance-income-filters input,
+.finance-expense-filters input {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 9px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+.finance-income-filters select {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 9px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+.finance-income-filters input,
+.finance-income-filters select {
+  width: 100%;
+  min-width: 0;
+}
+
+.finance-income-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finance-income-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(120px, 0.7fr) minmax(180px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.finance-income-row > div:not(.finance-income-actions) {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.finance-income-row small {
+  color: var(--ink-soft);
+}
+
+.finance-charge-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.finance-income-pagination {
+  justify-content: center;
+  padding: 12px;
+}
+
+@media (max-width: 680px) {
+  .finance-hub .finance-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finance-income-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 14px;
+  }
+
+  .finance-income-row .finance-income-actions {
+    grid-column: 1 / -1;
+  }
+
+  .finance-hero-actions > .button {
+    flex: 1 0 auto;
+  }
+}

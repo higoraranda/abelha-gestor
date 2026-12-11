@@ -19,10 +19,11 @@ const rules: Record<string, Rule[]> = {
     [['PATCH'], new RegExp(`^/${id}$`), 'crm.basic','commercial.contracts'],
   ],
   finance: [
-    [read, /^\/(?:summary|clients|expenses|receivables)$/, 'beta.finance'],
+    [read, /^\/(?:summary|clients|expenses|receivables|income-clients|recurrences)$/, 'beta.finance'],
     [read, new RegExp(`^/clients/${id}$`), 'beta.finance'],
-    [['POST'], /^\/expenses$/, 'beta.finance'],
-    [['PATCH'], new RegExp(`^/(?:expenses|receivables)/${id}$`), 'beta.finance'],
+    [['POST'], /^\/(?:expenses|income|recurrences)$/, 'beta.finance'],
+    [['PATCH'], new RegExp(`^/(?:expenses|receivables|income|recurrences)/${id}$`), 'beta.finance'],
+    [['DELETE'], new RegExp(`^/income/${id}$`), 'beta.finance'],
   ],
   catalog: [
     [['GET','HEAD','POST'], /^\/$/, 'crm.basic','commercial.contracts'],

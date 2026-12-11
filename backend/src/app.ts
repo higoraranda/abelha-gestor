@@ -19,6 +19,8 @@ import { createCommercialRouter } from "./routes/commercial"
 import { createSaasRouter } from "./routes/saas"
 import { createPlatformAdminRouter } from "./routes/platform-admin"
 
+import { startFinanceGeneration } from "./services/finance-income"
+
 const app = express()
 const PORT = process.env.PORT || 3000
 
@@ -57,8 +59,9 @@ app.get(["/health", "/api/v1/health"], (_req, res) => {
 })
 
 const HOST = process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
-app.listen(Number(PORT), HOST, () => {
+const server = app.listen(Number(PORT), HOST, () => {
   console.log(`Servidor rodando na porta ${PORT}`)
+  if (process.env.NODE_ENV !== 'test') server.once('close', startFinanceGeneration())
 })
 
 export default app

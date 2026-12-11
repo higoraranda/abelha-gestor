@@ -17,7 +17,7 @@ function text(value:unknown,max=240):string { const result=String(value ?? '').t
 function date(value:unknown,optional=false):string|null { if (!value && optional) return null; const result=String(value || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || !Number.isFinite(Date.parse(result+'T00:00:00Z')) || new Date(result+'T00:00:00Z').toISOString().slice(0,10)!==result) throw new HttpError(400,'Data inválida'); return result }
 function amount(value:unknown):number { const result=Number(value); if (!Number.isFinite(result) || result<=0 || result>9999999999.99) throw new HttpError(400,'Informe um valor positivo válido'); return Math.round(result*100)/100 }
 function pagination(req:Request) { return {limit:Math.min(100,Math.max(1,Number(req.query.limit)||50)),offset:(Math.max(1,Number(req.query.page)||1)-1)*Math.min(100,Math.max(1,Number(req.query.limit)||50))} }
-const betaExportTables=['clients','client_contracts','receivables','expenses','reminders','client_notes','delivery_tasks','catalog_items','companies','company_contacts']
+const betaExportTables=['clients','client_contracts','receivables','finance_recurrences','expenses','reminders','client_notes','delivery_tasks','catalog_items','companies','company_contacts']
 export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerOrBeta('crm',postgresDatabase(sql)),tenantMiddleware],settings=commercialSettings()) {
   const router=Router(); router.use(...middleware,mutationGuard)
   const projectUser = async (req: Request, write = false) => {
@@ -249,7 +249,7 @@ export function createCrmRouter(sql:any=db,middleware:RequestHandler[]=[ownerOrB
     const today=businessDay(); const [reminders,tasks,receivables,states]=await Promise.all([
       sql`SELECT id,title,due_at,completed,linked_id,is_next_action FROM reminders r WHERE organization_id=${org} AND NOT completed AND due_at < ((${today}::date+interval '1 day') AT TIME ZONE 'America/Sao_Paulo') AND (linked_type IS DISTINCT FROM 'growth' OR to_jsonb(r)->>'growth_user_id'=${growthUser})`,
       sql`SELECT id,title,due_date,status FROM delivery_tasks WHERE organization_id=${org} AND ${taskAccess(sql,user)} AND status<>'done' AND due_date<${today}::date`,
-      sql`SELECT r.id,r.description,r.due_date,r.status,r.client_id,cl.name AS client_name FROM receivables r JOIN clients cl ON cl.id=r.client_id AND cl.organization_id=r.organization_id WHERE r.organization_id=${org} AND r.status='open' AND r.due_date<${today}::date`,
+      sql`SELECT r.id,r.description,r.due_date,r.status,r.client_id,cl.name AS client_name FROM receivables r LEFT JOIN clients cl ON cl.id=r.client_id AND cl.organization_id=r.organization_id WHERE r.organization_id=${org} AND r.status='open' AND r.due_date<${today}::date`,
       sql`SELECT notification_key,read_at,dismissed FROM notification_states WHERE organization_id=${org}`,
     ]); return notificationItems({reminders,tasks,receivables},new Date(),states)
   }

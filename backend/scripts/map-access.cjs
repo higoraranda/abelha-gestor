@@ -13,6 +13,7 @@ const rules={
  commercial:['/api/v1/commercial','Fluxo comercial','createCommercialRouter'],
  crm:['/api/v1/crm','CRM e legados'],
  finance:['/api/v1/finance','Financeiro comercial'],integrations:['/api/v1/integrations','Integrações','createIntegrationsRouter'],
+ 'finance-income':['/api/v1/finance','Receitas do Financeiro comercial'],
  'member-modules':['/api/v1/member-modules','Administração de membros','createMemberModulesRouter'],
  personal:['/api/v1/personal','Projetos, preferências, notificações e histórico','createPersonalRouter'],
  'platform-admin':['/api/v1/platform-admin','Abelha Admin','createPlatformAdminRouter'],
@@ -24,6 +25,7 @@ const rules={
 }
 const policyDetails={
  owner:['Sessão Auth.js','Proprietário','Nenhum para membros','Organização da sessão','Não é carteira de membro','Entidade da organização'],
+ financeIncome:['Sessão Auth.js','Proprietário ou conta Beta com Financeiro','beta.finance para Beta','Organização da sessão','Carteira comercial da organização','Receitas, recorrências e clientes vinculados'],
  member:['Sessão Auth.js','Membro titular','Nenhum','Organização da sessão','Usuário da sessão','Preferências de exibição próprias; não elevam permissões'],
  ownerIssuer:['Sessão Auth.js','Proprietário emissor','Nenhum para membros','Organização do emissor','Emissor da sessão','Convites próprios e UUID do membro que resgatou o convite'],
  module:['Sessão Auth.js','Proprietário ou membro com grant','Individual','Organização da sessão','Usuário da sessão','Registro privado do usuário e organização'],
@@ -54,6 +56,7 @@ function policy(name,route,method){
  if(name==='member-modules')return [route==='/me'||route==='/me/preferences'?'member':'ownerIssuer']
  if(name==='saas')return ['saasAccess']
  if(name==='platform-admin')return ['platformAdmin']
+ if(name==='finance-income')return ['financeIncome']
  if(name==='growth')return ['prospectingPremium']
  if(name==='lead-intelligence')return ['prospectingPremium']
  if(name==='quote-models')return route.startsWith('/proposals')?['personalOwner']:['module','Calculadora']

@@ -1,5 +1,10 @@
 # Abelha | Roadmap multiusuário: entrega e gates
 
+## Entradas e recorrências no Financeiro
+
+Entrega em preparação para a Beta Privada web. [Regras financeiras, migração e validação](ABELHA-FINANCEIRO-RECEITAS.md).
+
+
 ## Abelha 2.0.5.3 — rollout visual
 
 O checkpoint `257a033` preserva o lock visual aprovado de shell e Visão geral. A expansão permanece na branch `codex/abelha-v2`. O gate inclui regressão visual com as mesmas fixtures da 2.0.5.2, jornadas de CRM e Personal, autenticação, Admin, PWA e revisão independente. A homologação exige frontend e backend no mesmo SHA e Preview protegido.

@@ -21,8 +21,13 @@ import {
   X,
 } from 'lucide-react'
 import ExpenseModal from '@/components/finance/ExpenseModal'
+import IncomeModal, { type IncomeEditor } from '@/components/finance/IncomeModal'
+import RecurrencePanel, { type RecurrenceAction } from '@/components/finance/RecurrencePanel'
+import { incomeCategories, incomeOrigins, type IncomeClient } from '@/components/finance/incomeLabels'
 import StatementModal from '@/components/finance/StatementModal'
 import { ErrorState, LoadingState } from '@/components/ui/DataState'
+import Modal from '@/components/ui/Modal'
+import { toast } from 'sonner'
 import { useRemote } from '@/hooks/useRemote'
 import { api } from '@/lib/api'
 import { today } from '@/types/crm'
@@ -32,11 +37,13 @@ import type {
   ExpenseStatus,
   FinanceClientDetail,
   FinanceClientSummary,
+  FinanceRecurrence,
   FinanceSummary,
   Receivable,
   ReceivableStatus,
 } from '@/types'
 import './FinancePage.css'
+import './FinanceIncome.css'
 
 const BASE = '/api/v1/finance'
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -64,9 +71,18 @@ const CASH_SERIES = [
 ] as const
 
 
-type Section = 'receivables' | 'clients' | 'expenses'
+type Section = 'receivables' | 'recurrences' | 'clients' | 'expenses'
 type ChargeFilter = ReceivableStatus | 'all'
 type ChargeAction = 'receive' | 'edit' | 'reopen'
+type IncomeConfirmation = { type: 'delete'; entry: Receivable } | { type: RecurrenceAction; entry: FinanceRecurrence }
+
+const actionLabels = {
+  delete: { title: 'Excluir entrada?', effect: 'A entrada será cancelada e sairá dos totais financeiros.', success: 'Entrada excluída.' },
+  pause: { title: 'Pausar recorrência?', effect: 'As próximas cobranças pendentes sairão da previsão.', success: 'Recorrência pausada.' },
+  resume: { title: 'Reativar recorrência?', effect: 'A geração será retomada para os vencimentos de hoje em diante.', success: 'Recorrência reativada.' },
+  cancel: { title: 'Cancelar recorrência?', effect: 'A geração será encerrada e as próximas cobranças pendentes sairão da previsão.', success: 'Recorrência cancelada.' },
+}
+const pageSize = 50
 
 function civilDate(value: string) {
   return new Date(value.slice(0, 10) + 'T00:00:00Z')
@@ -90,6 +106,7 @@ function Status({ type, children }: { type: string; children: ReactNode }) {
 }
 
 function chargeKind(item: Receivable) {
+  if (item.origin !== 'contract') return incomeOrigins[item.origin]
   return item.kind === 'monthly_fee' ? 'Mensalidade recorrente' : item.installmentNumber ? 'Parcela ' + item.installmentNumber : 'Parcela de implantação'
 }
 
@@ -115,7 +132,10 @@ function EmptyList({ title, message, children }: { title: string; message: strin
   </div>
 }
 
-function FinancialSummary({ data, error, retry, onExpense }: { data: FinanceSummary | null; error: string | null; retry: () => void; onExpense: () => void }) {
+function FinancialSummary({ data, error, retry, onExpense, onIncome }: {
+  data: FinanceSummary | null; error: string | null; retry: () => void; onExpense: () => void
+  onIncome: (editor: IncomeEditor) => void
+}) {
   const metrics = [
     { label: 'Recebido no mês', amount: data?.receivedMonth, icon: ArrowDownLeft, color: 'received' },
     { label: 'Gastos no mês', amount: data?.expensesMonth, icon: ArrowUpRight, color: 'expenses' },
@@ -127,13 +147,17 @@ function FinancialSummary({ data, error, retry, onExpense }: { data: FinanceSumm
     {error && <ErrorState message={error} retry={retry} />}
     <header className="finance-hero">
       <div><h1>Financeiro</h1>{month && <p className="finance-month">{currentMonthFormat.format(civilDate(month))}</p>}</div>
+      <div className="finance-income-actions finance-hero-actions">
+        <button type="button" className="button button-primary" onClick={() => onIncome({ type: 'income' })}><Plus size={17} aria-hidden="true" /> Registrar entrada</button>
+        <button type="button" className="button button-secondary" onClick={() => onIncome({ type: 'recurrences' })}>Nova recorrência</button>
+        <button type="button" className="button button-secondary" onClick={onExpense}>Registrar gasto</button>
+      </div>
       <section className="finance-indicators" aria-label="Resumo financeiro" aria-busy={!data && !error}>
         {metrics.map(({ label, amount, icon: Icon, color }) => <article className={'finance-indicator is-' + color} key={label}>
           <span className="finance-indicator-icon"><Icon size={20} aria-hidden="true" /></span>
           <div><p>{label}</p><strong>{amount !== undefined ? currency.format(amount) : '—'}</strong></div>
         </article>)}
       </section>
-      <button type="button" className="button button-primary finance-expense-action" onClick={onExpense}><Plus size={17} aria-hidden="true" /> Registrar gasto</button>
     </header>
   </>
 }
@@ -202,8 +226,10 @@ function ChargeTable({ items, onOpen, accessibleName }: { items: Receivable[]; o
     <table className="finance-table finance-charge-table" aria-label={accessibleName}>
       <thead><tr><th scope="col">Cobrança</th><th scope="col">Cliente</th><th scope="col">Vencimento</th><th scope="col">Valor</th><th scope="col">Situação</th><th scope="col"><span className="finance-sr-only">Detalhe</span></th></tr></thead>
       <tbody>{items.map(item => <tr key={item.id}>
-        <td><button className="finance-text-button" type="button" onClick={() => onOpen(item)}>{item.description || item.serviceName || 'Cobrança'}</button><small>{chargeKind(item)}{item.serviceName && ' · ' + item.serviceName}</small></td>
-        <td>{item.clientName || 'Cliente sem nome'}</td>
+        <td><button className="finance-text-button" type="button" onClick={() => onOpen(item)}>{item.description || item.serviceName || 'Cobrança'}</button>
+          <small>{[chargeKind(item), item.origin === 'contract' ? item.serviceName : item.category && incomeCategories[item.category]].filter(Boolean).join(' · ')}</small>
+        </td>
+        <td>{item.clientName || (item.clientId ? 'Cliente sem nome' : 'Sem cliente')}</td>
         <td>{formatDate(item.dueDate)}</td>
         <td className="finance-table-amount">{currency.format(item.amount)}</td>
         <td><Status type={item.status}>{RECEIVABLE_LABELS[item.status]}</Status></td>
@@ -214,7 +240,7 @@ function ChargeTable({ items, onOpen, accessibleName }: { items: Receivable[]; o
 }
 
 function ClientTable({ clients, onOpen }: { clients: FinanceClientSummary[]; onOpen: (id: string) => void }) {
-  return <div className="finance-table-scroll"><table className="finance-table" aria-label="Clientes com contratos">
+  return <div className="finance-table-scroll"><table className="finance-table" aria-label="Clientes com recebimentos">
     <thead><tr><th scope="col">Cliente e serviço</th><th scope="col">Vencimento</th><th scope="col">Falta receber</th><th scope="col">Situação</th><th scope="col"><span className="finance-sr-only">Ficha</span></th></tr></thead>
     <tbody>{clients.map(client => <tr key={client.clientId}>
       <td><div className="finance-client-cell">
@@ -318,7 +344,7 @@ function ClientRecord({ detail, onOpenCharge, onStatement, onOpenClient }: {
   </>
 }
 
-function ChargeRecord({ charge, action, paidAt, saving, error, notice, onDate, onAction, onSave, onShowClient, onOpenClient }: {
+function ChargeRecord({ charge, action, paidAt, saving, error, notice, onDate, onAction, onSave, onShowClient, onOpenClient, onEdit, onDelete }: {
   charge: Receivable
   action: ChargeAction | null
   paidAt: string
@@ -330,6 +356,8 @@ function ChargeRecord({ charge, action, paidAt, saving, error, notice, onDate, o
   onSave: (event: FormEvent<HTMLFormElement>) => void
   onShowClient: () => void
   onOpenClient?: (id: string, contractId?: string) => void
+  onEdit: () => void
+  onDelete: () => void
 }) {
   const actionHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (action) actionHeading.current?.focus() }, [action])
@@ -340,17 +368,19 @@ function ChargeRecord({ charge, action, paidAt, saving, error, notice, onDate, o
       <h3>{charge.description || charge.serviceName || 'Cobrança'}</h3>
       <strong className="finance-document-amount">{currency.format(charge.amount)}</strong>
       <dl>
-        <div><dt>Cliente</dt><dd>{charge.clientName || 'Cliente sem nome'}</dd></div>
+        <div><dt>Cliente</dt><dd>{charge.clientName || (charge.clientId ? 'Cliente sem nome' : 'Sem cliente')}</dd></div>
         <div><dt>Vencimento</dt><dd>{formatDate(charge.dueDate)}</dd></div>
-        <div><dt>Serviço</dt><dd>{charge.serviceName || '—'}</dd></div>
+        {charge.origin === 'contract' && <div><dt>Serviço</dt><dd>{charge.serviceName || '—'}</dd></div>}
+        {charge.category && <div><dt>Categoria</dt><dd>{incomeCategories[charge.category]}</dd></div>}
         <div><dt>Tipo</dt><dd>{chargeKind(charge)}</dd></div>
         {charge.paidAt && <div><dt>Recebido em</dt><dd>{formatDate(charge.paidAt)}</dd></div>}
       </dl>
+      {charge.notes && <p className="finance-charge-notes">{charge.notes}</p>}
     </section>
     {notice && <p className="finance-notice" role="status"><Check size={17} aria-hidden="true" />{notice}</p>}
     {action ? <form className="finance-charge-form" onSubmit={onSave}>
       <h3 ref={actionHeading} tabIndex={-1}>{action === 'reopen' ? 'Reabrir cobrança?' : action === 'edit' ? 'Editar recebimento' : 'Registrar recebimento'}</h3>
-      {action === 'reopen' ? <p>A cobrança voltará para as pendências do cliente.</p> : <label className="form-field"><span>Data do pagamento</span><input type="date" required value={paidAt} onChange={event => onDate(event.target.value)} /></label>}
+      {action === 'reopen' ? <p>A cobrança voltará para as pendências.</p> : <label className="form-field"><span>Data do pagamento</span><input type="date" required max={today()} value={paidAt} onChange={event => onDate(event.target.value)} /></label>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="finance-drawer-actions">
         <button type="submit" className="button button-primary" disabled={saving || (action !== 'reopen' && !paidAt)}>{saving ? 'Salvando…' : actionLabel}</button>
@@ -362,11 +392,15 @@ function ChargeRecord({ charge, action, paidAt, saving, error, notice, onDate, o
         <button type="button" className="button button-secondary" onClick={() => onAction('reopen')}><Undo2 size={15} aria-hidden="true" /> Reabrir</button>
       </>}
       {(charge.status === 'open' || charge.status === 'overdue') && <button type="button" className="button button-primary" onClick={() => onAction('receive')}><Check size={16} aria-hidden="true" /> Dar baixa</button>}
+      {charge.origin === 'standalone' && charge.status !== 'cancelled' && <>
+        <button type="button" className="button button-secondary" onClick={onEdit}>Editar entrada</button>
+        <button type="button" className="button button-quiet" onClick={onDelete}>Excluir entrada</button>
+      </>}
     </div>}
-    <div className="finance-drawer-links">
+    {charge.clientId && <div className="finance-drawer-links">
       <button type="button" className="button button-quiet" onClick={onShowClient} disabled={saving}><UsersRound size={16} aria-hidden="true" /> Ver ficha financeira</button>
-      {onOpenClient && <button type="button" className="button button-quiet" onClick={() => onOpenClient(charge.clientId, charge.contractId)} disabled={saving}>Ver contrato <ArrowUpRight size={15} aria-hidden="true" /></button>}
-    </div>
+      {onOpenClient && charge.contractId && <button type="button" className="button button-quiet" onClick={() => onOpenClient(charge.clientId!, charge.contractId!)} disabled={saving}>Ver contrato <ArrowUpRight size={15} aria-hidden="true" /></button>}
+    </div>}
   </>
 }
 
@@ -377,10 +411,14 @@ export default function FinancePage({ focusId, onOpenClient }: {
   const [section, setSection] = useState<Section>(focusId ? 'clients' : 'receivables')
   const [chargeFilter, setChargeFilter] = useState<ChargeFilter>('all')
   const [chargeSearch, setChargeSearch] = useState('')
+  const [incomeFilters, setIncomeFilters] = useState({ from: '', to: '', clientId: '', origin: '', category: '' })
+  const [chargePage, setChargePage] = useState(1)
   const [clientSearch, setClientSearch] = useState('')
   const [expenseSearch, setExpenseSearch] = useState('')
   const [expenseCategory, setExpenseCategory] = useState('all')
   const [expenseStatus, setExpenseStatus] = useState('all')
+  const [expenseFrom, setExpenseFrom] = useState('')
+  const [expenseTo, setExpenseTo] = useState('')
   const [clientId, setClientId] = useState<string | null>(focusId ?? null)
   const [charge, setCharge] = useState<Receivable | null>(null)
   const [action, setAction] = useState<ChargeAction | null>(null)
@@ -393,17 +431,53 @@ export default function FinancePage({ focusId, onOpenClient }: {
   const [expenseNotice, setExpenseNotice] = useState<string | null>(null)
   const [showExpenseModal, setShowExpenseModal] = useState(false)
   const [showStatement, setShowStatement] = useState(false)
+  const [editor, setEditor] = useState<IncomeEditor | null>(null)
+  const [confirmation, setConfirmation] = useState<IncomeConfirmation | null>(null)
+  const [confirmationError, setConfirmationError] = useState<string | null>(null)
+  const [savingConfirmation, setSavingConfirmation] = useState(false)
   const chargeQuery = useDebouncedSearch(chargeSearch)
   const clientQuery = useDebouncedSearch(clientSearch)
   const expenseQuery = useDebouncedSearch(expenseSearch)
 
   const summary = useRemote<FinanceSummary>(BASE + '/summary')
-  const charges = useRemote<Receivable[]>(section === 'receivables' ? BASE + '/receivables?' + new URLSearchParams({ status: chargeFilter, search: chargeQuery }) : null)
+  const charges = useRemote<Receivable[]>(section === 'receivables' ? BASE + '/receivables?' + new URLSearchParams({
+    ...incomeFilters, status: chargeFilter, search: chargeQuery, order: 'desc', page: String(chargePage),
+  }) : null)
+  const incomeClients = useRemote<IncomeClient[]>(editor || section === 'receivables' ? BASE + '/income-clients' : null)
   const clients = useRemote<FinanceClientSummary[]>(section === 'clients' ? BASE + '/clients?' + new URLSearchParams({ search: clientQuery }) : null)
-  const expenses = useRemote<Expense[]>(section === 'expenses' ? BASE + '/expenses?' + new URLSearchParams({ category: expenseCategory, status: expenseStatus, search: expenseQuery }) : null)
+  const expenses = useRemote<Expense[]>(section === 'expenses' ? BASE + '/expenses?' + new URLSearchParams({
+    category: expenseCategory, status: expenseStatus, search: expenseQuery, from: expenseFrom, to: expenseTo,
+  }) : null)
   const detail = useRemote<FinanceClientDetail>(clientId ? BASE + '/clients/' + clientId : null)
 
   const expensesTotal = expenses.data?.reduce((sum, expense) => sum + expense.amount, 0) ?? 0
+
+  function filterIncome(name: keyof typeof incomeFilters, value: string) {
+    setIncomeFilters(previous => ({ ...previous, [name]: value }))
+    setChargePage(1)
+  }
+
+  function askIncomeAction(next: IncomeConfirmation) {
+    setConfirmationError(null)
+    setConfirmation(next)
+  }
+
+  async function confirmIncomeAction() {
+    if (!confirmation || savingConfirmation) return
+    setSavingConfirmation(true)
+    setConfirmationError(null)
+    const { type, entry } = confirmation
+    try {
+      if (type === 'delete') {
+        await api.delete(BASE + '/income/' + entry.id)
+        chooseCharge(null)
+      } else await api.patch(BASE + '/recurrences/' + entry.id, { action: type })
+      toast.success(actionLabels[type].success)
+      setConfirmation(null)
+    } catch (error) {
+      setConfirmationError(error instanceof Error ? error.message : 'Não foi possível concluir a operação.')
+    } finally { setSavingConfirmation(false) }
+  }
 
   function chooseCharge(item: Receivable | null) {
     setCharge(item)
@@ -458,7 +532,8 @@ export default function FinancePage({ focusId, onOpenClient }: {
   }
 
   return <div className="module-page finance-hub">
-    <FinancialSummary data={summary.data} error={summary.error} retry={summary.reload} onExpense={() => setShowExpenseModal(true)} />
+    <FinancialSummary data={summary.data} error={summary.error} retry={summary.reload}
+      onExpense={() => setShowExpenseModal(true)} onIncome={setEditor} />
 
     <div className="finance-workbench">
       <div className="finance-analytics">
@@ -467,35 +542,62 @@ export default function FinancePage({ focusId, onOpenClient }: {
       </div>
       <Tabs.Root className="finance-card finance-operations" value={section} onValueChange={value => setSection(value as Section)}>
       <Tabs.List className="finance-operations-tabs" aria-label="Áreas do financeiro">
-        <Tabs.Trigger value="receivables"><ReceiptText size={17} aria-hidden="true" /> Cobranças</Tabs.Trigger>
+        <Tabs.Trigger value="receivables"><ReceiptText size={17} aria-hidden="true" /> Entradas</Tabs.Trigger>
+        <Tabs.Trigger value="recurrences"><Repeat2 size={17} aria-hidden="true" /> Recorrências</Tabs.Trigger>
         <Tabs.Trigger value="clients"><UsersRound size={17} aria-hidden="true" /> Clientes</Tabs.Trigger>
         <Tabs.Trigger value="expenses"><Wallet size={17} aria-hidden="true" /> Gastos</Tabs.Trigger>
       </Tabs.List>
 
       <Tabs.Content value="receivables">
         <div className="finance-hub-toolbar">
-          <ChargeFilters value={chargeFilter} onChange={setChargeFilter} />
-          <FinanceSearch label="Pesquisar cobranças" value={chargeSearch} onChange={setChargeSearch} />
+          <ChargeFilters value={chargeFilter} onChange={value => { setChargeFilter(value); setChargePage(1) }} />
+          <FinanceSearch label="Pesquisar cobranças" value={chargeSearch} onChange={value => { setChargeSearch(value); setChargePage(1) }} />
         </div>
+        <div className="finance-hub-toolbar finance-income-filters">
+          <label><span>Vencimento inicial</span><input type="date" value={incomeFilters.from} max={incomeFilters.to || undefined} onChange={event => filterIncome('from', event.target.value)} /></label>
+          <label><span>Vencimento final</span><input type="date" value={incomeFilters.to} min={incomeFilters.from || undefined} onChange={event => filterIncome('to', event.target.value)} /></label>
+          <label><span>Cliente</span><select value={incomeFilters.clientId} onChange={event => filterIncome('clientId', event.target.value)}>
+            <option value="">Todos</option><option value="none">Sem cliente</option>
+            {incomeClients.data?.map(client => <option key={client.id} value={client.id}>{client.name ?? 'Cliente sem nome'}</option>)}
+          </select></label>
+          <label><span>Origem</span><select value={incomeFilters.origin} onChange={event => filterIncome('origin', event.target.value)}>
+            <option value="">Todas</option>
+            {Object.entries(incomeOrigins).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label><span>Categoria</span><select value={incomeFilters.category} onChange={event => filterIncome('category', event.target.value)}>
+            <option value="">Todas</option>
+            {Object.entries(incomeCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+        </div>
+        {incomeClients.error && <ErrorState message={incomeClients.error} retry={incomeClients.reload} />}
         <div className="finance-list-caption">
-          {charges.data && <span>{charges.data.length} {charges.data.length === 1 ? 'cobrança' : 'cobranças'}</span>}
           {summary.data && <div><span>A vencer <strong>{currency.format(summary.data.openAmount)}</strong></span><span>Em atraso <strong>{currency.format(summary.data.overdueAmount)}</strong></span></div>}
         </div>
         {charges.error && <ErrorState message={charges.error} retry={charges.reload} />}
         {charges.loading && !charges.data && <LoadingState />}
-        {!!charges.data?.length && <ChargeTable items={charges.data} onOpen={chooseCharge} accessibleName="Cobranças do negócio" />}
-        {charges.data?.length === 0 && <EmptyList title="Nenhuma cobrança encontrada" message={chargeFilter !== 'all' || chargeQuery ? 'Ajuste a pesquisa ou selecione outra situação.' : 'As cobranças geradas nos contratos dos clientes aparecem aqui.'} />}
+        {!!charges.data?.length && <ChargeTable items={charges.data.slice(0, pageSize)} onOpen={chooseCharge} accessibleName="Cobranças do negócio" />}
+        {charges.data?.length === 0 && <EmptyList title="Nenhuma entrada encontrada" message="Ajuste a pesquisa ou selecione outros filtros." />}
+        {charges.data && (chargePage > 1 || charges.data.length > pageSize) && <div className="finance-income-actions finance-income-pagination">
+          <button type="button" className="button button-secondary button-small" disabled={chargePage === 1 || charges.loading} onClick={() => setChargePage(chargePage - 1)}>Anterior</button>
+          <span aria-live="polite">Página {chargePage}</span>
+          <button type="button" className="button button-secondary button-small" disabled={charges.data.length <= pageSize || charges.loading} onClick={() => setChargePage(chargePage + 1)}>Próxima</button>
+        </div>}
+      </Tabs.Content>
+
+      <Tabs.Content value="recurrences">
+        <RecurrencePanel onEdit={entry => setEditor({ type: 'recurrences', entry })}
+          onAction={(type, entry) => askIncomeAction({ type, entry })} />
       </Tabs.Content>
 
       <Tabs.Content value="clients">
         <div className="finance-hub-toolbar">
-          <strong>Clientes com contratos</strong>
+          <strong>Clientes com recebimentos</strong>
           <FinanceSearch label="Pesquisar clientes" value={clientSearch} onChange={setClientSearch} />
         </div>
         {clients.error && <ErrorState message={clients.error} retry={clients.reload} />}
         {clients.loading && !clients.data && <LoadingState />}
         {!!clients.data?.length && <ClientTable clients={clients.data} onOpen={setClientId} />}
-        {clients.data?.length === 0 && <EmptyList title="Nenhum cliente encontrado" message={clientQuery ? 'Tente outro nome, contato ou serviço.' : 'Os clientes aparecem aqui após o cadastro de um contrato.'} />}
+        {clients.data?.length === 0 && <EmptyList title="Nenhum cliente encontrado" message={clientQuery ? 'Tente outro nome, contato ou serviço.' : 'Clientes com contratos ou entradas vinculadas aparecem aqui.'} />}
       </Tabs.Content>
 
       <Tabs.Content value="expenses">
@@ -508,6 +610,8 @@ export default function FinancePage({ focusId, onOpenClient }: {
             <label><span>Situação</span><select value={expenseStatus} onChange={event => setExpenseStatus(event.target.value)}>
               <option value="all">Todas</option><option value="paid">Pagos</option><option value="planned">Planejados</option>
             </select></label>
+            <label><span>Data inicial</span><input type="date" value={expenseFrom} max={expenseTo || undefined} onChange={event => setExpenseFrom(event.target.value)} /></label>
+            <label><span>Data final</span><input type="date" value={expenseTo} min={expenseFrom || undefined} onChange={event => setExpenseTo(event.target.value)} /></label>
           </div>
           <FinanceSearch label="Pesquisar gastos" value={expenseSearch} onChange={setExpenseSearch} />
         </div>
@@ -522,8 +626,11 @@ export default function FinancePage({ focusId, onOpenClient }: {
       </Tabs.Root>
     </div>
 
-    {(charge || clientId) && <FinanceDrawer title={charge ? 'Detalhe da cobrança' : 'Ficha financeira'} onClose={closeDrawer} onBack={charge && clientId ? () => chooseCharge(null) : undefined} busy={savingCharge}>
-      {charge ? <ChargeRecord charge={charge} action={action} paidAt={paidAt} saving={savingCharge} error={chargeError} notice={chargeNotice} onDate={setPaidAt} onAction={chooseAction} onSave={saveCharge} onOpenClient={onOpenClient} onShowClient={() => {
+    {!editor && !confirmation && (charge || clientId) && <FinanceDrawer title={charge ? 'Detalhe da cobrança' : 'Ficha financeira'} onClose={closeDrawer} onBack={charge && clientId ? () => chooseCharge(null) : undefined} busy={savingCharge}>
+      {charge ? <ChargeRecord charge={charge} action={action} paidAt={paidAt} saving={savingCharge} error={chargeError} notice={chargeNotice} onDate={setPaidAt} onAction={chooseAction} onSave={saveCharge} onOpenClient={onOpenClient}
+        onEdit={() => setEditor({ type: 'income', entry: charge })}
+        onDelete={() => askIncomeAction({ type: 'delete', entry: charge })}
+        onShowClient={() => {
         setClientId(charge.clientId)
         chooseCharge(null)
       }} /> : <>
@@ -533,6 +640,23 @@ export default function FinancePage({ focusId, onOpenClient }: {
       </>}
     </FinanceDrawer>}
 
+    {editor && <IncomeModal editor={editor} clients={incomeClients.data}
+      clientError={incomeClients.error} onRetryClients={incomeClients.reload}
+      onClose={() => setEditor(null)} onSaved={() => {
+        if (editor.type === 'income') { chooseCharge(null); setChargePage(1) }
+        setSection(editor.type === 'income' ? 'receivables' : 'recurrences')
+        toast.success(editor.type === 'income' ? 'Entrada salva.' : 'Recorrência salva.')
+        setEditor(null)
+      }} />}
+    {confirmation && <Modal title={actionLabels[confirmation.type].title} description={confirmation.entry.description}
+      onClose={() => { if (!savingConfirmation) setConfirmation(null) }}>
+      <p>{actionLabels[confirmation.type].effect}</p>
+      {confirmationError && <p className="form-error" role="alert">{confirmationError}</p>}
+      <div className="modal-actions">
+        <button type="button" className="button button-secondary" disabled={savingConfirmation} onClick={() => setConfirmation(null)}>Voltar</button>
+        <button type="button" className="button button-primary" disabled={savingConfirmation} onClick={() => void confirmIncomeAction()}>{savingConfirmation ? 'Salvando…' : 'Confirmar'}</button>
+      </div>
+    </Modal>}
     {showStatement && detail.data && <StatementModal detail={detail.data} onClose={() => setShowStatement(false)} />}
     {showExpenseModal && <ExpenseModal onClose={() => setShowExpenseModal(false)} onSaved={() => {
       setShowExpenseModal(false)

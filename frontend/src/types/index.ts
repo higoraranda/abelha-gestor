@@ -24,13 +24,19 @@ export interface Client {
 export type PaymentMethod = 'cash' | 'two_installments' | 'three_installments'
 export type ContractStatus = 'active' | 'completed' | 'cancelled'
 export type ReceivableStatus = 'open' | 'paid' | 'overdue' | 'cancelled'
+export type IncomeOrigin = 'contract' | 'standalone' | 'recurring'
+export type IncomeCategory = 'services' | 'subscriptions' | 'products' | 'other'
 
 export interface Receivable {
   id: string
   organizationId: string
-  clientId: string
-  contractId: string
-  kind: 'setup_installment' | 'monthly_fee'
+  clientId: string | null
+  contractId: string | null
+  kind: 'setup_installment' | 'monthly_fee' | 'standalone' | 'recurring'
+  origin: IncomeOrigin
+  category: IncomeCategory | null
+  recurrenceId: string | null
+  notes: string | null
   installmentNumber: number | null
   description: string
   amount: number
@@ -41,6 +47,20 @@ export interface Receivable {
   updatedAt: string
   clientName?: string | null
   serviceName?: string
+}
+
+export interface FinanceRecurrence {
+  id: string
+  clientId: string | null
+  clientName?: string | null
+  description: string
+  amount: number
+  category: IncomeCategory
+  frequency: 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'semiannual' | 'annual'
+  firstDueDate: string
+  endDate: string | null
+  notes: string | null
+  status: 'active' | 'paused' | 'cancelled'
 }
 
 export interface ClientContract {

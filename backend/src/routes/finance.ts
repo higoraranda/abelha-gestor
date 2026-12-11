@@ -5,9 +5,12 @@ import { mutationGuard } from '../middleware/mutation-guard'
 import { db } from "../db/index"
 import { businessDay } from "../services/crm"
 import { mapReceivable } from "../services/contract-store"
+import { financeDate, financeId, FinanceInputError, paymentDate } from "../services/finance-income"
+import incomeRouter from "./finance-income"
 
 const router = Router()
 router.use(ownerOrBeta('finance'), tenantMiddleware, mutationGuard)
+router.use(incomeRouter)
 
 const EXPENSE_CATEGORIES = new Set(["subscriptions", "ads", "tools", "taxes", "services", "infrastructure", "other"])
 
@@ -32,10 +35,8 @@ router.get("/summary", async (req, res) => {
   try {
     const [totals] = await db`
       WITH expense_categories AS (
-        SELECT category, SUM(amount) AS amount
-        FROM expenses
-        WHERE organization_id = ${orgId}
-          AND status = 'paid'
+        SELECT category, SUM(amount) AS amount FROM expenses
+        WHERE organization_id = ${orgId} AND status = 'paid'
           AND paid_at >= date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo')
           AND paid_at < date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo') + interval '1 month'
         GROUP BY category
@@ -56,6 +57,8 @@ router.get("/summary", async (req, res) => {
             AND cc.monthly_fee > 0
             AND cc.development_end_date <= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date
             AND cc.contract_end_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date
+        ), 0) + COALESCE((
+          SELECT round(SUM(amount), 2) FROM finance_recurring_mrr WHERE organization_id = ${orgId}
         ), 0) AS active_mrr,
         COALESCE((SELECT SUM(amount) FROM expense_categories), 0) AS expenses_month,
         COALESCE((SELECT json_agg(expense_categories ORDER BY amount DESC, category) FROM expense_categories), '[]') AS expense_categories
@@ -89,13 +92,10 @@ router.get("/summary", async (req, res) => {
       projectedTotal: Number(totals.projected_total),
       activeMrr: Number(totals.active_mrr),
       expensesMonth,
-      balanceMonth: receivedMonth - expensesMonth,
+      balanceMonth: (Math.round(receivedMonth * 100) - Math.round(expensesMonth * 100)) / 100,
       expenseCategories: totals.expense_categories,
       monthly: monthly.map((row) => ({
-        month: row.month,
-        received: Number(row.received),
-        projected: Number(row.projected),
-        expenses: Number(row.expenses),
+        month: row.month, received: Number(row.received), projected: Number(row.projected), expenses: Number(row.expenses),
       })),
     })
   } catch (error) {
@@ -129,12 +129,15 @@ router.get("/clients", async (req, res) => {
         COALESCE((SELECT SUM(cc.monthly_fee) FROM client_contracts cc
           WHERE cc.client_id = cl.id AND cc.organization_id = ${orgId}
             AND cc.status = 'active' AND cc.monthly_fee > 0
-            AND cc.development_end_date <= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date AND cc.contract_end_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date), 0) AS active_mrr,
+            AND cc.development_end_date <= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date AND cc.contract_end_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date), 0)
+          + COALESCE((SELECT round(SUM(amount), 2) FROM finance_recurring_mrr
+            WHERE organization_id = ${orgId} AND client_id = cl.id), 0) AS active_mrr,
         (SELECT MIN(r.due_date) FROM receivables r
           WHERE r.client_id = cl.id AND r.organization_id = ${orgId} AND r.status = 'open') AS next_due_date
       FROM clients cl
       WHERE cl.organization_id = ${orgId}
-        AND EXISTS (SELECT 1 FROM client_contracts cc WHERE cc.client_id = cl.id AND cc.organization_id = ${orgId})
+        AND (EXISTS (SELECT 1 FROM client_contracts cc WHERE cc.client_id = cl.id AND cc.organization_id = ${orgId})
+          OR EXISTS (SELECT 1 FROM receivables r WHERE r.client_id = cl.id AND r.organization_id = ${orgId}))
         ${search ? db`AND (
           cl.name ILIKE ${`%${search}%`} OR cl.email ILIKE ${`%${search}%`} OR cl.whatsapp ILIKE ${`%${search}%`}
           OR EXISTS (SELECT 1 FROM client_contracts cc WHERE cc.client_id = cl.id AND cc.organization_id = ${orgId} AND cc.service_name ILIKE ${`%${search}%`})
@@ -176,9 +179,9 @@ router.get("/clients/:clientId", async (req, res) => {
     if (!client) return res.status(404).json({ error: "Cliente não encontrado" })
 
     const rows = await db`
-      SELECT r.*, cc.service_name
+      SELECT r.*, COALESCE(cc.service_name, r.description) AS service_name
       FROM receivables r
-      JOIN client_contracts cc ON cc.id = r.contract_id AND cc.organization_id = ${orgId}
+      LEFT JOIN client_contracts cc ON cc.id = r.contract_id AND cc.organization_id = ${orgId}
       WHERE r.client_id = ${clientId} AND r.organization_id = ${orgId}
       ORDER BY r.due_date ASC, r.created_at ASC
     `
@@ -187,14 +190,18 @@ router.get("/clients/:clientId", async (req, res) => {
       SELECT
         COALESCE((SELECT SUM(monthly_fee) FROM client_contracts
           WHERE client_id = ${clientId} AND organization_id = ${orgId}
-            AND status = 'active' AND development_end_date <= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date AND contract_end_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date), 0) AS active_mrr,
+            AND status = 'active' AND development_end_date <= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date AND contract_end_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date), 0)
+          + COALESCE((SELECT round(SUM(amount), 2) FROM finance_recurring_mrr
+            WHERE organization_id = ${orgId} AND client_id = ${clientId}), 0) AS active_mrr,
         COALESCE((SELECT STRING_AGG(DISTINCT service_name, ', ' ORDER BY service_name) FROM client_contracts
           WHERE client_id = ${clientId} AND organization_id = ${orgId} AND status <> 'cancelled'), '') AS service_names
     `
-    const totalAmount = receivables.filter((item) => item.status !== "cancelled").reduce((sum, item) => sum + item.amount, 0)
-    const paidAmount = receivables.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.amount, 0)
-    const remainingAmount = receivables.filter((item) => item.status === "open" || item.status === "overdue").reduce((sum, item) => sum + item.amount, 0)
-    const overdueAmount = receivables.filter((item) => item.status === "overdue").reduce((sum, item) => sum + item.amount, 0)
+    const total = (statuses: string[]) => receivables.reduce((cents, item) =>
+      cents + (statuses.includes(item.status) ? Math.round(item.amount * 100) : 0), 0) / 100
+    const totalAmount = total(["open", "overdue", "paid"])
+    const paidAmount = total(["paid"])
+    const remainingAmount = total(["open", "overdue"])
+    const overdueAmount = total(["overdue"])
     const nextDueDate = receivables.find((item) => item.status === "open" || item.status === "overdue")?.dueDate ?? null
 
     res.json({
@@ -223,17 +230,23 @@ router.get("/expenses", async (req, res) => {
   const category = String(req.query.category ?? "all")
   const status = String(req.query.status ?? "all")
   try {
+    const from = req.query.from ? financeDate(req.query.from) : null
+    const to = req.query.to ? financeDate(req.query.to) : null
+    if (from && to && from > to) throw new FinanceInputError('Escolha um período válido.')
     const rows = await db`
       SELECT * FROM expenses
       WHERE organization_id = ${orgId}
         ${search ? db`AND (description ILIKE ${`%${search}%`} OR notes ILIKE ${`%${search}%`})` : db``}
         ${category !== "all" && EXPENSE_CATEGORIES.has(category) ? db`AND category = ${category}` : db``}
         ${status === "paid" || status === "planned" ? db`AND status = ${status}` : db``}
+        ${from ? db`AND expense_date >= ${from}` : db``}
+        ${to ? db`AND expense_date <= ${to}` : db``}
       ORDER BY expense_date DESC, created_at DESC
       LIMIT 500
     `
     res.json(rows.map(mapExpense))
   } catch (error) {
+    if (error instanceof FinanceInputError) return res.status(error.status).json({ error: error.message })
     console.error("[finance] GET /expenses", error)
     res.status(500).json({ error: "Erro ao carregar gastos" })
   }
@@ -291,24 +304,40 @@ router.get("/receivables", async (req, res) => {
   const to = String(req.query.to ?? "").trim()
   const descending = req.query.order === "desc"
   try {
+    if (from) financeDate(from)
+    if (to) financeDate(to)
+    if (from && to && from > to) throw new FinanceInputError('Escolha um período válido.')
+    const withoutClient = req.query.clientId === 'none'
+    const clientId = req.query.clientId && !withoutClient ? financeId(req.query.clientId) : null
+    const origin = req.query.origin
+    const category = String(req.query.category ?? '')
+    const page = req.query.page == null ? null : Number(req.query.page)
+    if (page !== null && (!Number.isSafeInteger(page) || page < 1 || page > 100000)) throw new FinanceInputError('Página inválida.')
     const rows = await db`
-      SELECT r.*, cl.name AS client_name, cc.service_name
+      SELECT r.*, cl.name AS client_name, COALESCE(cc.service_name, r.description) AS service_name
       FROM receivables r
-      JOIN clients cl ON cl.id = r.client_id AND cl.organization_id = ${orgId}
-      JOIN client_contracts cc ON cc.id = r.contract_id AND cc.organization_id = ${orgId}
+      LEFT JOIN clients cl ON cl.id = r.client_id AND cl.organization_id = ${orgId}
+      LEFT JOIN client_contracts cc ON cc.id = r.contract_id AND cc.organization_id = ${orgId}
       WHERE r.organization_id = ${orgId}
-        ${search ? db`AND (cl.name ILIKE ${`%${search}%`} OR cc.service_name ILIKE ${`%${search}%`} OR r.description ILIKE ${`%${search}%`})` : db``}
+        ${search ? db`AND (cl.name ILIKE ${`%${search}%`} OR cc.service_name ILIKE ${`%${search}%`}
+          OR r.description ILIKE ${`%${search}%`})` : db``}
+        ${clientId ? db`AND r.client_id = ${clientId}` : db``}
+        ${withoutClient ? db`AND r.client_id IS NULL` : db``}
+        ${origin === 'contract' ? db`AND r.contract_id IS NOT NULL` : db``}
+        ${origin === 'standalone' || origin === 'recurring' ? db`AND r.kind = ${origin}` : db``}
+        ${category ? db`AND r.category = ${category}` : db``}
         ${status === "overdue" ? db`AND r.status = 'open' AND r.due_date < (NOW() AT TIME ZONE 'America/Sao_Paulo')::date` : db``}
         ${status === "open" ? db`AND r.status = 'open' AND r.due_date >= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date` : db``}
         ${status === "paid" ? db`AND r.status = 'paid'` : db``}
         ${status === "cancelled" ? db`AND r.status = 'cancelled'` : db``}
         ${from ? db`AND r.due_date >= ${from}` : db``}
         ${to ? db`AND r.due_date <= ${to}` : db``}
-      ORDER BY ${descending ? db`r.due_date DESC` : db`r.due_date ASC`}, r.created_at ASC
-      LIMIT 500
+      ORDER BY ${descending ? db`r.due_date DESC` : db`r.due_date ASC`}, r.created_at ASC, r.id
+      LIMIT ${page === null ? 500 : 51} OFFSET ${page === null ? 0 : (page - 1) * 50}
     `
     res.json(rows.map((row) => ({ ...mapReceivable(row), clientName: row.client_name, serviceName: row.service_name })))
   } catch (error) {
+    if (error instanceof FinanceInputError) return res.status(error.status).json({ error: error.message })
     console.error("[finance] GET /receivables", error)
     res.status(500).json({ error: "Erro ao carregar cobranças" })
   }
@@ -316,23 +345,25 @@ router.get("/receivables", async (req, res) => {
 
 router.patch("/receivables/:receivableId", async (req, res) => {
   const orgId = req.organizationId!
-  const status = req.body.status
-  if (!["paid", "open"].includes(status)) return res.status(400).json({ error: "Situação inválida" })
-  const paidAt = status === "paid" ? (req.body.paidAt || businessDay()) : null
   try {
+    const status = req.body?.status
+    const paidAt = paymentDate(status, req.body?.paidAt)
+    const id = financeId(req.params.receivableId)
     const [row] = await db`
-      UPDATE receivables SET status = ${status}, paid_at = ${paidAt}, updated_at = NOW()
-      WHERE id = ${req.params.receivableId} AND organization_id = ${orgId} AND status <> 'cancelled'
-      RETURNING *
+      WITH updated AS (
+        UPDATE receivables SET status = ${status}, paid_at = ${paidAt}, updated_at = NOW()
+        WHERE id = ${id} AND organization_id = ${orgId} AND status <> 'cancelled'
+        RETURNING *
+      )
+      SELECT r.*, cl.name AS client_name, COALESCE(cc.service_name, r.description) AS service_name
+      FROM updated r
+      LEFT JOIN clients cl ON cl.id = r.client_id AND cl.organization_id = ${orgId}
+      LEFT JOIN client_contracts cc ON cc.id = r.contract_id AND cc.organization_id = ${orgId}
     `
     if (!row) return res.status(404).json({ error: "Cobrança não encontrada" })
-    const [related] = await db`
-      SELECT cl.name AS client_name, cc.service_name
-      FROM clients cl JOIN client_contracts cc ON cc.client_id = cl.id AND cc.organization_id = cl.organization_id
-      WHERE cl.id = ${row.client_id} AND cc.id = ${row.contract_id} AND cl.organization_id = ${orgId}
-    `
-    res.json({ ...mapReceivable(row), clientName: related.client_name, serviceName: related.service_name })
+    res.json({ ...mapReceivable(row), clientName: row.client_name, serviceName: row.service_name })
   } catch (error) {
+    if (error instanceof FinanceInputError) return res.status(error.status).json({ error: error.message })
     console.error("[finance] PATCH /receivables/:id", error)
     res.status(500).json({ error: "Erro ao atualizar cobrança" })
   }

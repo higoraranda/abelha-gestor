@@ -22,6 +22,7 @@ test('resumo financeiro classifica as despesas pelo mês civil do pagamento e ma
     process.env.ABELHA_REQUIRE_LOGIN = 'false'
     process.env.DOTENV_CONFIG_PATH = 'missing-synthetic-finance-fixture.env'
     await pg.exec(readFileSync('src/db/schema.sql', 'utf8'))
+    await pg.exec(readFileSync('src/db/migrations/20261210_finance_income.sql', 'utf8'))
     await pg.exec(`
       WITH org AS (INSERT INTO organizations(name) VALUES ('Carteira sintética') RETURNING id),
         period AS (SELECT date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')::date AS first_day)
