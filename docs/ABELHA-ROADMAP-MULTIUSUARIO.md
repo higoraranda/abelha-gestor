@@ -2,52 +2,47 @@
 
 ## Entradas e recorrências no Financeiro
 
-Entrega em preparação para a Beta Privada web. [Regras financeiras, migração e validação](ABELHA-FINANCEIRO-RECEITAS.md).
+Disponível em produção na Beta Privada web a partir de 11/12/2026. [Regras financeiras, migração e validação](ABELHA-FINANCEIRO-RECEITAS.md).
 
+## Prompt 10.1.1 — Beta publicada em HML, 06/12/2026
 
-## Abelha 2.0.5.3 — rollout visual
-
-O checkpoint `257a033` preserva o lock visual aprovado de shell e Visão geral. A expansão permanece na branch `codex/abelha-v2`. O gate inclui regressão visual com as mesmas fixtures da 2.0.5.2, jornadas de CRM e Personal, autenticação, Admin, PWA e revisão independente. A homologação exige frontend e backend no mesmo SHA e Preview protegido.
-
-
-## Abelha 2.0.4 — candidato em HML, 08/12/2026
-
-O SHA `6925a4e0db84d51a9035c85e7562f91c14f30ce4` está publicado no Preview protegido e no Render HML. A regressão compilada e o smoke integrado de CRM, Personal e PWA passaram nos cenários registrados. O gate formal fica BLOCKED até a validação hospedada de Admin e Growth com o Owner de plataforma de HML. [Relatório de homologação, checklist e plano de release](ABELHA-2.0.4-HOMOLOGACAO.md).
-
-## Abelha 2.0.6.7 — liberação da Beta Privada pelo navegador
-
-A decisão vigente para o release é web-only. Retiram-se os gates anteriores de instalação, atualização da PWA e modo offline. O smoke confirma a retirada do worker legado e a navegação online. Autenticação, isolamento, recuperação do banco e smoke produtivo continuam vigentes. A PWA pode voltar em um build com VITE_ABELHA_PWA_ENABLED=true.
-
-## Abelha 2.0.3 — Personal, Admin e acabamento
-
-A etapa adapta Personal, Admin e autenticação ao sistema visual do CRM e recompõe os fluxos pessoais com as fontes existentes. O próximo gate é 2.0.4, com QA integrado e homologação em HTTPS quando autorizada. [Escopo, evidências e limites](ABELHA-2.0.3-PRODUTO.md).
-
-## Abelha 2.0.2 — experiência comercial
-
-Financeiro, Growth, Busca Lead, Projetos, Visão geral e Configurações foram trabalhados na worktree da 2.0. A evolução usa as APIs comerciais existentes e um diretório de projetos contratados por organização e titular. [Relatório, fórmulas e gates da 2.0.2](ABELHA-2.0.2-CRM.md).
-
-## Abelha 2.0.1 — núcleo comercial
-
-Pipeline, Clientes, Calculadora, Propostas e Contratos compartilham a jornada de negociação no checkout da 2.0. O Prompt 2.0.2 fica reservado para Financeiro, Growth, Projetos e conclusão da Visão geral. [Relatório da 2.0.1](ABELHA-2.0.1-NUCLEO-COMERCIAL.md)
-
-## Abelha 2.0 — 07/12/2026
-
-A reconstrução segue na branch `codex/abelha-v2`, a partir do candidato `6cb81cd`. O Prompt 10.3 está suspenso. A navegação e o sistema visual precedem a reconstrução dos módulos. O candidato da 2.0 tem gates próprios de integração, isolamento, PWA e aceite, com homologação após confirmação do destino e do banco. [Sequência e dependências](ABELHA-2-DISCOVERY.md)
-
-
-## Prompt 10.2.2 — simplificação da Beta Privada
-
-Consolidação de CRM e Personal com os módulos do [escopo vigente](briefing-aprovado.md). As descontinuações se aplicam também ao Owner e preservam a persistência histórica. A publicação é exclusiva de HML. O aceite verifica navegação, escopo dos módulos, autorização, rotas descontinuadas, PWA e automações. A atualização do worker usa o mesmo alias protegido entre os dois builds. O proprietário mantém o aceite da instalação nativa e a decisão de publicação produtiva.
+**BLOCKED para o Prompt 10.2.** Vercel Preview e Render HML estão em `68bb543`, com a migration aplicada no Neon HML. OTP real, autorização e concorrência com PostgreSQL passaram. A proteção do Preview redireciona o precache sem credenciais e impede a ativação da PWA nesta configuração. [Relatório e acesso do Owner](ABELHA-RELATORIO-10.1.1.md).
 
 ## Prompt 10.1 — Beta Privada, 06/12/2026
 
 **NO-GO para o Prompt 10.2.** Checkout local com exclusão e arquivamento de propostas, conclusão diária da fatura e matriz por convite do titular. Pendente identificar o SHA, aplicar a migration 10.1 em HML autorizado e validar o Preview integrado, OTP real e PWA protegida. [Relatório e checklist](ABELHA-RELATORIO-10.1.md).
 
+## Prompt 10 — Growth, homologação parcial em 03/12/2026
+
+O candidato `05ffc85` está em `codex/growth-hml`, com CI aprovado, Vercel Preview pronto e migration aplicada exclusivamente no Neon HML. O Plano de ação, o diagnóstico, os rascunhos e as passagens para CRM, Agenda, Pipeline e Propostas passaram em teste local. O Render HML ainda está em `fecf575`. A homologação integrada e o aceite manual aguardam a paridade de SHA. [Relatório do Prompt 10](ABELHA-RELATORIO-10.md)
+
+## Hotfix e Busca Lead 2.0 — publicado em produção, 01/12/2026
+
+Frontend e backend produtivos servem o SHA `fecf575b624f5055163986410066704f80b6521b`, com CI aprovado e HML preservado. O Neon recebeu apenas as duas migrations de Busca Lead após validação do ponto histórico. Auto-deploy Render desligado e exceção de build Vercel limitada ao redeploy. O rollout é seletivo para a organização do proprietário Pro. O smoke confirmou os fluxos autenticados, a atualização da PWA e respostas independentes de Geoapify e Exa. O backlog segue com normalização de nomes comerciais em páginas institucionais, ampliação da cobertura e melhor identificação de sinais comerciais datados. [Publicação e evidências](ABELHA-RELATORIO-09.md#publicação-produtiva-do-hotfix-e-busca-lead-20--01122026)
+
+## Publicação produtiva 07 e 08 — 01/12/2026
+
+Frontend e backend produtivos servem o SHA `227468ef9f368b819ac350de071ee5a19f19a156`. Proteção isolada no Neon validada em `0/F5CAD30`. Migrations Comercial e SaaS aplicadas em ordem, com catálogo de 54 tabelas e contagens verificadas preservadas. O titular global Pro abriu o Abelha Admin e confirmou o acesso comercial. Auto-deploy do Render permanece desligado. O Prompt 09.3 permanece em HML no SHA `29efa67`. [Relatório da publicação](ABELHA-RELATORIO-09.md#publicação-produtiva-dos-prompts-07-e-08--01122026)
+
+## Atualização Prompt 09 — 30/11/2026
+
+Conclusão operacional em HML no SHA `760a782`, com Geoapify e Exa integrados, CI aprovado e recibo pendente de revisão. A disponibilidade autenticada continuou bloqueada após dois deploys do mesmo SHA porque o runtime não reconheceu a chave Geoapify. As cinco buscas ficaram pendentes e o consumo permaneceu em zero. Os Prompts 07 e 08 seguem com os gates produtivos abertos. [Conclusão operacional e procedimento](ABELHA-RELATORIO-09.md#conclusão-operacional)
+
+Busca Lead 2.0 está na `main` e publicado em HML no SHA `436b55a`, com CI aprovado, paridade entre Preview e Render e migration no Neon HML. O registro manual passou por evidências, pontuação, feedback, importação idempotente e abertura de orçamento. A descoberta automática continua dependente de provedor qualificado. Overpass retornou HTTP 502 no teste real. O titular produtivo foi validado e a proteção isolada dos Prompts 07 e 08 foi conferida. A promoção depende da configuração produtiva e do build fixado no candidato autorizado. O Prompt 09 segue pendente de revisão. [Relatório do Prompt 09](ABELHA-RELATORIO-09.md)
+
+## Atualização Prompt 08 — 29/11/2026
+
+A fundação SaaS está em homologação no SHA `227468e`, com CI aprovado, Vercel Preview e Render HML no mesmo commit e migration SaaS no Neon HML. Abelha Admin, Free/Pro, concessões, flags, suspensão, auditoria e consumo transacional estão disponíveis. A conta de avaliação conserva o acesso comercial e tem vínculo global no HML. A promoção produtiva de `6c4ed7e` continua bloqueada antes de migração ou alteração de configuração. O aceite visual e operacional do Prompt 08 segue pendente. [Relatório e capturas](ABELHA-RELATORIO-08.md) · [Arquitetura](ARQUITETURA-SAAS.md)
+
 ## Atualização Prompt 07 — 28/11/2026
+
+Publicado em HML no SHA `6c4ed7e`, com CI aprovado, paridade entre Preview e Render e migration aplicada exclusivamente no Neon HML. O fluxo comercial remoto gerou projeto e tarefas em cenário sintético. O aceite visual e operacional segue pendente. A [entrega](ABELHA-RELATORIO-07.md) registra o ponto de recuperação, os links e os limites do ensaio.
+
+Melhoria futura do PDF: identidade visual mais forte, composição editorial, cronograma visual, apresentação de benefícios, destaque comercial do investimento e chamada para ação. A proposta interativa permanece como formato principal.
 
 O fluxo comercial integrado está implementado no checkout e foi exercitado com dados sintéticos. A opção Propostas depende da autorização da organização e do proprietário no backend. A decisão externa referencia uma versão publicada. A formalização administrativa com evidência gera o projeto canônico e seu planejamento. Quadros horizontais, calculadora e carregamento integram o mesmo candidato local.
 
-O CI e a homologação remota deste candidato aguardam comprovação atual da contenção produtiva no Vercel. A versão do Prompt 06 permanece em homologação. O [relatório do Prompt 07](ABELHA-RELATORIO-07.md) reúne as evidências locais, a migration incremental e as pendências de aceite e publicação.
+O [relatório do Prompt 07](ABELHA-RELATORIO-07.md) também reúne as evidências locais dos quadros e do carregamento.
 
 ## Atualização Prompt 06 — 28/11/2026
 

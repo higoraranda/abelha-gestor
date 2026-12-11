@@ -1,6 +1,6 @@
 # Entradas e recorrências no Financeiro
 
-**Versão de entrega em preparação para a Beta Privada web.**
+**Publicado em produção em 11/12/2026 na Beta Privada web.**
 
 Em **CRM → Financeiro**, registre entradas avulsas, cadastre recorrências e registre gastos. A aba **Entradas** reúne recebíveis de contratos, avulsos e de recorrências. O filtro de período usa o vencimento. O recebido do mês e o fluxo de caixa usam a data do recebimento, enquanto a projeção usa o vencimento e exclui cancelamentos. A ficha e o extrato incluem entradas vinculadas ao cliente. O CSV de recebíveis inclui categoria, observações e vínculo com a recorrência. O JSON exporta também as definições de recorrência.
 
@@ -25,4 +25,10 @@ O ensaio automatizado local do frontend compilado usa `backend/scripts/verify-fi
 
 Em 11/12/2026, a integração isolada sobre `3924935` passou em 95 testes backend, 70 frontend, ESLint, TypeScript e builds de produção. O Chromium autenticado passou em 1440 px no tema claro e 390 px no escuro, incluindo persistência após recarregar. O ensaio no PostgreSQL 18.7 de HML validou a migração, a preservação do saldo existente, os vencimentos de fim de mês e a repetição segura da geração. A transação foi revertida.
 
-Ainda faltam o deploy integrado do candidato em HML e a verificação do ponto de recuperação produtivo. Vercel e Render de produção continuam no SHA `3924935`.
+## Homologação e publicação
+
+O SHA de aplicação `fab136b109594c94101b3af0bff5cb27dcf0bc74` passou no Preview `dpl_Aob8q38ygTcjpskhc9xro6MejaDP` e no Render HML `dep-dce1voa9lscs73b0ag0g`, com a migração aplicada no Neon HML. Foram 41 verificações HTTPS com Owner e duas contas Beta. O navegador confirmou o registro de entrada e de recorrência, o cancelamento e o isolamento entre sessões. As três contas sintéticas foram desativadas após o teste.
+
+O mesmo SHA entrou na `main` por fast-forward e passou no GitHub Actions. Antes de ativar os deploys produtivos, a migração foi aplicada em transação no Neon. A contagem e o saldo dos recebíveis legados foram conferidos, e as constraints, a função de geração e a visão de MRR foram verificadas. A referência de recuperação `br-misty-dust-acw0pjvd` foi criada a partir da produção e teve a leitura do catálogo e dos recebíveis legados verificada. Expira em 14/12/2026 às 13h de Brasília.
+
+Produção ativa no Vercel `dpl_txd897BfcbTbSU2pstx3hQWUtTsU` e no Render `dep-dce22vvf3r2c739ibkd0`. O build manual da Vercel verificou o objeto Git `fab136b` antes de compilar o frontend. O smoke produtivo foi somente leitura e passou em 11 verificações HTTPS, incluindo saúde direta e via proxy, página de login, rotas privadas sem sessão e bundle do Financeiro. [Financeiro em produção](https://abelha-gestor.vercel.app/?view=finance)
